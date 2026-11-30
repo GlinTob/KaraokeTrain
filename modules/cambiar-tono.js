@@ -68,7 +68,7 @@ function getNetSemitones() {
   const single = $("pitchSemitones");
   if (single) {
     const v = parseInt(single.value || "0", 10);
-    return Number.isFinite(v) ? Math.max(-12, Math.min(12, v)) : 0;
+    return Number.isFinite(v) ? Math.max(-5, Math.min(5, v)) : 0;
   }
   const up = parseInt(($("pitchUpSelect")?.value) || "0", 10);
   const down = parseInt(($("pitchDownSelect")?.value) || "0", 10);
