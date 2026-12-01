@@ -521,6 +521,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
   });
 
+  safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
+    const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js");
+    if (typeof convertirKaraokesLineaAPalabraExistentes === "function") convertirKaraokesLineaAPalabraExistentes();
+  });
+
   // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
   safeAdd("refreshMicsBtn", "click", async () => {
     const { loadAvailableMics } = await import("./modules/config.js?v=9");
