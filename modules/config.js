@@ -557,17 +557,22 @@ export async function loadAvailableMics() {
     btn.textContent = "⏳ Actualizando…";
   }
 
-  if (!navigator.mediaDevices?.enumerateDevices || !navigator.mediaDevices?.getUserMedia) {
-    console.error("El navegador no soporta mediaDevices.");
-    const mic1Select = $("mic1Select");
-    const mic2Select = $("mic2Select");
-    if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
-    if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
+  // Timeout de seguridad: si algo se cuelga, restaurar el botón después de 10 s
+  const seguridad = setTimeout(() => {
     if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
-    return;
-  }
+    console.warn("⚠️ loadAvailableMics se excedió del tiempo; botón restaurado por seguridad.");
+  }, 10000);
 
   try {
+    if (!navigator.mediaDevices?.enumerateDevices || !navigator.mediaDevices?.getUserMedia) {
+      console.error("El navegador no soporta mediaDevices.");
+      const mic1Select = $("mic1Select");
+      const mic2Select = $("mic2Select");
+      if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
+      if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
+      return;
+    }
+
     // Sin pedir permiso al abrir Config: solo enumerar. Los labels llegan
     // vacíos hasta que el usuario pruebe un mic (ahí se pide el permiso con
     // explicación) y entonces se re-enumera con nombres reales.
@@ -623,6 +628,7 @@ export async function loadAvailableMics() {
     if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
     if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
   } finally {
+    clearTimeout(seguridad);
     if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
   }
 }
