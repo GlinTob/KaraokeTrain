@@ -551,10 +551,9 @@ window.getAvatarForUser = function (user) {
 
 export async function loadAvailableMics() {
   const btn = $("refreshMicsBtn");
-  const textoOriginal = btn?.textContent || "Actualizar lista de micrófonos";
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Actualizando…";
+    btn.classList.add("btn-actualizando");
   }
 
   try {
@@ -622,7 +621,10 @@ export async function loadAvailableMics() {
     if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
     if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove("btn-actualizando");
+    }
   }
 }
 
