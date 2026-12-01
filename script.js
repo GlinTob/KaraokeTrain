@@ -48,7 +48,7 @@ async function cleanupTab(tabId) {
       if (typeof destroyConfig === "function") destroyConfig();
     } else if (tabId === "estudio") {
       // Pausar audios y soltar el teclado de taps al salir, SIN cancelar la
-      // sesión (cancelTapSync borraría el progreso; al volver se reanuda).
+      // sesión (cancelTapSync borraría el progreso; al volver se reanusa).
       try {
         const { handleTapSyncKeypress } = await import("./modules/estudio.js");
         if (typeof handleTapSyncKeypress === "function") {
@@ -125,11 +125,11 @@ export async function showTab(tabId) {
   try {
     if (normalizedTabId === "config") {
       console.log("⚙️ [Lazy Load] Cargando configuraciones de hardware...");
-      const { initSettings, loadAvailableMics, toggleMic2Visibility, initializeAvatarSelector } = await import("./modules/config.js?v=9");
+      const { initSettings, loadAvailableMics, toggleMic2Visibility } = await import("./modules/config.js?v=9");
       if (navAhora !== navSeq) return;
       if (typeof initSettings === "function") initSettings();
       if (typeof loadAvailableMics === "function") await loadAvailableMics();
-      if (typeof initializeAvatarSelector === "function") initializeAvatarSelector();
+      if (typeof toggleMic2Visibility === "function") toggleMic2Visibility();
     } else if (normalizedTabId === "biblioteca") {
       console.log("📁 [Lazy Load] Cargando visor de Base de Datos...");
       const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=4");
@@ -293,6 +293,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     return false;
   }
 
+
   // FIX #5: NO esperamos al retry en frío. Antes, un fallo del CDN de
   // Supabase (o del integrity) dejaba la app muerta ~16 s: sin listeners del
   // sidebar, sin tema y sin bienvenida. El retry pasa a segundo plano y los
@@ -324,24 +325,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   applyKaraokeTheme();
-
-  const karaokePlayer = $("karaokeTrack") || $("trackPlayer");
-  if (karaokePlayer) {
-    karaokePlayer.addEventListener("timeupdate", () => {
-      if (typeof window.syncKaraokeMonitor === "function") {
-        window.syncKaraokeMonitor(karaokePlayer.currentTime);
-      }
-      if (typeof drawKaraokeMonitor === "function" && (typeof window.karaokeMediaRecorder === "undefined" || !window.karaokeMediaRecorder || window.karaokeMediaRecorder.state !== "recording")) {
-        drawKaraokeMonitor(karaokePlayer.currentTime, -1, -1);
-      }
-    });
-
-    karaokePlayer.addEventListener("ended", () => {
-      if (typeof window.syncKaraokeMonitor === "function") {
-        window.syncKaraokeMonitor(0);
-      }
-    });
-  }
 
   const studioPlayer = $("player");
   if (studioPlayer) {
@@ -622,11 +605,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   iniciarAplicacion();
 });
 
-// Helper function $ (mínimo selector)
-function $(id) {
-  return document.getElementById(id);
-}
-
 // FIX #1: safeAdd para evitar duplicados de listeners
 function safeAdd(elementId, event, handler) {
   const el = $(elementId);
@@ -644,4 +622,9 @@ function safeAdd(elementId, event, handler) {
   // Guardar el handler registrado
   const currentHandlers = existingHandlers ? existingHandlers + ',' + handlerStr : handlerStr;
   el.setAttribute('data-handlers', currentHandlers);
+}
+
+// Helper function $ (mínimo selector)
+function $(id) {
+  return document.getElementById(id);
 }
