@@ -3,24 +3,24 @@
 ========================================== */
 
 :root {
-  --bg-main: #361907;
-  --bg-sidebar: #360623;
-  --bg-card: #521002;
+  --bg-main: #2d0a1f;
+  --bg-sidebar: #1a0515;
+  --bg-card: #3d0e2f;
 
   --text-main: #ffffff;
-  --text-muted: #94a3b8;
+  --text-muted: #e8a0b8;
 
-  --accent: #824448;
-  --accent-hover: #5c2f32;
+  --accent: #6b8e23;
+  --accent-hover: #556b2f;
 
-  --danger: #ef4444;
-  --border: #ada884;
+  --danger: #d87093;
+  --border: #e8a0b8;
 
   /* Accent Secondary (UI general moderna) */
-  --accent-secondary: #452d4d;
-  --accent-secondary-hover: #7a3802;
-  --accent-secondary-border: rgba(59, 130, 246, 0.35);
-  --accent-secondary-shadow: rgba(59, 130, 246, 0.28);
+  --accent-secondary: #d87093;
+  --accent-secondary-hover: #b85a78;
+  --accent-secondary-border: rgba(216, 112, 147, 0.35);
+  --accent-secondary-shadow: rgba(216, 112, 147, 0.28);
 
   /* Font stacks unificados: --font-display (títulos), --font-mon* (datos) */
   --font-display: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', sans-serif;
