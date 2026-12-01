@@ -557,12 +557,6 @@ export async function loadAvailableMics() {
     btn.textContent = "⏳ Actualizando…";
   }
 
-  // Timeout de seguridad: si algo se cuelga, restaurar el botón después de 10 s
-  const seguridad = setTimeout(() => {
-    if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
-    console.warn("⚠️ loadAvailableMics se excedió del tiempo; botón restaurado por seguridad.");
-  }, 10000);
-
   try {
     if (!navigator.mediaDevices?.enumerateDevices || !navigator.mediaDevices?.getUserMedia) {
       console.error("El navegador no soporta mediaDevices.");
@@ -628,7 +622,6 @@ export async function loadAvailableMics() {
     if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
     if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
   } finally {
-    clearTimeout(seguridad);
     if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
   }
 }
@@ -711,8 +704,8 @@ export function saveMicSelection(micNumber) {
 }
 
 export async function testMicrophone(micNumber) {
-  // 1. Detener prueba previa SOLO de este micrófono (sin feedback de UI, es interno)
-  stopMicTest(micNumber, false);
+  // 1. Detener prueba previa SOLO de este micrófono
+  stopMicTest(micNumber);
 
   const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
   const fillId = micNumber === 1 ? "mic1LevelFill" : "mic2LevelFill";
@@ -789,17 +782,8 @@ export async function testMicrophone(micNumber) {
   }
 }
 
-export function stopMicTest(micNumber, uiFeedback = true) {
+export function stopMicTest(micNumber) {
   const state = micNumber ? micTestState[micNumber] : null;
-  
-  if (uiFeedback && micNumber) {
-    const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
-    const textoOriginal = btnStop?.textContent || "Detener";
-    if (btnStop) {
-      btnStop.disabled = true;
-      btnStop.textContent = "⏹️ Deteniendo…";
-    }
-  }
   
   if (state) {
     if (state.animationId) cancelAnimationFrame(state.animationId);
@@ -822,16 +806,19 @@ export function stopMicTest(micNumber, uiFeedback = true) {
     if (fill) fill.style.width = "0%";
     if (status) status.innerText = "Haz clic para probar";
     
-    if (uiFeedback && micNumber) {
-      const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
-      if (btnStop) {
+    // Feedback visual al botón Detener
+    const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
+    if (btnStop) {
+      btnStop.disabled = true;
+      btnStop.textContent = "⏹️ Deteniendo…";
+      setTimeout(() => {
         btnStop.disabled = false;
         btnStop.textContent = "Detener";
-      }
+      }, 400);
     }
   } else {
-    // Stop all (cleanup al salir de config) - sin UI feedback
-    [1, 2].forEach(n => stopMicTest(n, false));
+    // Stop all (cleanup al salir de config)
+    [1, 2].forEach(n => stopMicTest(n));
   }
 }
 
