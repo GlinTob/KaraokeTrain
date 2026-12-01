@@ -122,10 +122,11 @@ export async function showTab(tabId) {
   try {
     if (normalizedTabId === "config") {
       console.log("⚙️ [Lazy Load] Cargando configuraciones de hardware...");
-      const { initSettings, loadAvailableMics } = await import("./modules/config.js?v=9");
+      const { initSettings, loadAvailableMics, initializeAvatarSelector } = await import("./modules/config.js?v=9");
       if (navAhora !== navSeq) return;
       if (typeof initSettings === "function") initSettings();
       if (typeof loadAvailableMics === "function") await loadAvailableMics();
+      if (typeof initializeAvatarSelector === "function") initializeAvatarSelector();
     } else if (normalizedTabId === "biblioteca") {
       console.log("📁 [Lazy Load] Cargando visor de Base de Datos...");
       const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=4");
