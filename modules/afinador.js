@@ -319,7 +319,7 @@ export class AfinadorVisual {
       flat: '#3b82f6',
       sharp: '#f97316',
       text: '#f8fafc',
-      textMuted: '#94a3b8',
+      textMuted: '#8f7199',
       decoBlue: 'rgba(59, 130, 246, 0.18)',
       decoOrange: 'rgba(249, 115, 22, 0.18)',
       ripple: '#22c55e',
