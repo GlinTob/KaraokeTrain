@@ -275,28 +275,22 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         if (endRaw < currentTime - 1 || startRaw > currentTime + 8) return;
 
         // Calcular posición X y ancho de la barra respetando start y end reales
-        let x;
-        let drawWidth;
+        // Cada palabra mantiene su duración exacta y el silencio entre palabras
+        const x = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
+        const drawWidth = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
 
-        if (currentTime > endRaw) {
-          // Palabra YA PASADA: anclar al borde izquierdo del pentagrama
-          // para que se mantenga visible al avanzar la canción
-          x = pentagramStartX;
-          const endX = dynLineX + (endRaw - currentTime) * pixelsPerSecond;
-          drawWidth = Math.max(0, endX - x);
-          if (drawWidth <= 0) return;
-        } else {
-          // Palabra futura o activa: calcular normalmente desde startRaw
-          x = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
-          drawWidth = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
+        // Si la barra ya salió por la izquierda, no dibujar
+        const endX = x + drawWidth;
+        if (endX < pentagramStartX) return;
 
-          // Si la barra empieza antes del borde del pentagrama, recortar
-          if (x < pentagramStartX) {
-            drawWidth = Math.max(0, drawWidth - (pentagramStartX - x));
-            x = pentagramStartX;
-          }
-          if (drawWidth <= 0) return;
+        // Si empieza antes del borde del pentagrama, recortar
+        let drawX = x;
+        let drawW = drawWidth;
+        if (x < pentagramStartX) {
+          drawW = Math.max(0, drawWidth - (pentagramStartX - x));
+          drawX = pentagramStartX;
         }
+        if (drawW <= 0) return;
 
         const y = midiToY(w.midi || seg.midi || 60);
         const h = Math.max(10, pHeight / 14);
@@ -312,11 +306,11 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           const yB = midiToY(targetMidi - tol);
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-          ctx.fillRect(x, yT, drawWidth, bandH);
+          ctx.fillRect(drawX, yT, drawW, bandH);
           ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
           ctx.lineWidth = 1;
           if (ctx.setLineDash) ctx.setLineDash([6, 4]);
-          ctx.strokeRect(x, yT, drawWidth, bandH);
+          ctx.strokeRect(drawX, yT, drawW, bandH);
           if (ctx.setLineDash) ctx.setLineDash([]);
         }
 
@@ -333,8 +327,8 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
 
         ctx.fillStyle = barColor;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(x, y - h / 2, drawWidth, h, 5);
-        else ctx.fillRect(x, y - h / 2, drawWidth, h);
+        if (ctx.roundRect) ctx.roundRect(drawX, y - h / 2, drawW, h, 5);
+        else ctx.fillRect(drawX, y - h / 2, drawW, h);
         ctx.fill();
 
         if (isActive || !isPast) {
@@ -347,7 +341,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.font = `bold ${paleta.tamanoTexto || "15px"} Arial`;
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
-        ctx.fillText(w.word || w.text || "", x + drawWidth / 2, y + 5);
+        ctx.fillText(w.word || w.text || "", drawX + drawW / 2, y + 5);
       });
     });
   }
