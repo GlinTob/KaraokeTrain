@@ -3195,3 +3195,165 @@ export async function convertirLineaAPalabra() {
   }
 }
 
+/**
+ * Audita y corrige karaokes ya guardados en Supabase.
+ * Revisa cada karaoke en busca de tiempos negativos, orden desordenado,
+ * duración inválida y solapamientos entre palabras. Corrige automáticamente
+ * y guarda el resultado.
+ */
+export async function auditarYCorregirKaraokesExistentes() {
+  const btn = $("auditarKaraokesExistentesBtn");
+  const statsEl = $("auditarKaraokesStats");
+  const textoOriginal = btn?.textContent || "Auditar y corregir karaokes ya hechos";
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Auditando…";
+  }
+  if (statsEl) statsEl.innerHTML = "";
+
+  try {
+    const todos = await getAllLibraryItemsFromSupabase();
+    const karaokes = (todos || []).filter((it) =>
+      it && it.type === "karaoke" && lyricsComoArray(it.lyrics).length > 0
+    );
+
+    if (!karaokes.length) {
+      toast("ℹ️ No hay karaokes guardados para auditar.", "info");
+      return;
+    }
+
+    // Analizar cada karaoke para detectar problemas
+    const resultados = [];
+
+    for (const karaoke of karaokes) {
+      const words = flattenKaraokeWords(karaoke.lyrics);
+      if (!words.length) {
+        resultados.push({ karaoke, problemas: [], palabras: [], error: "sin palabras" });
+        continue;
+      }
+
+      const { words: palabrasValidas, problemas } = validarYCorregirTiempos(words);
+
+      resultados.push({
+        karaoke,
+        palabras: palabrasValidas,
+        problemas,
+        tieneProblemas: problemas.length > 0,
+        segmentoCount: groupWordsToKaraokeSegments(palabrasValidas).length
+      });
+    }
+
+    const conProblemas = resultados.filter((r) => r.tieneProblemas).length;
+    const sinProblemas = resultados.length - conProblemas;
+    const totalProblemas = resultados.reduce((sum, r) => sum + r.problemas.length, 0);
+
+    // Mostrar estadísticas visibles
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <strong>🔍 Auditoría completada:</strong><br>
+        Total karaokes: ${resultados.length}<br>
+        ✅ Sin problemas: ${sinProblemas}<br>
+        ⚠️ Con problemas de tiempo: ${conProblemas}<br>
+        🔧 Problemas detectados en total: ${totalProblemas}
+      `;
+    }
+
+    if (conProblemas === 0) {
+      toast("✅ Todos los karaokes tienen tiempos correctos. No hay nada que corregir.", "ok", 5000);
+      return;
+    }
+
+    const listaProblemas = resultados
+      .filter((r) => r.tieneProblemas)
+      .map((r) => {
+        const muestra = r.problemas.slice(0, 3).map((p) => `• ${p.palabra}: ${p.problema}`).join("\n");
+        const mas = r.problemas.length > 3 ? `\n… y ${r.problemas.length - 3} más` : "";
+        return `🎵 ${r.karaoke.name}: ${r.problemas.length} problema(s)${mas}\n${muestra}`;
+      })
+      .join("\n\n");
+
+    const continuar = await confirmDialog(
+      `Se auditaron ${resultados.length} karaokes.\n\n` +
+      `✅ ${sinProblemas} están bien.\n` +
+      `⚠️ ${conProblemas} tienen ${totalProblemas} problema(s) de tiempo en total.\n\n` +
+      `Lista de problemas:\n${listaProblemas.slice(0, 500)}${listaProblemas.length > 500 ? "\n…" : ""}\n\n` +
+      `Se descargará una copia de seguridad antes de modificar.\n\n` +
+      `¿Corregir y guardar los ${conProblemas} karaokes con problemas?`,
+      { okText: "Sí, corregir y guardar", cancelText: "Cancelar" }
+    );
+
+    if (!continuar) {
+      if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
+      return;
+    }
+
+    // Backup antes de modificar
+    const aCorregir = resultados.filter((r) => r.tieneProblemas);
+    descargarBackupKaraokes(aCorregir.map((r) => r.karaoke));
+
+    let corregidos = 0;
+    let fallidos = 0;
+    const detalles = [];
+
+    for (const r of aCorregir) {
+      try {
+        const karaokeSegments = groupWordsToKaraokeSegments(r.palabras);
+
+        if (!karaokeSegments.length) {
+          fallidos++;
+          detalles.push(`${r.karaoke.name}: no se generaron segmentos tras corrección`);
+          continue;
+        }
+
+        await updateLibraryItemsFromSupabase(r.karaoke.id, {
+          lyrics: karaokeSegments,
+          transcription: karaokeSegments,
+          isSincronizada: true,
+          isReadyKaraoke: true
+        });
+
+        corregidos++;
+      } catch (err) {
+        fallidos++;
+        detalles.push(`${r.karaoke.name}: ${err.message}`);
+        console.warn(`⚠️ No se pudo corregir "${r.karaoke.name}":`, err);
+      }
+    }
+
+    const resumen =
+      `Corrección terminada.\n\n` +
+      `✅ Corregidos: ${corregidos}\n` +
+      `❌ Fallidos: ${fallidos}` +
+      (detalles.length
+        ? `\n\nDetalles:\n${detalles.slice(0, 8).join("\n")}${detalles.length > 8 ? `\n… y ${detalles.length - 8} más (ver consola)` : ""}`
+        : "");
+
+    console.log("🔍 [estudio.js] Auditoría y corrección:", { corregidos, fallidos, detalles });
+    setReprocessStatus(`✅ ${corregidos} corregidos · ❌ ${fallidos} fallidos`);
+
+    await confirmDialog(resumen, { okText: "Entendido", cancelText: "Cerrar" });
+    toast(
+      corregidos ? `✅ ${corregidos} karaokes corregidos` : "⚠️ No se pudo corregir ningún karaoke",
+      corregidos ? "ok" : "warn",
+      6000
+    );
+
+    try {
+      await renderLibrary("karaoke");
+    } catch (e) {
+      console.warn("No se pudo refrescar la biblioteca tras la auditoría:", e);
+    }
+
+  } catch (err) {
+    console.error("❌ Error en auditoría de karaokes:", err);
+    setReprocessStatus(`❌ Error: ${err.message}`);
+    toast(`❌ No se pudo auditar: ${err.message}`, "error", 6000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = textoOriginal;
+    }
+  }
+}
+
