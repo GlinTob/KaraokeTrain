@@ -266,15 +266,33 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
       if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
-      (seg.words || []).forEach(w => {
-        if (w.end < currentTime - 1 || w.start > currentTime + 8) return;
-        const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
+      const words = seg.words || [];
+      // Pre-calcular end corregido para cada palabra: si hay gap con la
+      // siguiente palabra del mismo segmento, extender hasta su start para
+      // evitar espacios visuales vacíos en el pentagrama.
+      const endCorregido = words.map((w, i) => {
+        const endPropio = Number(w.end ?? (w.start ?? w.startTime ?? 0) + 0.3);
+        const siguiente = words[i + 1];
+        const startSiguiente = siguiente ? Number(siguiente.start ?? siguiente.startTime ?? 0) : null;
+        // Si hay gap mayor a 0.05s con la siguiente palabra, extender hasta su start
+        // (pero no más allá de 1.5s para no crear barras absurdamente largas)
+        if (startSiguiente !== null && startSiguiente > endPropio + 0.05) {
+          return Math.min(startSiguiente, endPropio + 1.5);
+        }
+        return endPropio;
+      });
+      words.forEach((w, i) => {
+        const startRaw = Number(w.start ?? w.startTime ?? 0);
+        if (endCorregido[i] < currentTime - 1 || startRaw > currentTime + 8) return;
+        const x = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
         const y = midiToY(w.midi || seg.midi || 60);
-        const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
+        const endParaDibujar = endCorregido[i];
+        const width = Math.max(25, (endParaDibujar - startRaw) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
-        const isPast = currentTime > w.end;
-        const isActive = !isPast && currentTime >= w.start;
+        const startParaDibujar = startRaw;
+        const isPast = currentTime > endParaDibujar;
+        const isActive = !isPast && currentTime >= startParaDibujar;
         const targetMidi = w.midi || seg.midi || 60;
 
         // Banda de tolerancia sobre la palabra activa: su ANCHO visual es la
