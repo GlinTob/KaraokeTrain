@@ -909,10 +909,11 @@ audio {
 
 #avatarGrid {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  justify-content: flex-start;
-  padding: 16px 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0;
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
 .avatar-card {
@@ -920,17 +921,40 @@ audio {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   background: rgba(30, 41, 59, 0.8);
   border: 1px solid rgba(59, 130, 246, 0.22);
   border-radius: 12px;
-  padding: 16px 12px;
-  min-width: 100px;
+  padding: 12px 8px;
+  min-width: 80px;
+  max-width: 120px;
   cursor: pointer;
   transition: all 0.2s ease;
   box-shadow: 0 0 6px rgba(59, 130, 246, 0.08);
   user-select: none;
   text-align: center;
+  position: relative;
+}
+
+.avatar-card::after {
+  content: "↓";
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 41, 59, 0.9);
+  color: #3b82f6;
+  font-size: 0.7em;
+  width: 20px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.avatar-card:last-child::after {
+  display: none;
 }
 
 .avatar-card:hover {
@@ -948,9 +972,8 @@ audio {
 
 .avatar-grid {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 16px;
-  justify-content: flex-start;
   padding: 16px 0;
 }
 
