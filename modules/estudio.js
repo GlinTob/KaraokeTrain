@@ -2452,6 +2452,7 @@ function hasOptionValue(select, id) {
  * No requiere hacer taps manuales. Descarga un backup antes de modificar.
  */
 export async function convertirKaraokesLineaAPalabraExistentes() {
+  console.log("🎼 [estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado");
   const btn = $("convertirKaraokesLineaAPalabraBtn");
   const textoOriginal = btn?.textContent || "Convertir karaokes existentes";
 
