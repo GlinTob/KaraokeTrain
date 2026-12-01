@@ -3366,47 +3366,66 @@ export async function auditarYCorregirKaraokesExistentes() {
     let corregidos = 0;
     let fallidos = 0;
     const detalles = [];
+    const MAX_INTENTOS = 3;
 
-    // Procesar en lotes pequeños para no saturar Supabase y mostrar progreso
-    const LOTE_TAMANO = 5;
-    for (let i = 0; i < aCorregir.length; i += LOTE_TAMANO) {
-      const lote = aCorregir.slice(i, i + LOTE_TAMANO);
-      const resultadosLote = await Promise.all(
-        lote.map(async (r) => {
-          try {
-            const karaokeSegments = groupWordsToKaraokeSegments(r.palabras);
+    // Procesar secuencialmente (uno tras otro) para no saturar Supabase
+    for (let i = 0; i < aCorregir.length; i++) {
+      const r = aCorregir[i];
+      let exito = false;
+      let ultimoError = "error desconocido";
 
-            if (!karaokeSegments.length) {
-              return { exito: false, nombre: r.karaoke.name, error: "no se generaron segmentos" };
-            }
+      for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
+        try {
+          // Volver a validar las palabras justo antes de guardar (por si acaso)
+          const validacionPrevia = validarYCorregirTiempos(r.palabras) || { words: [], problemas: [] };
+          const palabrasFinales = validacionPrevia.words;
+          const karaokeSegments = groupWordsToKaraokeSegments(palabrasFinales);
 
-            await updateLibraryItemsFromSupabase(r.karaoke.id, {
-              lyrics: karaokeSegments,
-              transcription: karaokeSegments,
-              isSincronizada: true,
-              isReadyKaraoke: true
-            });
-
-            return { exito: true, nombre: r.karaoke.name };
-          } catch (err) {
-            console.warn(`⚠️ No se pudo corregir "${r.karaoke.name}":`, err);
-            return { exito: false, nombre: r.karaoke.name, error: err.message };
+          if (!karaokeSegments.length) {
+            ultimoError = "no se generaron segmentos";
+            continue;
           }
-        })
-      );
 
-      for (const res of resultadosLote) {
-        if (res.exito) {
-          corregidos++;
-        } else {
-          fallidos++;
-          detalles.push(`${res.nombre}: ${res.error || "error desconocido"}`);
+          await updateLibraryItemsFromSupabase(r.karaoke.id, {
+            lyrics: karaokeSegments,
+            transcription: karaokeSegments,
+            isSincronizada: true,
+            isReadyKaraoke: true
+          });
+
+          // Validar posterior: leer el karaoke guardado y confirmar que ya no hay problemas
+          const guardado = await getLibraryItemsByIdFromSupabase(r.karaoke.id);
+          if (guardado && guardado.lyrics) {
+            const palabrasGuardadas = flattenKaraokeWords(guardado.lyrics);
+            const validacionPost = validarYCorregirTiempos(palabrasGuardadas) || { palabras: [], problemas: [] };
+            if (validacionPost.problemas.length === 0) {
+              exito = true;
+              break;
+            } else {
+              ultimoError = `persisten ${validacionPost.problemas.length} problema(s) tras guardar`;
+            }
+          } else {
+            exito = true; // no se pudo leer, pero el guardado no lanzó error
+            break;
+          }
+        } catch (err) {
+          ultimoError = err.message;
+          console.warn(`⚠️ Intento ${intento} falló para "${r.karaoke.name}":`, err);
+          if (intento < MAX_INTENTOS) {
+            await new Promise(resolve => setTimeout(resolve, 500 * intento)); // retraso exponencial
+          }
         }
       }
 
-      // Actualizar progreso visible
-      const procesados = Math.min(i + LOTE_TAMANO, aCorregir.length);
-      setReprocessStatus(`🔧 Corrigiendo ${procesados}/${aCorregir.length} karaokes…`);
+      if (exito) {
+        corregidos++;
+      } else {
+        fallidos++;
+        detalles.push(`${r.karaoke.name}: ${ultimoError}`);
+      }
+
+      // Actualizar progreso visible tras cada karaoke
+      setReprocessStatus(`🔧 Corrigiendo ${i + 1}/${aCorregir.length}: ${r.karaoke.name}`);
     }
 
     const resumen =
