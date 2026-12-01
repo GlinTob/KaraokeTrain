@@ -380,9 +380,7 @@ function storageKeysForUser(user) {
   const prefix = user === "P2" ? "karaokeTrain_p2" : "karaokeTrain_p1";
   return {
     avatar: prefix + "_avatar",
-    name: prefix + "_name",
-    emoji1: prefix + "_emoji1",
-    emoji2: prefix + "_emoji2"
+    name: prefix + "_name"
   };
 }
 
@@ -407,7 +405,6 @@ export function initializeAvatarSelector() {
       tabsContainer.appendChild(btn);
     });
 
-    populateEmojiPickers(user);
     renderAvatarGrid(user, "superheroes");
   });
 }
@@ -459,29 +456,7 @@ function initializeAvatarUserTabs() {
   });
 }
 
-function populateEmojiPickers(user) {
-  const keys = storageKeysForUser(user);
-  [[keys.emoji1, "avatarEmoji1" + user], [keys.emoji2, "avatarEmoji2" + user]].forEach(([storageKey, containerId]) => {
-    const container = $(containerId);
-    if (!container) return;
-    container.innerHTML = "";
 
-    const saved = safeGetItem(storageKey) || "";
-    EMOJI_OPTIONS.forEach((emoji) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "emoji-chip" + (emoji === saved ? " active" : "");
-      btn.textContent = emoji;
-      btn.title = emoji;
-      btn.onclick = () => {
-        safeSetItem(storageKey, emoji);
-        container.querySelectorAll(".emoji-chip").forEach((c) => c.classList.toggle("active", c.textContent === emoji));
-        notifyAvatarChange(user);
-      };
-      container.appendChild(btn);
-    });
-  });
-}
 
 export function switchAvatarCategory(user, categoryKey) {
   if (!AVATAR_CATEGORIES[categoryKey]) return;
@@ -561,15 +536,10 @@ function loadAvatarFromStorage(user) {
 
 function notifyAvatarChange(user) {
   const avatar = loadAvatarFromStorage(user);
-  const keys = storageKeysForUser(user);
-  const emoji1 = safeGetItem(keys.emoji1) || "";
-  const emoji2 = safeGetItem(keys.emoji2) || "";
   window.dispatchEvent(new CustomEvent("avatarChanged", {
     detail: {
       user,
-      avatar,
-      emoji1,
-      emoji2
+      avatar
     }
   }));
 }
@@ -580,9 +550,7 @@ window.getAvatarForUser = function (user) {
   return {
     avatar: avatar || null,
     name: avatar ? avatar.name : null,
-    userName: safeGetItem(keys.name) || "",
-    emoji1: safeGetItem(keys.emoji1) || "",
-    emoji2: safeGetItem(keys.emoji2) || ""
+    userName: safeGetItem(keys.name) || ""
   };
 };
 
