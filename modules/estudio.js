@@ -58,6 +58,108 @@ let tapSyncModeType = "linea";
 // E7: fuente explícita de audio para la sesión de taps ("auto" | "voz" | "pista").
 let tapSyncSource = "auto";
 
+// Clave para persistencia en sessionStorage (no se pierde al recargar la pestaña)
+const TAP_STORAGE_KEY = "karaokeTrain_tapSync";
+
+// Guarda el estado actual del tap-sync en sessionStorage
+function persistirTapSync() {
+  if (!tapSyncMode) return;
+  try {
+    const textoActivo = $("lyricsText")?.value || $("text")?.value || "";
+    const estado = {
+      lineas: tapSyncLines,
+      timestamps: tapSyncTimestamps,
+      parts: tapSyncParts,
+      index: tapSyncCurrentIndex,
+      modo: tapSyncModeType,
+      fuente: tapSyncSource,
+      texto: textoActivo,
+      fecha: Date.now()
+    };
+    sessionStorage.setItem(TAP_STORAGE_KEY, JSON.stringify(estado));
+  } catch (e) {
+    console.warn("⚠️ No se pudo guardar tap-sync en sessionStorage:", e);
+  }
+}
+
+// Intenta restaurar el tap-sync desde sessionStorage. Devuelve null si no hay datos válidos.
+function restaurarTapSyncDesdeSession() {
+  try {
+    const raw = sessionStorage.getItem(TAP_STORAGE_KEY);
+    if (!raw) return null;
+    const estado = JSON.parse(raw);
+    if (
+      !estado ||
+      !Array.isArray(estado.timestamps) ||
+      !Array.isArray(estado.lineas) ||
+      !Array.isArray(estado.parts)
+    ) {
+      return null;
+    }
+    return estado;
+  } catch (e) {
+    console.warn("⚠️ No se pudo leer tap-sync de sessionStorage:", e);
+    return null;
+  }
+}
+
+// Limpia el tap-sync guardado en sessionStorage
+function limpiarTapSyncSessionStorage() {
+  try {
+    sessionStorage.removeItem(TAP_STORAGE_KEY);
+  } catch (e) {}
+}
+
+// Deshace el último tap registrado (Backspace o flecha izquierda)
+export function deshacerUltimoTap() {
+  if (!tapSyncMode || tapSyncTimestamps.length === 0) {
+    console.log("↩️ [estudio.js] No hay taps para deshacer.");
+    return;
+  }
+
+  tapSyncTimestamps.pop();
+  tapSyncParts.pop();
+  tapSyncCurrentIndex = Math.max(0, tapSyncCurrentIndex - 1);
+
+  // Reproducir desde el nuevo tiempo actual si hay player activo
+  const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+  if (player && player.src) {
+    try {
+      player.currentTime = tapSyncTimestamps[tapSyncCurrentIndex - 1] || 0;
+    } catch (e) {}
+  }
+
+  updateTapSyncDisplay();
+  persistirTapSync();
+  console.log(`↩️ [estudio.js] Tap deshecho. Índice actual: ${tapSyncCurrentIndex}`);
+}
+
+// Edita manualmente el tiempo de una palabra específica en el tap-sync activo
+export function editarTiempoPalabraTap(indexPalabra, nuevoStart) {
+  if (!tapSyncMode) {
+    toast("⚠️ No hay una sesión de tap-sync activa.", "warn");
+    return;
+  }
+  if (indexPalabra < 0 || indexPalabra >= tapSyncTimestamps.length) {
+    toast("⚠️ Índice de palabra fuera de rango.", "warn");
+    return;
+  }
+
+  const nuevoTiempo = Number(nuevoStart);
+  if (!Number.isFinite(nuevoTiempo) || nuevoTiempo < 0) {
+    toast("⚠️ Tiempo inválido.", "warn");
+    return;
+  }
+
+  tapSyncTimestamps[indexPalabra] = nuevoTiempo;
+  // Si el nuevo tiempo supera al siguiente, ajustar el end de la palabra anterior
+  // (el end se calcula dinámicamente al finalizar, así solo actualizamos el start)
+  updateTapSyncDisplay();
+  persistirTapSync();
+  toast(`✅ Tiempo de palabra ${indexPalabra + 1} actualizado a ${nuevoTiempo.toFixed(2)}s`, "ok", 3000);
+  console.log(`✏️ [estudio.js] Palabra ${indexPalabra} tiempo = ${nuevoTiempo.toFixed(2)}s`);
+}
+
 
 // Checklist visible: qué falta para poder crear el karaoke. Se refresca al
 // entrar al tab y tras cada carga.
@@ -1945,9 +2047,39 @@ export async function startTapSync() {
   // tapSyncTimestamps, tapSyncCurrentIndex) contaminen la nueva.
   // Sin este reset, si el usuario hace "Volver a intentar" después de
   // un cancel o finish, podría ver progreso fantasma o saltos en el índice.
-  tapSyncLines = [];
-  tapSyncTimestamps = [];
-  tapSyncCurrentIndex = 0;
+  // Intentar restaurar sesión de tap-sync guardada en sessionStorage
+  const estadoGuardado = restaurarTapSyncDesdeSession();
+  const textoGuardado = estadoGuardado?.texto || "";
+  const textoActual = (($("lyricsText")?.value || "").trim() || ($("text")?.value || "").trim());
+
+  if (
+    estadoGuardado &&
+    textoGuardado &&
+    textoGuardado === textoActual &&
+    textoActual.length > 0
+  ) {
+    // Restaurar automáticamente si el texto coincide
+    tapSyncLines = estadoGuardado.lineas;
+    tapSyncTimestamps = estadoGuardado.timestamps;
+    tapSyncParts = estadoGuardado.parts;
+    tapSyncCurrentIndex = estadoGuardado.index;
+    tapSyncModeType = estadoGuardado.modo || "linea";
+    tapSyncSource = estadoGuardado.fuente || "auto";
+    console.log(
+      `💾 [estudio.js] Sesión de tap-sync restaurada: ${tapSyncTimestamps.length}/${tapSyncLines.length} taps recuperados.`
+    );
+    toast(
+      `💾 Sesión de taps recuperada (${tapSyncTimestamps.length}/${tapSyncLines.length}). Puedes continuar o hacer TAP desde el principio.`,
+      "info",
+      4000
+    );
+  } else {
+    // FIX #8: resetear el estado de tap-sync al inicio de cada sesión para
+    // evitar que datos residuales de la sesión anterior contaminen la nueva.
+    tapSyncLines = [];
+    tapSyncTimestamps = [];
+    tapSyncCurrentIndex = 0;
+  }
 
   const lyricsText = $("lyricsText");
   const text = $("text");
@@ -2105,6 +2237,13 @@ export function handleTapSyncKeypress(e) {
     return;
   }
 
+  // Deshacer último tap con Backspace o flecha izquierda
+  if (key === "Backspace" || key === "ArrowLeft") {
+    e.preventDefault();
+    deshacerUltimoTap();
+    return;
+  }
+
   if (key === "1" || code === "Digit1" || code === "Numpad1") {
     e.preventDefault();
     setCurrentTapPart("P1");
@@ -2146,6 +2285,7 @@ export function cancelTapSync() {
   if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
   if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
   if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
+  limpiarTapSyncSessionStorage();
   console.log("⏹️ Sesión de marcación de taps cancelada.");
 }
 
@@ -2224,6 +2364,9 @@ export function recordTap() {
   );
 
   tapSyncCurrentIndex++;
+
+  // Persistir en sessionStorage para no perder los taps al recargar
+  persistirTapSync();
 
   if (tapSyncCurrentIndex >= tapSyncLines.length) {
     tapSyncMode = false;
@@ -2594,7 +2737,20 @@ export async function finishTapSync() {
   } finally {
     finishTapEnCurso = false;
     setBotonesAplicarTaps(false);
+    limpiarTapSyncSessionStorage();
   }
+}
+
+// Devuelve el estado actual de la sesión de tap-sync (útil para editar desde UI externa)
+export function obtenerEstadoTap() {
+  return {
+    index: tapSyncCurrentIndex,
+    lineas: [...tapSyncLines],
+    timestamps: [...tapSyncTimestamps],
+    parts: [...tapSyncParts],
+    modo: tapSyncModeType,
+    activo: tapSyncMode
+  };
 }
 
 // Exponer globalmente para cloudflare-storage.js (script no-module)
