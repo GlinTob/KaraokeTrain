@@ -1287,6 +1287,55 @@ function validarYCorregirTiempos(words) {
     }
   }
 
+  // 6. Duración mínima visible por palabra (evita barras amontonadas o invisibles)
+  const MIN_WORD_DURATION = 0.2;
+  corregidas.forEach((w, i) => {
+    const start = Number(w.start ?? w.startTime ?? 0);
+    const end = Number(w.end ?? start + 0.3);
+    if (Number.isFinite(start) && Number.isFinite(end) && (end - start) < MIN_WORD_DURATION) {
+      problemas.push({
+        palabra: w.text || w.word || `(${i + 1})`,
+        problema: "duración muy corta",
+        sugerencia: `end = start + ${MIN_WORD_DURATION}`
+      });
+      w.end = start + MIN_WORD_DURATION;
+    }
+  });
+
+  // 7. Gap mínimo entre palabras consecutivas (evita barras pegadas visualmente)
+  const MIN_WORD_GAP = 0.05;
+  for (let i = 0; i < corregidas.length - 1; i++) {
+    const currEnd = Number(corregidas[i].end ?? (corregidas[i].start ?? corregidas[i].startTime ?? 0) + 0.3);
+    const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
+    const gap = nextStart - currEnd;
+    if (Number.isFinite(currEnd) && Number.isFinite(nextStart) && gap > 0 && gap < MIN_WORD_GAP) {
+      // Reducir end de la actual para dejar gap mínimo con la siguiente
+      const nuevoEnd = nextStart - MIN_WORD_GAP;
+      const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
+      if (nuevoEnd > currStart) {
+        problemas.push({
+          palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
+          problema: "gap muy pequeño con siguiente",
+          sugerencia: `end = ${nuevoEnd.toFixed(2)}`
+        });
+        corregidas[i].end = nuevoEnd;
+      } else {
+        // Si no cabe gap sin dejar duración negativa, mover start de la siguiente
+        const nuevoStart = currEnd + MIN_WORD_GAP;
+        const nextEnd = Number(corregidas[i + 1].end ?? (nuevoStart + 0.3));
+        if (nextEnd > nuevoStart) {
+          problemas.push({
+            palabra: corregidas[i + 1].text || corregidas[i + 1].word || `(${i + 2})`,
+            problema: "gap muy pequeño con anterior",
+            sugerencia: `start = ${nuevoStart.toFixed(2)}`
+          });
+          corregidas[i + 1].start = nuevoStart;
+          corregidas[i + 1].startTime = nuevoStart;
+        }
+      }
+    }
+  }
+
   return { words: corregidas, problemas };
 }
 
@@ -1718,7 +1767,12 @@ export async function reprocesarKaraokesExistentes() {
         const analyzed = await analyzePitchForTimedWords(source, words, {
           trimLineSilence: !esModoPalabra
         });
-        const segments = groupWordsToKaraokeSegments(analyzed);
+        const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(analyzed);
+        if (problemasTiempo.length > 0) {
+          detalles.push(`${karaoke.name}: ${problemasTiempo.length} problema(s) de tiempo corregido(s)`);
+          console.warn(`⚠️ [reprocesarKaraokesExistentes] ${karaoke.name}:`, problemasTiempo);
+        }
+        const segments = groupWordsToKaraokeSegments(palabrasValidas);
 
         if (!segments.length) {
           omitidos++;
@@ -3149,10 +3203,16 @@ export async function convertirLineaAPalabra() {
       trimLineSilence: false // ya recortamos arriba con findLineVoicedSpan
     });
 
-    // 6. Agrupar en segmentos de karaoke (respetando parte P1/P2/DUO)
-    const karaokeSegments = groupWordsToKaraokeSegments(analyzedWords);
+    // 6. Validación automática de tiempos (duración mínima, gap mínimo, solapamientos)
+    const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(analyzedWords);
+    if (problemasTiempo.length > 0) {
+      console.warn(`⚠️ [convertirLineaAPalabra] ${problemasTiempo.length} problema(s) de tiempo corregido(s):`, problemasTiempo);
+    }
 
-    // 7. Actualizar estado del módulo
+    // 7. Agrupar en segmentos de karaoke (respetando parte P1/P2/DUO)
+    const karaokeSegments = groupWordsToKaraokeSegments(palabrasValidas);
+
+    // 8. Actualizar estado del módulo
     textSegments = analyzedWords;
     tapSyncMode = false;
 
