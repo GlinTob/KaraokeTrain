@@ -2482,11 +2482,13 @@ export async function finishTapSync() {
     }));
 
     // 🔍 Validación automática de tiempos: negativos, orden, duración y solapamiento
-    const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(finalWords);
+    const validacion = validarYCorregirTiempos(finalWords) || { words: [], problemas: [] };
+    const palabrasValidas = validacion.words;
+    const problemasTiempo = validacion.problemas;
 
     let palabrasAGuardar = palabrasValidas;
 
-    if (problemasTiempo.length > 0) {
+    if (problemasTiempo && problemasTiempo.length > 0) {
       const resumenProblemas = problemasTiempo
         .slice(0, 10)
         .map((p) => `• ${p.palabra}: ${p.problema} → ${p.sugerencia}`)
@@ -2505,7 +2507,7 @@ export async function finishTapSync() {
 
     const karaokeSegments = groupWordsToKaraokeSegments(palabrasAGuardar);
 
-    textSegments = finalWords;
+    textSegments = palabrasAGuardar;
 
     const trackItem = studioTrackId
       ? await getLibraryItemsByIdFromSupabase(studioTrackId)
