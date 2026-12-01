@@ -904,16 +904,33 @@ audio {
 }
 
 /* ==========================================
-   AVATARES EN CONFIGURACIÓN (efecto mazo de cartas)
+   AVATARES EN CONFIGURACIÓN (modo mazo de cartas)
 ========================================== */
 
 #avatarGrid {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 8px 0;
-  max-height: 90vh;
-  overflow-y: auto;
+  gap: 8px;
+  padding: 4px 0;
+  /* Solo mostramos la primera carta visible; el resto se esconde */
+  height: 140px;           /* altura fija para una carta visible + un poco de margin */
+  overflow: hidden;
+  /* Espacio para el botón "Siguiente" al final */
+  margin-bottom: 28px;
+}
+
+/* --- Mostrar solo la carta activa (índice 0 por defecto) --- */
+#avatarGrid .avatar-card {
+  flex: 0 0 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+/* La carta que esté "activa" (visible) */
+#avatarGrid .avatar-card.visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* --- Tarjeta individual --- */
@@ -935,66 +952,62 @@ audio {
   user-select: none;
   text-align: center;
   position: relative;
-  /* Todas las cartas están en flujo normal (clickable),
-     el "mazo" se sugiere visualmente con la flecha + stacking ligero */
 }
 
-/* --- Flecha "más cartas abajo" SOLO en la primera carta --- */
-#avatarGrid > :first-child::after {
-  content: "↓";
+/* --- Botón "Siguiente" (flecha) --- */
+.siguiente-btn {
   position: absolute;
-  bottom: -8px;
+  bottom: 0;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(30, 41, 59, 0.9);
-  color: #3b82f6;
-  font-size: 0.7em;
-  width: 20px;
+  color: #ff6b9d;
+  font-size: 0.8em;
+  width: 24px;
+  height: 20px;
+  line-height: 20px;
+  text-align: center;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  margin-top: 4px;
+  pointer-events: auto;
+  z-index: 10;
+  display: var(--show-siguiente, none);
+}
+
+/* Flecha decorativa (solo visual, arriba del grid) */
+#avatarGrid::after {
+  content: "↑";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 41, 59, 0.7);
+  color: #8f7199;
+  font-size: 0.5em;
+  width: 16px;
   height: 16px;
   line-height: 16px;
   text-align: center;
-  border-radius: 8px;
+  border-radius: 50%;
   pointer-events: none;
+  margin-top: 4px;
 }
 
-/* Ocultar flecha si hubiera solo una carta (opcional) */
-#avatarGrid > :only-child::after {
-  display: none;
-}
-
-/* Efecto hover en la primera carta (la visible) */
-#avatarGrid > :first-child:hover {
+/* Efecto hover sobre la carta visible */
+#avatarGrid .avatar-card.visible:hover {
   background: rgba(59, 130, 246, 0.08);
   border-color: rgba(59, 130, 246, 0.45);
   box-shadow: 0 0 12px rgba(59, 130, 246, 0.16);
   transform: translateY(-2px);
 }
 
-/* Tarjetas siguientes: ligeramente más "apagadas" para sugerir que están debajo */
-#avatarGrid > :nth-child(n+2) .avatar-card {
-  opacity: 0.85;
-}
-
-/* Hover en cartas siguientes (aunque estén "debajo") */
-#avatarGrid > :nth-child(n+2) .avatar-card:hover {
-  opacity: 1;
-  border-color: rgba(59, 130, 246, 0.45);
-  box-shadow: 0 0 8px rgba(59, 130, 246, 0.12);
-}
-
-/--- Tarjeta seleccionada (sobre la primera) --- */
+/* Tarjeta seleccionada (sobre la primera) --- */
 .avatar-card.selected {
   border-color: #3b82f6;
   box-shadow: 0 0 16px rgba(59, 130, 246, 0.22);
   background: rgba(59, 130, 246, 0.1);
-}
-
-/--- Contenedor del grid --- */
-.avatar-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px 0;
 }
 
 .avatar-category-tabs {
