@@ -342,7 +342,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     ctx.stroke();
   }
 
-  ctx.strokeStyle = "#ef4444";
+  ctx.strokeStyle = "#ff6b9d";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(dynLineX, pTop - 2);
@@ -506,7 +506,7 @@ function drawLyricsBar(canvas, ctx, currentTime) {
   // Siguiente línea (opcional: un poco de contexto)
   const next = textSegments[currentIdx + 1];
   if (next) {
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = "#8f7199";
     ctx.font = "italic 20px Arial";
     ctx.fillText(next.text || "", canvas.width / 2, canvas.height - 25);
   }
@@ -2453,7 +2453,7 @@ export async function mixKaraoke() {
   } catch (err) {
     console.error("Error al mezclar:", err);
     if (resultDiv) {
-      resultDiv.innerHTML = "<p style='color: #ef4444;'>❌ Hubo un error al mezclar los audios.</p>";
+      resultDiv.innerHTML = "<p style='color: #ff6b9d;'>❌ Hubo un error al mezclar los audios.</p>";
     }
   } finally {
     // El contexto de mezcla se cierra siempre, también en error: antes quedaba
