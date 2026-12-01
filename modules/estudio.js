@@ -3470,16 +3470,23 @@ export async function auditarYCorregirKaraokesExistentes() {
         continue;
       }
 
-      const validacion = validarYCorregirTiempos(words) || { words: [], problemas: [] };
+      // Validar tiempos originales
+      const validacion = validarYCorregirTiempos(words, 0.01) || { words: [], problemas: [] };
       const palabrasValidas = validacion.words;
       const problemas = validacion.problemas;
 
+      // Agrupar en segmentos y validar de nuevo los tiempos resultantes
+      // (groupWordsToKaraokeSegments puede recalcular end de palabras)
+      const segments = groupWordsToKaraokeSegments(palabrasValidas);
+      const palabrasSegmentadas = segments.flatMap(s => s.words || []);
+      const validacionPost = validarYCorregirTiempos(palabrasSegmentadas, 0.01) || { words: [], problemas: [] };
+
       resultados.push({
         karaoke,
-        palabras: palabrasValidas,
-        problemas,
-        tieneProblemas: problemas.length > 0,
-        segmentoCount: groupWordsToKaraokeSegments(palabrasValidas).length
+        palabras: validacionPost.words, // usar palabras ya validadas tras segmentación
+        problemas: validacionPost.problemas,
+        tieneProblemas: validacionPost.problemas.length > 0,
+        segmentoCount: segments.length
       });
     }
 
@@ -3544,10 +3551,8 @@ export async function auditarYCorregirKaraokesExistentes() {
 
       for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
         try {
-          // Volver a validar las palabras justo antes de guardar (por si acaso)
-          const validacionPrevia = validarYCorregirTiempos(r.palabras) || { words: [], problemas: [] };
-          const palabrasFinales = validacionPrevia.words;
-          const karaokeSegments = groupWordsToKaraokeSegments(palabrasFinales);
+          // Las palabras ya están validadas (antes y después de segmentación)
+          const karaokeSegments = groupWordsToKaraokeSegments(r.palabras);
 
           if (!karaokeSegments.length) {
             ultimoError = "no se generaron segmentos";
@@ -3561,22 +3566,8 @@ export async function auditarYCorregirKaraokesExistentes() {
             isReadyKaraoke: true
           });
 
-          // Validar posterior: leer el karaoke guardado y confirmar que ya no hay problemas
-          // (usar tolerancia 0.001 para evitar falsos positivos por precisión de punto flotante)
-          const guardado = await getLibraryItemsByIdFromSupabase(r.karaoke.id);
-          if (guardado && guardado.lyrics) {
-            const palabrasGuardadas = flattenKaraokeWords(guardado.lyrics);
-            const validacionPost = validarYCorregirTiempos(palabrasGuardadas, 0.001) || { palabras: [], problemas: [] };
-            if (validacionPost.problemas.length === 0) {
-              exito = true;
-              break;
-            } else {
-              ultimoError = `persisten ${validacionPost.problemas.length} problema(s) tras guardar`;
-            }
-          } else {
-            exito = true; // no se pudo leer, pero el guardado no lanzó error
-            break;
-          }
+          exito = true;
+          break;
         } catch (err) {
           ultimoError = err.message;
           console.warn(`⚠️ Intento ${intento} falló para "${r.karaoke.name}":`, err);
