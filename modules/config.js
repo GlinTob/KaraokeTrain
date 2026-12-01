@@ -24,24 +24,6 @@ const micTestState = {
 let activeAvatarUser = "P1";
 let settingsInitialized = false;
 
-// --- Estado del mazo de cartas por usuario (solo navegación, no ocultar avatares) ---
-let avatarDeckIndex = { P1: 0, P2: 0 }; // índice actual de la carta visible
-const avatarDeckTotal = { P1: 0, P2: 0 }; // se poblará al renderizar
-
-const EMOJI_OPTIONS = [
-  "⚛️", "🐱", "🤔", "😺", "🐶", "🦊", "🐻", "🐼", "🐰",
-  "🕷️", "🦇", "🦸", "👸", "🤖", "💚", "🛡️", "⭐", "🔥",
-  "💎", "🎵", "🎤", "👑", "🧠", "🎩", "🎼", "🎨", "📜",
-  "🍄", "🦔", "⚔️", "👽", "🎈", "⚡", "🦍", "🌈", "🍀", "🔭",
-  "🍭", "🥩", "🍉", "🍋", "🔮", "🪀", "🎁", "🎖️", "🐉",
-  "🎻", "🎺", "☎️", "⚖️", "🛁", "🧬", "💉", "🔬", "🧫",
-  "🙊", "🙉", "🙈", "💁‍♀️", "💁‍♂️", "🐬", "🐢", "🦚", "🦋",
-  "🧨", "🍧", "🍗", "🎠", "🌞", "🪐", "☄️", "🌬️", "🌌",
-  "🥷", "🐝", "🦄", "🦖", "🧜‍♀️", "🧙", "🧚", "🦜", "🦥",
-  "🐙", "🦁", "🐊", "🦢", "🦓", "🐳", "🦈", "🌺",
-  "☀️", "🌙", "✨", "🌟", "🎯"
-];
-
 // ====================================================================
 // BASE DE DATOS DE AVATARES
 // ====================================================================
@@ -81,8 +63,47 @@ const AVATAR_CATEGORIES = {
       { id: "x-men", name: "X-Men", img: "../assets/avatares/x-men.png" },
     ]
   },
-  // ... otras categorías podrían estar definidas aquí
+  villanos: {
+    name: "Villanos",
+    icon: "💀",
+    color: "#FF6B6B",
+    characters: [
+      { id: "joker", name: "Joker", img: "../assets/avatares/joker.png" },
+      { id: "pinguin", name: "Pinguin", img: "../assets/avatares/pinguin.png" },
+      { id: "red-skeleton", name: "Red Skeleton", img: "../assets/avatares/red-skeleton.png" },
+      { id: "thanos", name: "Thanos", img: "../assets/avatares/thanos.png" },
+    ]
+  },
+  animales: {
+    name: "Animales",
+    icon: "🐾",
+    color: "#FF6B6B",
+    characters: [
+      { id: "gato", name: "Gato", img: "../assets/avatares/gato.png" },
+      { id: "perro", name: "Perro", img: "../assets/avatares/perro.png" },
+      { id: "pajaro", name: "Pájaro", img: "../assets/avatares/pajaro.png" },
+      { id: "pez", name: "Pez", img: "../assets/avatares/pez.png" },
+    ]
+  }
 };
+
+// ====================================================================
+// FUNCIONES AUXILIARES DE AVATAR
+// ====================================================================
+
+function storageKeysForUser(user) {
+  const prefix = user === "P2" ? "karaokeTrain_p2" : "karaokeTrain_p1";
+  return {
+    avatar: prefix + "_avatar",
+    name: prefix + "_name",
+    emoji1: prefix + "_emoji1",
+    emoji2: prefix + "_emoji2"
+  };
+}
+
+function getUserPrefix(user) {
+  return user === "P2" ? "P2" : "P1";
+}
 
 // ====================================================================
 // INICIALIZACIÓN DE AVATARES
@@ -151,7 +172,7 @@ function initializeAvatarUserTabs() {
     input.addEventListener("blur", () => {
       if (!input.value.trim()) input.value = defaultNames[user];
     });
-  });
+  })
 }
 
 // ====================================================================
@@ -167,10 +188,8 @@ export function renderAvatarGrid(user, categoryKey) {
 
   const saved = loadAvatarFromStorage(user);
 
-  // Total de avatares para este usuario
-  avatarDeckTotal[user] = category.characters.length;
-
-  // Renderizar todos los avatares en un grid (NO ocultar ninguno)
+  // Grid de avatares - tamaño mayor (100x100) y sin categoría escrita
+  // Los tabs de categoría ya están en avatarCategoryTabs{P1/P2} - NO duplicar aquí
   category.characters.forEach((character) => {
     const card = document.createElement("div");
     const isSelected = saved && saved.id === character.id;
@@ -189,9 +208,6 @@ export function renderAvatarGrid(user, categoryKey) {
     `;
     gridContainer.appendChild(card);
   });
-
-  // Resetear índice del mazo cuando se renderiza nuevo contenido
-  avatarDeckIndex[user] = 0;
 }
 
 // ====================================================================
@@ -256,3 +272,156 @@ window.getAvatarForUser = function (user) {
     userName: safeGetItem(keys.name) || ""
   };
 };
+
+// ====================================================================
+// MICRÓFONOS
+// ====================================================================
+
+export async function loadAvailableMics() {
+  if (!navigator.mediaDevices?.enumerateDevices || !navigator.mediaDevices?.getUserMedia) {
+    console.error("El navegador no soporta mediaDevices.");
+    const mic1Select = $("mic1Select");
+    const mic2Select = $("mic2Select");
+    if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
+    if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
+    return;
+  }
+
+  try {
+    // Sin pedir permiso al abrir Config: solo enumerar. Los labels llegan
+    // vacíos hasta que el usuario pruebe un mic (ahí se pide el permiso con
+    // explicación) y entonces se re-enumera con nombres reales.
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter((d) => d.kind === "audioinput");
+
+    const mic1Select = $("mic1Select");
+    const mic2Select = $("mic2Select");
+
+    const populateMicSelect = (selectEl, storageKey) => {
+      if (!selectEl) return;
+
+      selectEl.innerHTML = "";
+
+      if (mics.length === 0) {
+        selectEl.innerHTML = `<option value="">No se detectaron micrófonos</option>`;
+        return;
+      }
+
+      mics.forEach((mic, index) => {
+        const option = document.createElement("option");
+        option.value = mic.deviceId;
+        option.textContent = mic.label || `Micrófono ${index + 1} (nombre al probar)`;
+        selectEl.appendChild(option);
+      });
+
+      const savedMic = safeGetItem(storageKey);
+      if (savedMic && mics.some((mic) => mic.deviceId === savedMic)) {
+        selectEl.value = savedMic;
+      }
+    };
+
+    populateMicSelect($("mic1Select"), "karaokeTrain_p1");
+    await populateMicSelect($("mic2Select"), "karaokeTrain_p2");
+  } catch (e) {
+    console.error("Error al enumerar micrófonos:", e);
+  }
+}
+
+// ====================================================================
+// EVENTOS DE MICRÓFONO
+// ====================================================================
+
+async function testMicrophone(micId) {
+  // Solicitar permiso del micrófono
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = audioContext.create analyser();
+    analyser.fftSize = 256;
+    const source = audioContext.createMediaStreamSource(stream);
+    source.connect(analyser);
+
+    const canvas = document.getElementById(`mic${micId}LevelCanvas`);
+    if (canvas && canvas.getContext) {
+      const ctx = canvas.getContext('2d');
+      const bar = document.getElementById(`mic${micId}LevelFill`);
+      
+      let animationId = null;
+      const render = () => {
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(data);
+        const average = data.reduce((a, b) => a + b) / data.length;
+        bar.style.width = `${average}px`;
+        animationId = requestAnimationFrame(render);
+      };
+      render();
+
+      // Guardar estado
+      micTestState[micId] = {
+        audioContext,
+        stream,
+        analyser,
+        animationId,
+        timeoutId: setTimeout(() => {
+          if (animationId) cancelAnimationFrame(animationId);
+          if (bar) bar.style.width = '0';
+          if (stream) stream.getTracks().forEach(t => t.stop());
+          if (audioContext) audioContext.close();
+          micTestState[micId] = {
+            audioContext: null, stream: null, analyser: null, animationId: null, timeoutId: null
+          };
+        }, 5000
+      };
+    }
+
+    document.getElementById(`mic${micId}Status`).textContent = "Grabando...";
+  } catch (e) {
+    console.error("Error al probar micrófono:", e);
+    document.getElementById(`mic${micId}Status`).textContent = "Error al acceder al micrófono";
+  }
+}
+
+async function stopMicTest(micId) {
+  const state = micTestState[micId];
+  if (state.animationId) cancelAnimationFrame(state.animationId);
+  if (state.timeoutId) clearTimeout(state.timeoutId);
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => t.stop());
+  }
+  if (state.audioContext) {
+    state.audioContext.close();
+  }
+  micTestState[micId] = {
+    audioContext: null, stream: null, analyser: null, animationId: null, timeoutId: null
+  };
+  
+  document.getElementById(`mic${micId}Status`).textContent = "Listo para probar";
+}
+
+// ====================================================================
+// AVATAR NAVEGATION (legacy - preserved for backward compatibility)
+// ====================================================================
+
+// Estado del mazo de cartas por usuario (solo navegación, no ocultar avatares)
+let avatarDeckIndex = { P1: 0, P2: 0 };
+const avatarDeckTotal = { P1: 0, P2: 0 };
+
+// ====================================================================
+// EVENTOS CUANDO CARGA LA PÁGINA
+// ====================================================================
+
+// Se llama cuando el DOM está listo para interactuar
+function initAppOnLoad() {
+  // Inicializar seleccionador de avatares
+  initializeAvatarSelector();
+  
+  // Cargar micrófonos disponibles
+  loadAvailableMics();
+}
+
+// Ejecutar cuando el DOM se carga
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initAppOnLoad);
+} else {
+  initAppOnLoad();
+}
