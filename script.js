@@ -537,6 +537,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  safeAdd("auditarKaraokesExistentesBtn", "click", async () => {
+    console.log("🔍 [script.js] clic en auditar karaokes existentes");
+    try {
+      const { auditarYCorregirKaraokesExistentes } = await import("./modules/estudio.js");
+      if (typeof auditarYCorregirKaraokesExistentes === "function") {
+        console.log("🔍 [script.js] ejecutando auditarYCorregirKaraokesExistentes");
+        auditarYCorregirKaraokesExistentes();
+      } else {
+        console.error("❌ [script.js] auditarYCorregirKaraokesExistentes no es función");
+      }
+    } catch (err) {
+      console.error("❌ [script.js] Error al importar/ejecutar auditoría de karaokes:", err);
+      toast("❌ Error al auditar karaokes: " + err.message, "error", 6000);
+    }
+  });
+
   // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
   safeAdd("refreshMicsBtn", "click", async () => {
     const { loadAvailableMics } = await import("./modules/config.js?v=9");
