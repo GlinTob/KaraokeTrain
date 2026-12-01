@@ -2446,3 +2446,241 @@ function hasOptionValue(select, id) {
   return false;
 }
 
+/**
+ * Convierte un tap-sync hecho en "modo línea" en tiempos por palabra,
+ * analizando la voz cargada para detectar dónde empieza cada palabra.
+ * Requiere: taps hechos en modo línea + una voz cargada en Estudio (o pista como fallback).
+ */
+export async function convertirLineaAPalabra() {
+  // 1. Validar que haya taps de línea en memoria
+  if (!tapSyncLines || tapSyncLines.length === 0) {
+    toast("⚠️ Primero haz los TAPS en modo Línea.", "warn");
+    return;
+  }
+  if (tapSyncModeType !== "linea") {
+    toast("⚠️ Esta función solo convierte desde modo Línea.", "warn");
+    return;
+  }
+  if (tapSyncTimestamps.length !== tapSyncLines.length) {
+    toast("⚠️ La sincronización de líneas está incompleta. Termina los TAPS primero.", "warn");
+    return;
+  }
+
+  // 2. Obtener fuente de audio (prioridad: voz cargada en Estudio)
+  let audioSource = selectedVoiceBlob;
+  let sourceNombre = "Voz cargada en Estudio";
+
+  if (!audioSource) {
+    const item = await getLibraryItemsByIdFromSupabase(selectedVoiceId || selectedTextId || studioTrackId);
+    if (item && (item.file_url || item.audioBlob)) {
+      audioSource = item.file_url || item.audioBlob;
+      sourceNombre = item.name;
+    } else {
+      const continuar = await confirmDialog(
+        "No hay una voz cargada en Estudio. ¿Usar el audio de la pista como fuente?",
+        { okText: "Sí, usar pista", cancelText: "Cancelar" }
+      );
+      if (!continuar) return;
+      const trackItem = studioTrackId ? await getLibraryItemsByIdFromSupabase(studioTrackId) : null;
+      audioSource = trackItem?.file_url || trackItem?.audioBlob || null;
+      sourceNombre = trackItem?.name || "Pista";
+      if (!audioSource) {
+        toast("❌ No hay fuente de audio disponible.", "error");
+        return;
+      }
+    }
+  }
+
+  toast(`🎵 Analizando voz: ${sourceNombre}…`, "info", 3000);
+
+  try {
+    // 3. Decodificar audio a mono
+    const { monoData, sampleRate } = await decodeAudioBlobToMono(audioSource);
+    const audioDuration = monoData.length / sampleRate;
+
+    // 4. Para cada línea, recortar al tramo cantado y detectar límites de palabra
+    const baseWords = [];
+
+    for (let i = 0; i < tapSyncLines.length; i++) {
+      const lineText = tapSyncLines[i];
+      const startLine = tapSyncTimestamps[i] || 0;
+      const endLine = i + 1 < tapSyncTimestamps.length
+        ? tapSyncTimestamps[i + 1]
+        : audioDuration;
+
+      if (!lineText) continue;
+
+      // 4a. Recortar al tramo realmente cantado (evita silencios de inicio/final)
+      const span = findLineVoicedSpan(monoData, sampleRate, startLine, endLine);
+      const spanStart = span ? span.start : startLine;
+      const spanEnd = span ? span.end : endLine;
+      const spanDuration = spanEnd - spanStart;
+
+      if (spanDuration <= 0.1) {
+        // Línea sin voz detectable: asignar un tiempo genérico
+        const palabras = lineText.split(/\s+/).filter(Boolean);
+        let cursor = startLine;
+        palabras.forEach(txt => {
+          const dur = Math.max(0.15, spanDuration / Math.max(1, palabras.length));
+          baseWords.push({ text: txt, word: txt, renglon: i + 1, parte: tapSyncParts[i] || "P1", start: cursor, end: cursor + dur });
+          cursor += dur;
+        });
+        continue;
+      }
+
+      // 4b. Detectar límites de palabra por energía (RMS) dentro del tramo cantado
+      const palabras = lineText.split(/\s+/).filter(Boolean);
+      if (palabras.length === 0) continue;
+
+      const startSample = Math.max(0, Math.floor(spanStart * sampleRate));
+      const endSample = Math.min(monoData.length, Math.floor(spanEnd * sampleRate));
+      const frameSize = 512; // ~11.6 ms a 44.1 kHz
+      const hop = 256;
+
+      // Calcular RMS por frame
+      const rmsFrames = [];
+      for (let offset = startSample; offset + frameSize <= endSample; offset += hop) {
+        let sum = 0;
+        for (let i2 = 0; i2 < frameSize; i2++) {
+          const v = monoData[offset + i2];
+          if (Number.isFinite(v)) sum += v * v;
+        }
+        rmsFrames.push({ offset, rms: Math.sqrt(sum / frameSize) });
+      }
+
+      if (rmsFrames.length === 0) {
+        // Fallback: repartir proporcionalmente
+        let cursor = spanStart;
+        const dur = spanDuration / palabras.length;
+        palabras.forEach(txt => {
+          baseWords.push({ text: txt, word: txt, renglon: i + 1, parte: tapSyncParts[i] || "P1", start: cursor, end: cursor + dur });
+          cursor += dur;
+        });
+        continue;
+      }
+
+      // Encontrar umbral relativo (30% del RMS máximo del tramo)
+      const maxRms = Math.max(...rmsFrames.map(f => f.rms));
+      const threshold = Math.max(0.002, maxRms * 0.30);
+
+      // Detectar "valles" (frames por debajo del umbral) como límites entre palabras
+      const limits = [startSample]; // inicio del tramo
+      for (let f = 1; f < rmsFrames.length - 1; f++) {
+        const prev = rmsFrames[f - 1].rms;
+        const curr = rmsFrames[f].rms;
+        const next = rmsFrames[f + 1].rms;
+        // Válle local por debajo del umbral
+        if (curr < threshold && curr <= prev && curr <= next) {
+          limits.push(rmsFrames[f].offset);
+        }
+      }
+      limits.push(endSample); // fin del tramo
+
+      // Si no hay suficientes límites, crear divisiones uniformes
+      if (limits.length - 1 < palabras.length) {
+        // Repartir uniformemente dentro del tramo cantado
+        let cursor = spanStart;
+        const dur = spanDuration / palabras.length;
+        palabras.forEach(txt => {
+          baseWords.push({ text: txt, word: txt, renglon: i + 1, parte: tapSyncParts[i] || "P1", start: cursor, end: cursor + dur });
+          cursor += dur;
+        });
+        continue;
+      }
+
+      // Asignar cada palabra al segmento entre dos límites consecutivos
+      const segmentos = [];
+      for (let l = 0; l < limits.length - 1; l++) {
+        segmentos.push({
+          start: limits[l] / sampleRate,
+          end: limits[l + 1] / sampleRate
+        });
+      }
+
+      // Si hay más segmentos que palabras, unir los excedentes al último
+      if (segmentos.length > palabras.length) {
+        const extra = segmentos.length - palabras.length;
+        for (let e = 0; e < extra; e++) {
+          segmentos[segmentos.length - 2 - e].end = segmentos[segmentos.length - 1 - e].end;
+        }
+        segmentos.length = palabras.length;
+      }
+
+      // Si hay menos segmentos que palabras, dividir el último segmento
+      while (segmentos.length < palabras.length) {
+        const last = segmentos.pop();
+        const mid = (last.start + last.end) / 2;
+        segmentos.push({ start: last.start, end: mid });
+        segmentos.push({ start: mid, end: last.end });
+      }
+
+      palabras.forEach((txt, idx) => {
+        const seg = segmentos[idx];
+        baseWords.push({
+          text: txt,
+          word: txt,
+          renglon: i + 1,
+          parte: tapSyncParts[i] || "P1",
+          start: seg.start,
+          end: seg.end
+        });
+      });
+    }
+
+    if (baseWords.length === 0) {
+      toast("❌ No se pudieron generar palabras desde el audio.", "error");
+      return;
+    }
+
+    // 5. Detectar notas (pitch) por palabra usando la voz
+    const audioController = getAudioController();
+    const analyzedWords = await analyzePitchForTimedWords(audioSource, baseWords, {
+      trimLineSilence: false // ya recortamos arriba con findLineVoicedSpan
+    });
+
+    // 6. Agrupar en segmentos de karaoke (respetando parte P1/P2/DUO)
+    const karaokeSegments = groupWordsToKaraokeSegments(analyzedWords);
+
+    // 7. Actualizar estado del módulo
+    textSegments = analyzedWords;
+    tapSyncMode = false;
+
+    // 8. Renderizar en el monitor de karaoke (si existe)
+    if (typeof renderKaraokeLyrics === "function") {
+      renderKaraokeLyrics(karaokeSegments);
+    }
+
+    // 9. Actualizar textarea con las palabras y sus renglones
+    const lyricsText = $("lyricsText");
+    const text = $("text");
+    const currentTextInput = lyricsText || text;
+    if (currentTextInput) {
+      let textoFormateado = "";
+      analyzedWords.forEach((w, index) => {
+        textoFormateado += w.text;
+        const next = analyzedWords[index + 1];
+        if (next) {
+          textoFormateado += (next.renglon !== w.renglon) ? "\n" : " ";
+        }
+      });
+      currentTextInput.value = textoFormateado;
+    }
+
+    toast(
+      `✅ Convertido a modo Palabra: ${analyzedWords.length} palabras detectadas en ${karaokeSegments.length} segmentos.`,
+      "ok",
+      5000
+    );
+
+    console.log("✅ [estudio.js] Conversión línea→palabra completada:", {
+      totalWords: analyzedWords.length,
+      totalSegments: karaokeSegments.length,
+      fuente: sourceNombre
+    });
+
+  } catch (err) {
+    console.error("❌ Error convirtiendo línea a palabra:", err);
+    toast("❌ Error al convertir a palabras: " + err.message, "error", 6000);
+  }
+}
+
