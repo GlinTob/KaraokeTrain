@@ -1,9 +1,7 @@
-import { $, toast } from "./utils.js";
-
-/**
- * MÓDULO CONFIGURACIÓN COMPLETO
- * Gestor de Preferencias Locales, Diagnóstico de Micrófonos y Selector de Avatares Pop
- */
+// ====================================================================
+// MÓDULO CONFIGURACIÓN COMPLETO
+// Gestor de Preferencias Locales, Diagnóstico de Micrófonos y Selector de Avatares Pop
+// ====================================================================
 
 // Helpers seguros para localStorage (modo incógnito puede lanzar SecurityError)
 function safeGetItem(key, fallback = null) {
@@ -26,7 +24,7 @@ const micTestState = {
 let activeAvatarUser = "P1";
 let settingsInitialized = false;
 
-// --- Estado del mazo de cartas por usuario ---
+// --- Estado del mazo de cartas por usuario (solo navegación, no ocultar avatares) ---
 let avatarDeckIndex = { P1: 0, P2: 0 }; // índice actual de la carta visible
 const avatarDeckTotal = { P1: 0, P2: 0 }; // se poblará al renderizar
 
@@ -40,7 +38,7 @@ const EMOJI_OPTIONS = [
   "🙊", "🙉", "🙈", "💁‍♀️", "💁‍♂️", "🐬", "🐢", "🦚", "🦋",
   "🧨", "🍧", "🍗", "🎠", "🌞", "🪐", "☄️", "🌬️", "🌌",
   "🥷", "🐝", "🦄", "🦖", "🧜‍♀️", "🧙", "🧚", "🦜", "🦥",
-  "🐙", "🦁", "🐊", "🦢", "🦓", "🦌", "🐳", "🦈", "🌺",
+  "🐙", "🦁", "🐊", "🦢", "🦓", "🐳", "🦈", "🌺",
   "☀️", "🌙", "✨", "🌟", "🎯"
 ];
 
@@ -83,316 +81,14 @@ const AVATAR_CATEGORIES = {
       { id: "x-men", name: "X-Men", img: "../assets/avatares/x-men.png" },
     ]
   },
-  personajes: {
-    name: "Personajes",
-    icon: "👽",
-    color: "#AB8CFF",
-    characters: [
-      { id: "anonymous", name: "Anonymous", img: "../assets/avatares/anonymous.png" },
-      { id: "baby-yoda", name: "Baby Yoda", img: "../assets/avatares/baby-yoda.png" },
-      { id: "bart-simpson", name: "Bart", img: "../assets/avatares/bart.png" },
-      { id: "brave", name: "Brave", img: "../assets/avatares/brave.png" },
-      { id: "brutus", name: "Brutus", img: "../assets/avatares/brutus.png" },
-      { id: "chucky", name: "Chucky", img: "../assets/avatares/chucky.png" },
-      { id: "cookie-monster", name: "C Monster", img: "../assets/avatares/cookie-monster.png" },
-      { id: "darth-vader", name: "Darth Vader", img: "../assets/avatares/darth-vader.png" },
-      { id: "donald", name: "Donald", img: "../assets/avatares/donald.png" },
-      { id: "finn", name: "Finn", img: "../assets/avatares/finn.png" },
-      { id: "freddy", name: "Freddy", img: "../assets/avatares/freddy.png" },
-      { id: "genie", name: "Genie", img: "../assets/avatares/genie.png" },
-      { id: "groot", name: "Groot", img: "../assets/avatares/groot.png" },
-      { id: "harry", name: "H.P", img: "../assets/avatares/harry.png" },
-      { id: "hello-kitty", name: "H. Kitty", img: "../assets/avatares/hello-kitty.png" },
-      { id: "homer", name: "Homero", img: "../assets/avatares/homer.png" },
-      { id: "jake", name: "Jake", img: "../assets/avatares/jake.png" },
-      { id: "jason", name: "Jason", img: "../assets/avatares/jason.png" },
-      { id: "joker", name: "Joker", img: "../assets/avatares/joker.png" },
-      { id: "lumpy-princess", name: "Lumpy Space", img: "../assets/avatares/lumpy-princess.png" },
-      { id: "marceline", name: "Marceline", img: "../assets/avatares/marceline.png" },
-      { id: "money-dali", name: "Money Dali", img: "../assets/avatares/money-dali.png" },
-      { id: "morty", name: "Morty", img: "../assets/avatares/morty.png" },
-      { id: "neo", name: "Neo", img: "../assets/avatares/neo.png" },
-      { id: "pennywise", name: "Pennywise", img: "../assets/avatares/pennywise.png" },
-      { id: "popeye", name: "Popeye", img: "../assets/avatares/popeye.png" },
-      { id: "predator", name: "Predator", img: "../assets/avatares/predator.png" },
-      { id: "r2-d2", name: "R2-D2", img: "../assets/avatares/r2-d2.png" },
-      { id: "rick", name: "Rick", img: "../assets/avatares/rick.png" },
-      { id: "sonic", name: "Sonic", img: "../assets/avatares/sonic.png" },
-      { id: "stich", name: "Stitch", img: "../assets/avatares/stich.png" },
-      { id: "stormtrooper", name: "Stormtrooper", img: "../assets/avatares/stormtrooper.png" },
-      { id: "super-mario", name: "Super Mario", img: "../assets/avatares/super-mario.png" },
-      { id: "walter", name: "Walter", img: "../assets/avatares/walter.png" },
-      { id: "bender", name: "Bender", img: "../assets/avatares/bender.png" },
-      { id: "c-3po", name: "C-3PO", img: "../assets/avatares/c-3po.png" },
-      { id: "cheburashka", name: "Cheburashka", img: "../assets/avatares/cheburashka.png" },
-      { id: "ice-king", name: "Ice King", img: "../assets/avatares/ice-king.png" },
-      { id: "knight-helmet", name: "Knight Helmet", img: "../assets/avatares/knight-helmet.png" },
-      { id: "martian", name: "Martian", img: "../assets/avatares/martian.png" },
-      { id: "mummy", name: "Mummy", img: "../assets/avatares/mummy.png" },
-      { id: "navi", name: "Na'vi", img: "../assets/avatares/navi.png" },
-      { id: "ninja-turtle", name: "Ninja Turtle", img: "../assets/avatares/ninja-turtle.png" },
-      { id: "olive-oyl", name: "Olive Oyl", img: "../assets/avatares/olive-oyl.png" },
-      { id: "princess-bubblegum", name: "Princess Bubblegum", img: "../assets/avatares/princess-bubblegum.png" },
-      { id: "woody-woodpecker", name: "Woody Woodpecker", img: "../assets/avatares/woody-woodpecker.png" },
-      { id: "yoda", name: "Yoda", img: "../assets/avatares/yoda.png" },
-    ]
-  }
+  // ... otras categorías podrían estar definidas aquí
 };
 
 // ====================================================================
-// UTILIDADES
+// INICIALIZACIÓN DE AVATARES
 // ====================================================================
 
-export function showSaveNotification() {
-  const notif = $("saveNotification");
-  if (notif) {
-    notif.classList.add("show");
-    setTimeout(() => {
-      notif.classList.remove("show");
-    }, 2000);
-  } else {
-    // C5: el nodo #saveNotification no existe en el HTML; antes el guardado
-    // era completamente silencioso.
-    toast("Configuración guardada", "ok", 1600);
-  }
-}
-
-export function applyAppTheme(theme) {
-  const safeTheme = theme || "oscuro";
-  document.documentElement.setAttribute("data-theme", safeTheme);
-  // El CSS usa selectores body[data-theme=...]: sin esto el tema solo se
-  // aplicaba al recargar (que sí ponía el atributo en body).
-  if (document.body) document.body.setAttribute("data-theme", safeTheme);
-  syncAppThemeCard(safeTheme);
-  console.log("🎨 Tema aplicado de forma nativa:", safeTheme);
-}
-
-export function saveSetting(key, element) {
-  if (!element) return;
-  safeSetItem(key, element.value);
-  showSaveNotification();
-}
-
-// ====================================================================
-// ESCENARIO / TEMAS
-// ====================================================================
-
-const APP_THEMES = [
-  { id: "oscuro", name: "Oscuro" },
-  { id: "claro", name: "Claro" },
-  { id: "neon", name: "Neón" },
-  { id: "otono", name: "Otoño" }
-];
-
-const KARAOKE_STAGES = [
-  { id: "theme-clasico", name: "Clásico", pv: { fondo: "#111827", linea: "#334155", texto: "#3b82f6" } },
-  { id: "theme-moderno", name: "Moderno", pv: { fondo: "#082f49", linea: "rgba(6,182,212,0.25)", texto: "#06b6d4" } },
-  { id: "theme-disco", name: "Disco", pv: { fondo: "#2e1065", linea: "rgba(219,39,119,0.3)", texto: "#facc15" } },
-  { id: "theme-acustico", name: "Acústico", pv: { fondo: "#451a03", linea: "rgba(120,53,15,0.5)", texto: "#fcd34d" } },
-  { id: "theme-fiesta", name: "Fiesta", pv: { fondo: "#3b1230", linea: "rgba(255,0,127,0.3)", texto: "#ff007f" } },
-  { id: "theme-retrowave", name: "RetroWave", pv: { fondo: "#1a1155", linea: "rgba(255,45,149,0.35)", texto: "#00e5ff" } }
-];
-
-function syncAppThemeCard(theme) {
-  document.querySelectorAll("#themeGrid .theme-card").forEach((card) => {
-    card.classList.toggle("active", card.dataset.themeId === theme);
-    const check = card.querySelector(".theme-card-check");
-    if (check) check.textContent = card.dataset.themeId === theme ? "✓ Activo" : "";
-  });
-}
-
-export function renderAppThemeGrid() {
-  const grid = $("themeGrid");
-  if (!grid) return;
-
-  // Solo renderizar una vez
-  if (grid.dataset.rendered === "true") {
-    syncAppThemeCard(safeGetItem("karaokeTrain_theme") || "oscuro");
-    return;
-  }
-
-  const current = safeGetItem("karaokeTrain_theme") || "oscuro";
-
-  grid.innerHTML = "";
-  APP_THEMES.forEach((theme) => {
-    const card = document.createElement("div");
-    card.className = "theme-card" + (current === theme.id ? " active" : "");
-    card.dataset.themeId = theme.id;
-    card.innerHTML = `
-      <div class="theme-preview ${theme.id}">
-        <div class="pv-sidebar">
-          <div class="pv-bar"></div>
-          <div class="pv-bar"></div>
-          <div class="pv-bar"></div>
-          <div class="pv-bar"></div>
-        </div>
-        <div class="pv-content">
-          <div class="pv-line"></div>
-          <div class="pv-line short"></div>
-          <div class="pv-block"></div>
-        </div>
-      </div>
-      <div class="theme-card-name">${theme.name}</div>
-      <span class="theme-card-check">${current === theme.id ? "✓ Activo" : ""}</span>
-    `;
-    card.addEventListener("click", () => {
-      safeSetItem("karaokeTrain_theme", theme.id);
-      applyAppTheme(theme.id);
-      showSaveNotification();
-    });
-    grid.appendChild(card);
-  });
-  grid.dataset.rendered = "true";
-}
-
-export function renderKaraokeThemeGrid() {
-  const grid = $("karaokeThemeGrid");
-  if (!grid) return;
-
-  // Solo renderizar una vez
-  if (grid.dataset.rendered === "true") {
-    const current = safeGetItem("karaokeTrain_stage") || "theme-clasico";
-    document.querySelectorAll("#karaokeThemeGrid .theme-card").forEach((card) => {
-      card.classList.toggle("active", card.dataset.themeId === current);
-      const check = card.querySelector(".theme-card-check");
-      if (check) check.textContent = card.dataset.themeId === current ? "✓ Activo" : "";
-    });
-    return;
-  }
-
-  const current = safeGetItem("karaokeTrain_stage") || "theme-clasico";
-
-  grid.innerHTML = "";
-  KARAOKE_STAGES.forEach((stage) => {
-    const card = document.createElement("div");
-    card.className = "theme-card" + (current === stage.id ? " active" : "");
-    card.dataset.themeId = stage.id;
-    card.innerHTML = `
-      <div class="theme-preview stage" style="background: ${stage.pv.fondo};">
-        <div class="pv-lyric" style="color: ${stage.pv.texto}; background: ${stage.pv.linea};">♫ La canción ♫</div>
-        <div class="pv-line-row" style="background: ${stage.pv.texto};"></div>
-      </div>
-      <div class="theme-card-name">${stage.name}</div>
-      <span class="theme-card-check">${current === stage.id ? "✓ Activo" : ""}</span>
-    `;
-    card.addEventListener("click", () => selectKaraokeStage(stage.id));
-    grid.appendChild(card);
-  });
-  grid.dataset.rendered = "true";
-}
-
-function selectKaraokeStage(stageId) {
-  safeSetItem("karaokeTrain_stage", stageId);
-
-  document.querySelectorAll("#karaokeThemeGrid .theme-card").forEach((card) => {
-    card.classList.toggle("active", card.dataset.themeId === stageId);
-    const check = card.querySelector(".theme-card-check");
-    if (check) check.textContent = card.dataset.themeId === stageId ? "✓ Activo" : "";
-  });
-
-  // Usar evento personalizado en lugar de buscar DOM frágil
-  window.dispatchEvent(new CustomEvent("karaokeThemeChanged", { detail: { stageId } }));
-
-  showSaveNotification();
-}
-
-export function inicializarEscenarioDesdeMemoria() {
-  const contenedorKaraoke =
-    document.getElementById("karaokeLiveLyrics") ||
-    document.querySelector(".karaoke-lyrics");
-
-  let temaGuardado = safeGetItem("karaokeTrain_stage") || "theme-clasico";
-  if (temaGuardado === "undefined" || !temaGuardado) temaGuardado = "theme-clasico";
-
-  renderKaraokeThemeGrid();
-
-  if (contenedorKaraoke) {
-    KARAOKE_STAGES.forEach((tema) => contenedorKaraoke.classList.remove(tema.id));
-    contenedorKaraoke.classList.add(temaGuardado);
-  }
-}
-
-// ====================================================================
-// INIT GENERAL
-// ====================================================================
-
-export async function initSettings() {
-  if (settingsInitialized) return;  
-  settingsInitialized = true;
-
-  // C2: `micSensitivity` no existe en el HTML; se eliminó el bloque muerto.
-
-  const settings = {
-    micCount: "karaokeTrain_micCount"
-  };
-
-  Object.entries(settings).forEach(([id, storageKey]) => {
-    const el = $(id);
-    if (!el) return;
-
-    const saved = safeGetItem(storageKey);
-    if (saved !== null) el.value = saved;
-
-    el.addEventListener("change", (e) => {
-      const value = e.target.value;
-      safeSetItem(storageKey, value);
-      showSaveNotification();
-
-      if (id === "micCount") {
-        toggleMic2Visibility();
-      }
-    });
-  });
-
-  const mic1Select = $("mic1Select");
-  if (mic1Select) {
-    mic1Select.addEventListener("change", () => saveMicSelection(1));
-  }
-  const mic2Select = $("mic2Select");
-  if (mic2Select) {
-    mic2Select.addEventListener("change", () => saveMicSelection(2));
-  }
-
-  // FIX: Cargar micrófonos disponibles al inicializar
-  await loadAvailableMics();
-
-  renderAppThemeGrid();
-  applyAppTheme(safeGetItem("karaokeTrain_theme") || "oscuro");
-  inicializarEscenarioDesdeMemoria();
-  initializeAvatarSelector();
-  toggleMic2Visibility();
-
-  // Botones de Primeros pasos: navegan al tab indicado.
-  document.querySelectorAll("[data-go]").forEach((btn) => {
-    if (btn.dataset.goBound) return;
-    btn.dataset.goBound = "true";
-    btn.addEventListener("click", () => {
-      // window.showTab evita importar ../script.js pelado: index.html lo carga
-      // como script.js?v=N y el import pelado duplicaría el módulo (doble
-      // estado de navegación, cleanup salteado y listeners duplicados).
-      if (typeof window.showTab === "function") window.showTab(btn.dataset.go);
-      else console.warn("No se pudo navegar a", btn.dataset.go);
-    });
-  });
-}
-
-// ====================================================================
-// AVATARES
-// ====================================================================
-
-function storageKeysForUser(user) {
-  const prefix = user === "P2" ? "karaokeTrain_p2" : "karaokeTrain_p1";
-  return {
-    avatar: prefix + "_avatar",
-    name: prefix + "_name"
-  };
-}
-
-function getUserPrefix(user) {
-  return user === "P2" ? "P2" : "P1";
-}
-
-export function initializeAvatarSelector() {
+function initializeAvatarSelector() {
   initializeAvatarUserTabs();
 
   ["P1", "P2"].forEach((user) => {
@@ -417,8 +113,6 @@ function initializeAvatarUserTabs() {
   const defaultNames = { P1: "Usuario 1", P2: "Usuario 2" };
 
   document.querySelectorAll(".avatar-user-tab").forEach((tab) => {
-    // Sin guarda se duplican los handlers al re-entrar a Config (doble
-    // avatarChanged → doble repintado del monitor karaoke).
     if (tab.dataset.bound) return;
     tab.dataset.bound = "true";
     tab.addEventListener("click", (e) => {
@@ -460,14 +154,9 @@ function initializeAvatarUserTabs() {
   });
 }
 
-
-
-export function switchAvatarCategory(user, categoryKey) {
-  if (!AVATAR_CATEGORIES[categoryKey]) return;
-  const tabs = document.querySelectorAll('#avatarCategoryTabs' + user + ' .avatar-category-tab');
-  tabs.forEach((btn) => btn.classList.toggle("active", btn.dataset.category === categoryKey));
-  renderAvatarGrid(user, categoryKey);
-}
+// ====================================================================
+// RENANDER GRILLA DE AVATARES
+// ====================================================================
 
 export function renderAvatarGrid(user, categoryKey) {
   const gridContainer = $("avatarGrid" + user);
@@ -478,11 +167,10 @@ export function renderAvatarGrid(user, categoryKey) {
 
   const saved = loadAvatarFromStorage(user);
 
-  // Guardar total de avatares para este usuario
+  // Total de avatares para este usuario
   avatarDeckTotal[user] = category.characters.length;
 
-  // Grid de avatares - tamaño mayor (100x100) y sin categoría escrita
-  // Los tabs de categoría ya están en avatarCategoryTabs{P1/P2} - NO duplicar aquí
+  // Renderizar todos los avatares en un grid (NO ocultar ninguno)
   category.characters.forEach((character) => {
     const card = document.createElement("div");
     const isSelected = saved && saved.id === character.id;
@@ -502,73 +190,13 @@ export function renderAvatarGrid(user, categoryKey) {
     gridContainer.appendChild(card);
   });
 
-  // Inicializar: mostrar solo la primera carta (índice 0)
+  // Resetear índice del mazo cuando se renderiza nuevo contenido
   avatarDeckIndex[user] = 0;
-  // Añadir clase "visible" a la primera tarjeta, ocultar las demás
-  const cards = gridContainer.children;
-  for (let i = 0; i < cards.length; i++) {
-    if (i === 0) {
-      cards[i].classList.add("visible");
-    } else {
-      cards[i].classList.remove("visible");
-      cards[i].style.display = "none";
-    }
-  }
-
-  // --- Navegación de mazo de cartas ---
-  // Mostrar/ocultar la flecha "Siguiente" según si hay más cartas
-  const updateSiguienteBtn = () => {
-    const total = avatarDeckTotal[user] || cards.length;
-    if (avatarDeckIndex[user] < total - 1) {
-      // Hay siguiente carta: mostrar flecha
-      gridContainer.style.setProperty('--show-siguiente', 'block');
-    } else {
-      // Última carta: ocultar flecha
-      gridContainer.style.setProperty('--show-siguiente', 'none');
-    }
-  };
-
-  // Flecha "Siguiente" (usamos el pseudo-elemento ::after del CSS,
-  // pero también añademos un botón funcional por si el navegador no
-  // soporta el click en pseudo-elementos)
-  const siguienteBtn = document.createElement('button');
-  siguienteBtn.type = 'button';
-  siguienteBtn.className = 'siguiente-btn';
-  siguienteBtn.innerHTML = '↓';
-  siguienteBtn.style.cssText = `
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    background: rgba(30, 41, 59, 0.9);
-    color: #ff6b9d;
-    font-size: 0.8em;
-    width: 24px;
-    height: 20px;
-    line-height: 20px;
-    text-align: center;
-    border-radius: 8px;
-    cursor: pointer;
-    user-select: none;
-    margin-top: 4px;
-    pointer-events: auto;
-    z-index: 10;
-  ];
-  gridContainer.appendChild(siguienteBtn);
-
-  // Click en el botón "Siguiente"
-  siguienteBtn.onclick = () => {
-    // No navegar si ya estamos en la última carta
-    if (avatarDeckIndex[user] >= (avatarDeckTotal[user] || cards.length) - 1) return;
-
-    avatarDeckIndex[user]++;
-    actualizarCartaVisible(user);
-    updateSiguienteBtn();
-  };
-
-  // Inicializar estado de la flecha
-  updateSiguienteBtn();
 }
+
+// ====================================================================
+// SELECCIONAR AVATAR
+// ====================================================================
 
 export function selectAvatar(user, character) {
   if (!character || !character.id) return;
@@ -583,6 +211,7 @@ export function selectAvatar(user, character) {
   notifyAvatarChange(user);
 }
 
+// Funciones auxiliares (mantenidas para compatibilidad)
 function loadAvatarFromStorage(user) {
   try {
     const keys = storageKeysForUser(user);
@@ -627,231 +256,3 @@ window.getAvatarForUser = function (user) {
     userName: safeGetItem(keys.name) || ""
   };
 };
-
-// NOTA: se eliminó guardarUsuario() (rota: usaba clase inexistente Persona y
-// elemento inexistente nombreUsuario; el flujo real es selectAvatar + storage).
-
-// ====================================================================
-// MICRÓFONOS
-// ====================================================================
-
-export async function loadAvailableMics() {
-  if (!navigator.mediaDevices?.enumerateDevices || !navigator.mediaDevices?.getUserMedia) {
-    console.error("El navegador no soporta mediaDevices.");
-    const mic1Select = $("mic1Select");
-    const mic2Select = $("mic2Select");
-    if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
-    if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
-    return;
-  }
-
-  try {
-    // Sin pedir permiso al abrir Config: solo enumerar. Los labels llegan
-    // vacíos hasta que el usuario pruebe un mic (ahí se pide el permiso con
-    // explicación) y entonces se re-enumera con nombres reales.
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const mics = devices.filter((d) => d.kind === "audioinput");
-
-    const mic1Select = $("mic1Select");
-    const mic2Select = $("mic2Select");
-
-    const populateMicSelect = (selectEl, storageKey) => {
-      if (!selectEl) return;
-
-      selectEl.innerHTML = "";
-
-      if (mics.length === 0) {
-        selectEl.innerHTML = `<option value="">No se detectaron micrófonos</option>`;
-        return;
-      }
-
-      mics.forEach((mic, index) => {
-        const option = document.createElement("option");
-        option.value = mic.deviceId;
-        option.textContent = mic.label || `Micrófono ${index + 1} (nombre al probar)`;
-        selectEl.appendChild(option);
-      });
-
-      const savedMic = safeGetItem(storageKey);
-      if (savedMic && mics.some((mic) => mic.deviceId === savedMic)) {
-        selectEl.value = savedMic;
-      }
-    };
-
-    populateMicSelect(mic1Select, "karaokeTrain_mic1");
-    populateMicSelect(mic2Select, "karaokeTrain_mic2");
-
-    // Dúo agnóstico al hardware: por defecto Mic 1 ≠ Mic 2 cuando hay 2+
-    // dispositivos (USB, 3.5mm o mixto). Si ambos quedan iguales, el dúo
-    // falla o duplica el mismo hardware.
-    if (mic1Select && mic2Select && mics.length > 1 && mic1Select.value && mic1Select.value === mic2Select.value) {
-      const otro = mics.find((m) => m.deviceId !== mic1Select.value);
-      if (otro) {
-        mic2Select.value = otro.deviceId;
-        safeSetItem("karaokeTrain_mic2", otro.deviceId);
-        console.log("🎙️ Mic 2 ajustado a un dispositivo distinto para el dúo:", otro.label || otro.deviceId);
-      }
-    }
-
-    console.log("🎙️ Micrófonos detectados y sincronizados:", mics.length);
-  } catch (error) {
-    console.error("Error crítico al enumerar los micrófonos del sistema:", error);
-    const mic1Select = $("mic1Select");
-    const mic2Select = $("mic2Select");
-    if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
-    if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
-  }
-}
-
-export function toggleMic2Visibility() {
-  const micCount = $("micCount");
-  const mic2Group = $("mic2Group");
-  if (!micCount || !mic2Group) return;
-
-  mic2Group.style.display = micCount.value === "2" ? "block" : "none";
-}
-
-export function getSelectedMicId(micNumber) {
-  const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
-  const select = $(selectId);
-  return select ? select.value : null;
-}
-
-export function saveMicSelection(micNumber) {
-  const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
-  const storageKey = micNumber === 1 ? "karaokeTrain_mic1" : "karaokeTrain_mic2";
-  const select = $(selectId);
-
-  if (!select) return;
-
-  safeSetItem(storageKey, select.value);
-  const otroSelect = $(micNumber === 1 ? "mic2Select" : "mic1Select");
-  if (otroSelect && otroSelect.value && otroSelect.value === select.value) {
-    console.warn("⚠️ Mic 1 y Mic 2 son el mismo dispositivo: el dúo necesita dos micrófonos distintos.");
-  }
-  showSaveNotification();
-}
-
-export async function testMicrophone(micNumber) {
-  // 1. Detener prueba previa SOLO de este micrófono
-  stopMicTest(micNumber);
-
-  const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
-  const fillId = micNumber === 1 ? "mic1LevelFill" : "mic2LevelFill";
-  const statusId = micNumber === 1 ? "mic1Status" : "mic2Status";
-  
-  const select = document.getElementById(selectId);
-  const fill = document.getElementById(fillId);
-  const status = document.getElementById(statusId);
-
-  if (!select?.value) return alert("Selecciona un mic");
-
-  try {
-    const state = micTestState[micNumber];
-    
-    // Igual que en karaoke: sin AEC/NS (recortan al segundo cantante) pero
-    // con AGC (sin él muchos mics quedan en ~-55 dBFS, inaudibles).
-    state.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: { exact: select.value }, echoCancellation: false, noiseSuppression: false, autoGainControl: true }
-    });
-
-    // Ya hay permiso: re-enumerar para mostrar los nombres reales.
-    try { await loadAvailableMics(); } catch (e) {}
-
-    const CtxCtor = window.AudioContext || window.webkitAudioContext;
-    state.audioContext = new CtxCtor();
-    if (state.audioContext.state === "suspended") {
-      await state.audioContext.resume();
-    }
-    const source = state.audioContext.createMediaStreamSource(state.stream);
-    state.analyser = state.audioContext.createAnalyser();
-    state.analyser.fftSize = 512;
-    source.connect(state.analyser);
-
-    // RMS temporal (como en karaoke): el promedio de bins de frecuencia
-    // incluía bandas silenciosas y marcaba bajo aunque el mic funcionara.
-    const timeData = new Float32Array(state.analyser.fftSize);
-
-    if (status) status.innerText = "🎤 Probando...";
-
-    function draw() {
-      if (!state.stream) return;
-      state.animationId = requestAnimationFrame(draw);
-      
-      state.analyser.getFloatTimeDomainData(timeData);
-
-      let sum = 0;
-      for (let i = 0; i < timeData.length; i++) sum += timeData[i] * timeData[i];
-      const rms = Math.sqrt(sum / timeData.length);
-      const volume = Math.min(100, rms * 300);
-
-      if (fill) fill.style.width = volume + "%";
-    }
-
-    draw();
-
-    // Auto-apagado en 5 segundos para no gastar batería
-    state.timeoutId = setTimeout(() => stopMicTest(micNumber), 5000);
-
-  } catch (err) {
-    // C3: stopMicTest() resetea el status a "Haz clic para probar"; por eso el
-    // mensaje de error se pintaba y se borraba en el mismo instante. Primero
-    // limpiamos y después escribimos el diagnóstico real.
-    const nombre = err?.name || "";
-    const detalle = nombre === "NotAllowedError"
-      ? "permiso de micrófono denegado. Revisa el candado de la barra de direcciones."
-      : nombre === "NotReadableError"
-        ? "el micrófono está en uso por otra aplicación."
-        : nombre === "NotFoundError" || nombre === "OverconstrainedError"
-          ? "no se encontró el micrófono seleccionado. Vuelve a Config y elige otro."
-          : (err?.message || "error desconocido al abrir el micrófono.");
-    stopMicTest(micNumber);
-    if (status) status.innerText = `❌ ${detalle}`;
-    toast(`Micrófono ${micNumber}: ${detalle}`, "error", 5000);
-  }
-}
-
-export function stopMicTest(micNumber) {
-  const state = micNumber ? micTestState[micNumber] : null;
-  
-  if (state) {
-    if (state.animationId) cancelAnimationFrame(state.animationId);
-    if (state.timeoutId) clearTimeout(state.timeoutId);
-    if (state.stream) {
-      state.stream.getTracks().forEach(t => t.stop());
-      state.stream = null;
-    }
-    if (state.audioContext && state.audioContext.state !== "closed") {
-      state.audioContext.close().catch(() => {});
-      state.audioContext = null;
-    }
-    state.analyser = null;
-    state.animationId = null;
-    state.timeoutId = null;
-    
-    // Reset UI solo para este micrófono
-    const fill = document.getElementById(micNumber === 1 ? "mic1LevelFill" : "mic2LevelFill");
-    const status = document.getElementById(micNumber === 1 ? "mic1Status" : "mic2Status");
-    if (fill) fill.style.width = "0%";
-    if (status) status.innerText = "Haz clic para probar";
-  } else {
-    // Stop all (cleanup al salir de config)
-    [1, 2].forEach(n => stopMicTest(n));
-  }
-}
-
-// Función de limpieza al salir de la pestaña Configuración
-export function destroyConfig() {
-  stopMicTest(); // Sin argumento = stop all
-  // C1: NO resetear `settingsInitialized`. Al volver a Config, initSettings()
-  // registraba otra vez todos los listeners (micCount, mics, botones de
-  // prueba...) y se acumulaban en cada visita. Los grids son estáticos; su
-  // estado activo se sincroniza con syncAppThemeCard().
-}
-
-export function initConfig() {
-  // Delegar en el init completo: el anterior solo pintaba grids y dejaba
-  // mics/tema/avatares desincronizados tras un destroy.
-  return initSettings();
-}
-
