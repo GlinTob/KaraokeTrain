@@ -26,6 +26,10 @@ const micTestState = {
 let activeAvatarUser = "P1";
 let settingsInitialized = false;
 
+// --- Estado del mazo de cartas por usuario ---
+let avatarDeckIndex = { P1: 0, P2: 0 }; // índice actual de la carta visible
+const avatarDeckTotal = { P1: 0, P2: 0 }; // se poblará al renderizar
+
 const EMOJI_OPTIONS = [
   "⚛️", "🐱", "🤔", "😺", "🐶", "🦊", "🐻", "🐼", "🐰",
   "🕷️", "🦇", "🦸", "👸", "🤖", "💚", "🛡️", "⭐", "🔥",
@@ -474,6 +478,9 @@ export function renderAvatarGrid(user, categoryKey) {
 
   const saved = loadAvatarFromStorage(user);
 
+  // Guardar total de avatares para este usuario
+  avatarDeckTotal[user] = category.characters.length;
+
   // Grid de avatares - tamaño mayor (100x100) y sin categoría escrita
   // Los tabs de categoría ya están en avatarCategoryTabs{P1/P2} - NO duplicar aquí
   category.characters.forEach((character) => {
@@ -494,6 +501,73 @@ export function renderAvatarGrid(user, categoryKey) {
     `;
     gridContainer.appendChild(card);
   });
+
+  // Inicializar: mostrar solo la primera carta (índice 0)
+  avatarDeckIndex[user] = 0;
+  // Añadir clase "visible" a la primera tarjeta, ocultar las demás
+  const cards = gridContainer.children;
+  for (let i = 0; i < cards.length; i++) {
+    if (i === 0) {
+      cards[i].classList.add("visible");
+    } else {
+      cards[i].classList.remove("visible");
+      cards[i].style.display = "none";
+    }
+  }
+
+  // --- Navegación de mazo de cartas ---
+  // Mostrar/ocultar la flecha "Siguiente" según si hay más cartas
+  const updateSiguienteBtn = () => {
+    const total = avatarDeckTotal[user] || cards.length;
+    if (avatarDeckIndex[user] < total - 1) {
+      // Hay siguiente carta: mostrar flecha
+      gridContainer.style.setProperty('--show-siguiente', 'block');
+    } else {
+      // Última carta: ocultar flecha
+      gridContainer.style.setProperty('--show-siguiente', 'none');
+    }
+  };
+
+  // Flecha "Siguiente" (usamos el pseudo-elemento ::after del CSS,
+  // pero también añademos un botón funcional por si el navegador no
+  // soporta el click en pseudo-elementos)
+  const siguienteBtn = document.createElement('button');
+  siguienteBtn.type = 'button';
+  siguienteBtn.className = 'siguiente-btn';
+  siguienteBtn.innerHTML = '↓';
+  siguienteBtn.style.cssText = `
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(30, 41, 59, 0.9);
+    color: #ff6b9d;
+    font-size: 0.8em;
+    width: 24px;
+    height: 20px;
+    line-height: 20px;
+    text-align: center;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+    margin-top: 4px;
+    pointer-events: auto;
+    z-index: 10;
+  ];
+  gridContainer.appendChild(siguienteBtn);
+
+  // Click en el botón "Siguiente"
+  siguienteBtn.onclick = () => {
+    // No navegar si ya estamos en la última carta
+    if (avatarDeckIndex[user] >= (avatarDeckTotal[user] || cards.length) - 1) return;
+
+    avatarDeckIndex[user]++;
+    actualizarCartaVisible(user);
+    updateSiguienteBtn();
+  };
+
+  // Inicializar estado de la flecha
+  updateSiguienteBtn();
 }
 
 export function selectAvatar(user, character) {
