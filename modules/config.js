@@ -784,7 +784,7 @@ export async function testMicrophone(micNumber) {
   }
 }
 
-export function stopMicTest(micNumber) {
+export function stopMicTest(micNumber, uiFeedback = false) {
   const state = micNumber ? micTestState[micNumber] : null;
   
   if (state) {
@@ -808,19 +808,21 @@ export function stopMicTest(micNumber) {
     if (fill) fill.style.width = "0%";
     if (status) status.innerText = "Haz clic para probar";
     
-    // Feedback visual al botón Detener
-    const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
-    if (btnStop) {
-      btnStop.disabled = true;
-      btnStop.textContent = "⏹️ Deteniendo…";
-      setTimeout(() => {
-        btnStop.disabled = false;
-        btnStop.textContent = "Detener";
-      }, 400);
+    // Feedback visual al botón Detener solo cuando el usuario hace clic explícitamente
+    if (uiFeedback) {
+      const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
+      if (btnStop) {
+        btnStop.disabled = true;
+        btnStop.textContent = "⏹️ Deteniendo…";
+        setTimeout(() => {
+          btnStop.disabled = false;
+          btnStop.textContent = "Detener";
+        }, 400);
+      }
     }
   } else {
-    // Stop all (cleanup al salir de config)
-    [1, 2].forEach(n => stopMicTest(n));
+    // Stop all (cleanup al salir de config) - sin UI feedback
+    [1, 2].forEach(n => stopMicTest(n, false));
   }
 }
 
