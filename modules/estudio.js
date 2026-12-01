@@ -1182,6 +1182,114 @@ function groupWordsToKaraokeSegments(words) {
   return segments.sort((a, b) => (a.start || 0) - (b.start || 0));
 }
 
+/**
+ * Valida y corrige automáticamente problemas de tiempo en un array de palabras:
+ *  - tiempos negativos (start < 0) → se ajustan a 0
+ *  - orden desordenado (start menor al anterior) → se reordena por start
+ *  - duración inválida (end <= start) → se asigna end = start + 0.15 s
+ *  - solapamiento con palabra vecina → se ajustan los límites para no solaparse
+ *
+ * Devuelve { words: palabrasCorregidas, problemas: Array<{palabra, problema, sugerencia}> }
+ */
+function validarYCorregirTiempos(words) {
+  if (!Array.isArray(words) || !words.length) {
+    return { words: [], problemas: [] };
+  }
+
+  const problemas = [];
+  const corregidas = words.map((w) => ({ ...w }));
+
+  // 1. Detectar orden desordenado ANTES de ordenar (comparar start de cada palabra con la anterior en el orden original)
+  for (let i = 1; i < corregidas.length; i++) {
+    const prevStart = Number(corregidas[i - 1].start ?? corregidas[i - 1].startTime ?? 0);
+    const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
+    if (!Number.isFinite(currStart) || !Number.isFinite(prevStart)) continue;
+    if (currStart < prevStart) {
+      problemas.push({
+        palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
+        problema: "orden desordenado",
+        sugerencia: `start >= ${prevStart.toFixed(2)}`
+      });
+    }
+  }
+
+  // 2. Ordenar por start ascendente
+  corregidas.sort((a, b) => {
+    const sa = Number(a.start ?? a.startTime ?? 0);
+    const sb = Number(b.start ?? b.startTime ?? 0);
+    return sa - sb;
+  });
+
+  // 2. Tiempos negativos → 0
+  corregidas.forEach((w, i) => {
+    const start = Number(w.start ?? w.startTime ?? 0);
+    if (start < 0) {
+      problemas.push({
+        palabra: w.text || w.word || `(${i + 1})`,
+        problema: "tiempo negativo",
+        sugerencia: "start = 0"
+      });
+      w.start = 0;
+      w.startTime = 0;
+    }
+  });
+
+  // 3. Duración inválida (end <= start) → end = start + 0.15
+  corregidas.forEach((w, i) => {
+    const start = Number(w.start ?? w.startTime ?? 0);
+    const end = Number(w.end ?? (start + 0.3));
+    if (!Number.isFinite(end) || end <= start) {
+      problemas.push({
+        palabra: w.text || w.word || `(${i + 1})`,
+        problema: "duración inválida",
+        sugerencia: `end = start + 0.15`
+      });
+      w.end = start + 0.15;
+    }
+  });
+
+  // 4. Solapamiento con la palabra anterior → start = previo.end
+  for (let i = 1; i < corregidas.length; i++) {
+    const prevEnd = Number(corregidas[i - 1].end ?? (corregidas[i - 1].start ?? corregidas[i - 1].startTime ?? 0) + 0.3);
+    const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
+    if (currStart < prevEnd) {
+      problemas.push({
+        palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
+        problema: "solapamiento con palabra anterior",
+        sugerencia: `start = ${prevEnd.toFixed(2)}`
+      });
+      corregidas[i].start = prevEnd;
+      corregidas[i].startTime = prevEnd;
+      // Reajustar end si quedó menor o igual al nuevo start
+      const currEnd = Number(corregidas[i].end ?? (currStart + 0.3));
+      if (currEnd <= prevEnd) {
+        corregidas[i].end = prevEnd + 0.15;
+      }
+    }
+  }
+
+  // 5. Solapamiento con la palabra siguiente → end = siguiente.start
+  for (let i = 0; i < corregidas.length - 1; i++) {
+    const currEnd = Number(corregidas[i].end ?? (corregidas[i].start ?? corregidas[i].startTime ?? 0) + 0.3);
+    const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
+    if (currEnd > nextStart) {
+      problemas.push({
+        palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
+        problema: "solapamiento con palabra siguiente",
+        sugerencia: `end = ${nextStart.toFixed(2)}`
+      });
+      corregidas[i].end = nextStart;
+      // Asegurar que end siga siendo > start
+      const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
+      if (corregidas[i].end <= currStart) {
+        corregidas[i].end = currStart + 0.15;
+      }
+    }
+  }
+
+  return { words: corregidas, problemas };
+}
+
 // ==========================================
 // 🎼 REPROCESO DE KARAOKES YA GUARDADOS
 // ==========================================
@@ -2317,7 +2425,29 @@ export async function finishTapSync() {
       midi: isFiniteMidi(w.midi) ? w.midi : 60
     }));
 
-    const karaokeSegments = groupWordsToKaraokeSegments(finalWords);
+    // 🔍 Validación automática de tiempos: negativos, orden, duración y solapamiento
+    const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(finalWords);
+
+    let palabrasAGuardar = palabrasValidas;
+
+    if (problemasTiempo.length > 0) {
+      const resumenProblemas = problemasTiempo
+        .slice(0, 10)
+        .map((p) => `• ${p.palabra}: ${p.problema} → ${p.sugerencia}`)
+        .join("\n");
+      const mas = problemasTiempo.length > 10 ? `\n… y ${problemasTiempo.length - 10} más` : "";
+
+      const corregir = await confirmDialog(
+        `⚠️ Se detectaron ${problemasTiempo.length} problemas de tiempo en las palabras:\n\n${resumenProblemas}${mas}\n\n¿Aplicar corrección automática antes de guardar?`,
+        { okText: "Sí, corregir y guardar", cancelText: "Guardar sin corregir" }
+      );
+
+      if (!corregir) {
+        palabrasAGuardar = finalWords; // usar originales sin corregir
+      }
+    }
+
+    const karaokeSegments = groupWordsToKaraokeSegments(palabrasAGuardar);
 
     textSegments = finalWords;
 
@@ -2760,7 +2890,14 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
           trimLineSilence: false // ya recortamos con findLineVoicedSpan
         });
 
-        const karaokeSegments = groupWordsToKaraokeSegments(analyzedWords);
+        // 🔍 Validación automática de tiempos en karaoke existente (corrige sin preguntar en lote)
+        const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(analyzedWords);
+        if (problemasTiempo.length > 0) {
+          detalles.push(`${karaoke.name}: ${problemasTiempo.length} problema(s) de tiempo corregido(s)`);
+          console.warn(`⚠️ [convertirKaraokesLineaAPalabraExistentes] ${karaoke.name}:`, problemasTiempo);
+        }
+
+        const karaokeSegments = groupWordsToKaraokeSegments(palabrasValidas);
 
         if (!karaokeSegments.length) {
           omitidos++;
