@@ -595,11 +595,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   safeAdd("stopMic1TestBtn", "click", async () => {
     const { stopMicTest } = await import("./modules/config.js?v=9");
-    if (typeof stopMicTest === "function") stopMicTest();
+    if (typeof stopMicTest === "function") stopMicTest(1, true);
   });
   safeAdd("stopMic2TestBtn", "click", async () => {
     const { stopMicTest } = await import("./modules/config.js?v=9");
-    if (typeof stopMicTest === "function") stopMicTest();
+    if (typeof stopMicTest === "function") stopMicTest(2, true);
   });
 
   // --- EVENTOS BIENVENIDA (tour 5 pasos) ---
