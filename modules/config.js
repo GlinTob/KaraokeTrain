@@ -26,20 +26,6 @@ const micTestState = {
 let activeAvatarUser = "P1";
 let settingsInitialized = false;
 
-const EMOJI_OPTIONS = [
-  "⚛️", "🐱", "🤔", "😺", "🐶", "🦊", "🐻", "🐼", "🐰",
-  "🕷️", "🦇", "🦸", "👸", "🤖", "💚", "🛡️", "⭐", "🔥",
-  "💎", "🎵", "🎤", "👑", "🧠", "🎩", "🎼", "🎨", "📜",
-  "🍄", "🦔", "⚔️", "👽", "🎈", "⚡", "🦍", "🌈", "🍀", "🔭",
-  "🍭", "🥩", "🍉", "🍋", "🔮", "🪀", "🎁", "🎖️", "🐉",
-  "🎻", "🎺", "☎️", "⚖️", "🛁", "🧬", "💉", "🔬", "🧫",
-  "🙊", "🙉", "🙈", "💁‍♀️", "💁‍♂️", "🐬", "🐢", "🦚", "🦋",
-  "🧨", "🍧", "🍗", "🎠", "🌞", "🪐", "☄️", "🌬️", "🌌",
-  "🥷", "🐝", "🦄", "🦖", "🧜‍♀️", "🧙", "🧚", "🦜", "🦥",
-  "🐙", "🦁", "🐊", "🦢", "🦓", "🦌", "🐳", "🦈", "🌺",
-  "☀️", "🌙", "✨", "🌟", "🎯"
-];
-
 // ====================================================================
 // BASE DE DATOS DE AVATARES
 // ====================================================================
@@ -383,9 +369,7 @@ function storageKeysForUser(user) {
   const prefix = user === "P2" ? "karaokeTrain_p2" : "karaokeTrain_p1";
   return {
     avatar: prefix + "_avatar",
-    name: prefix + "_name",
-    emoji1: prefix + "_emoji1",
-    emoji2: prefix + "_emoji2"
+    name: prefix + "_name"
   };
 }
 
@@ -410,7 +394,6 @@ export function initializeAvatarSelector() {
       tabsContainer.appendChild(btn);
     });
 
-    populateEmojiPickers(user);
     renderAvatarGrid(user, "superheroes");
   });
 }
@@ -458,30 +441,6 @@ function initializeAvatarUserTabs() {
 
     input.addEventListener("blur", () => {
       if (!input.value.trim()) input.value = defaultNames[user];
-    });
-  });
-}
-
-function populateEmojiPickers(user) {
-  const keys = storageKeysForUser(user);
-  [[keys.emoji1, "avatarEmoji1" + user], [keys.emoji2, "avatarEmoji2" + user]].forEach(([storageKey, containerId]) => {
-    const container = $(containerId);
-    if (!container) return;
-    container.innerHTML = "";
-
-    const saved = safeGetItem(storageKey) || "";
-    EMOJI_OPTIONS.forEach((emoji) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "emoji-chip" + (emoji === saved ? " active" : "");
-      btn.textContent = emoji;
-      btn.title = emoji;
-      btn.onclick = () => {
-        safeSetItem(storageKey, emoji);
-        container.querySelectorAll(".emoji-chip").forEach((c) => c.classList.toggle("active", c.textContent === emoji));
-        notifyAvatarChange(user);
-      };
-      container.appendChild(btn);
     });
   });
 }
@@ -565,14 +524,10 @@ function loadAvatarFromStorage(user) {
 function notifyAvatarChange(user) {
   const avatar = loadAvatarFromStorage(user);
   const keys = storageKeysForUser(user);
-  const emoji1 = safeGetItem(keys.emoji1) || "";
-  const emoji2 = safeGetItem(keys.emoji2) || "";
   window.dispatchEvent(new CustomEvent("avatarChanged", {
     detail: {
       user,
-      avatar,
-      emoji1,
-      emoji2
+      avatar
     }
   }));
 }
@@ -583,9 +538,7 @@ window.getAvatarForUser = function (user) {
   return {
     avatar: avatar || null,
     name: avatar ? avatar.name : null,
-    userName: safeGetItem(keys.name) || "",
-    emoji1: safeGetItem(keys.emoji1) || "",
-    emoji2: safeGetItem(keys.emoji2) || ""
+    userName: safeGetItem(keys.name) || ""
   };
 };
 
@@ -597,12 +550,20 @@ window.getAvatarForUser = function (user) {
 // ====================================================================
 
 export async function loadAvailableMics() {
+  const btn = $("refreshMicsBtn");
+  const textoOriginal = btn?.textContent || "Actualizar lista de micrófonos";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Actualizando…";
+  }
+
   if (!navigator.mediaDevices?.enumerateDevices || !navigator.mediaDevices?.getUserMedia) {
     console.error("El navegador no soporta mediaDevices.");
     const mic1Select = $("mic1Select");
     const mic2Select = $("mic2Select");
     if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
     if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Navegador no compatible</option>`;
+    if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
     return;
   }
 
@@ -661,6 +622,8 @@ export async function loadAvailableMics() {
     const mic2Select = $("mic2Select");
     if (mic1Select) mic1Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
     if (mic2Select) mic2Select.innerHTML = `<option value="">⚠️ Error al detectar micrófonos</option>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
   }
 }
 
@@ -742,8 +705,8 @@ export function saveMicSelection(micNumber) {
 }
 
 export async function testMicrophone(micNumber) {
-  // 1. Detener prueba previa SOLO de este micrófono
-  stopMicTest(micNumber);
+  // 1. Detener prueba previa SOLO de este micrófono (sin feedback de UI, es interno)
+  stopMicTest(micNumber, false);
 
   const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
   const fillId = micNumber === 1 ? "mic1LevelFill" : "mic2LevelFill";
@@ -820,8 +783,17 @@ export async function testMicrophone(micNumber) {
   }
 }
 
-export function stopMicTest(micNumber) {
+export function stopMicTest(micNumber, uiFeedback = true) {
   const state = micNumber ? micTestState[micNumber] : null;
+  
+  if (uiFeedback && micNumber) {
+    const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
+    const textoOriginal = btnStop?.textContent || "Detener";
+    if (btnStop) {
+      btnStop.disabled = true;
+      btnStop.textContent = "⏹️ Deteniendo…";
+    }
+  }
   
   if (state) {
     if (state.animationId) cancelAnimationFrame(state.animationId);
@@ -843,9 +815,17 @@ export function stopMicTest(micNumber) {
     const status = document.getElementById(micNumber === 1 ? "mic1Status" : "mic2Status");
     if (fill) fill.style.width = "0%";
     if (status) status.innerText = "Haz clic para probar";
+    
+    if (uiFeedback && micNumber) {
+      const btnStop = document.getElementById(micNumber === 1 ? "stopMic1TestBtn" : "stopMic2TestBtn");
+      if (btnStop) {
+        btnStop.disabled = false;
+        btnStop.textContent = "Detener";
+      }
+    }
   } else {
-    // Stop all (cleanup al salir de config)
-    [1, 2].forEach(n => stopMicTest(n));
+    // Stop all (cleanup al salir de config) - sin UI feedback
+    [1, 2].forEach(n => stopMicTest(n, false));
   }
 }
 
