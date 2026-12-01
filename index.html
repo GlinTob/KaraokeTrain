@@ -281,6 +281,18 @@
                   <button id="tapBeatBtn" type="button" style="width: 100%; padding: 30px; font-size: 24px; background: linear-gradient(135deg, #22c55e, #16a34a); color: white; border-radius: 12px;">
                     TAP (Presiona la barra espaciadora)
                   </button>
+
+                  <!-- Editar tiempo manualmente por palabra -->
+                  <div style="margin-top: 12px; padding: 12px; background: var(--bg-main); border-radius: 8px; border: 1px solid #3b82f6;">
+                    <p style="font-size: 13px; color: #60a5fa; font-weight: bold; margin: 0 0 8px 0;">✏️ Editar tiempo de palabra actual</p>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                      <label style="font-size: 12px; color: var(--text-muted); margin: 0;">Tiempo (segundos):</label>
+                      <input type="number" id="editarTiempoInput" step="0.01" min="0" placeholder="0.00" style="width: 110px; padding: 6px; background: #0f172a; border: 1px solid #334155; color: white; border-radius: 4px;">
+                      <button id="aplicarEditarTiempoBtn" type="button" style="background: #8b5cf6; color: white; padding: 6px 14px; border-radius: 4px; border: none; cursor: pointer; font-size: 12px;">Aplicar</button>
+                      <button id="deshacerTapBtn" type="button" style="background: #6b7280; color: white; padding: 6px 14px; border-radius: 4px; border: none; cursor: pointer; font-size: 12px; margin-left: 4px;">↩️ Deshacer tap</button>
+                    </div>
+                    <p id="editarTiempoHint" style="font-size: 11px; color: var(--text-muted); margin: 4px 0 0 0;">También puedes usar la tecla <b>Backspace</b> o <b>←</b> para deshacer el último tap.</p>
+                  </div>
                 </div>
                 <div id="tapSyncResult" style="display: none; margin-top: 15px; padding: 15px; background: #14532d; border-radius: 8px; border: 1px solid #22c55e;">
                   <p style="color: #22c55e; font-weight: bold; margin: 0 0 10px 0;">Los TAPS han sido guardados!</p>
