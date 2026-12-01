@@ -267,43 +267,28 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
       if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
       const words = seg.words || [];
-      // Pre-calcular end corregido para cada palabra: si hay gap con la
-      // siguiente palabra del mismo segmento, extender hasta su start para
-      // evitar espacios visuales vacíos en el pentagrama.
-      const endCorregido = words.map((w, i) => {
-        const endPropio = Number(w.end ?? (w.start ?? w.startTime ?? 0) + 0.3);
-        const siguiente = words[i + 1];
-        const startSiguiente = siguiente ? Number(siguiente.start ?? siguiente.startTime ?? 0) : null;
-        // Si hay gap mayor a 0.05s con la siguiente palabra, extender hasta su start
-        // (pero no más allá de 1.5s para no crear barras absurdamente largas)
-        if (startSiguiente !== null && startSiguiente > endPropio + 0.05) {
-          return Math.min(startSiguiente, endPropio + 1.5);
-        }
-        return endPropio;
-      });
-      words.forEach((w, i) => {
+      words.forEach((w) => {
         const startRaw = Number(w.start ?? w.startTime ?? 0);
         const endRaw = Number(w.end ?? startRaw + 0.3);
-        const endParaDibujar = endCorregido[i];
 
         // Filtro por tiempo: no dibujar si está muy lejos en futuro o pasado
-        if (endParaDibujar < currentTime - 1 || startRaw > currentTime + 8) return;
+        if (endRaw < currentTime - 1 || startRaw > currentTime + 8) return;
 
-        // Calcular posición X y ancho de la barra
+        // Calcular posición X y ancho de la barra respetando start y end reales
         let x;
         let drawWidth;
 
-        if (currentTime > endParaDibujar) {
+        if (currentTime > endRaw) {
           // Palabra YA PASADA: anclar al borde izquierdo del pentagrama
           // para que se mantenga visible al avanzar la canción
           x = pentagramStartX;
-          const endX = dynLineX + (endParaDibujar - currentTime) * pixelsPerSecond;
-          drawWidth = endX - x;
+          const endX = dynLineX + (endRaw - currentTime) * pixelsPerSecond;
+          drawWidth = Math.max(0, endX - x);
           if (drawWidth <= 0) return;
         } else {
-          // Palabra futura o activa: calcular normalmente
+          // Palabra futura o activa: calcular normalmente desde startRaw
           x = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
-          drawWidth = Math.max(25, (endParaDibujar - startRaw) * pixelsPerSecond);
+          drawWidth = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
 
           // Si la barra empieza antes del borde del pentagrama, recortar
           if (x < pentagramStartX) {
@@ -315,7 +300,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
 
         const y = midiToY(w.midi || seg.midi || 60);
         const h = Math.max(10, pHeight / 14);
-        const isPast = currentTime > endParaDibujar;
+        const isPast = currentTime > endRaw;
         const isActive = !isPast && currentTime >= startRaw;
         const targetMidi = w.midi || seg.midi || 60;
 
