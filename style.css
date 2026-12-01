@@ -26,11 +26,123 @@
   --font-display: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', sans-serif;
   --font-mono-wide: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', monospace;
   --font-mono: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', monospace;
-  --font-ui: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', sans-serif;
+  --font-ui: 'Space Grotesk', 'Orbitron', 'Exo 2', sans-serif;
 }
 
 /* ==========================================
-   AVATARES EN CONFIGURACIÓN
+   NAVBAR Y SIDEBAR
+========================================== */
+
+nav {
+  display: flex;
+}
+
+/* ==========================================
+   GENERAL
+========================================== */
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  background: var(--bg-main);
+  color: var(--text-main);
+}
+
+a {
+  text-decoration: none;
+  color: var(--text-main);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  margin: 0.5em 0;
+}
+
+/* ==========================================
+   LAYOUT PRINCIPAL
+========================================== */
+
+.app {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 250px;
+  background: var(--bg-sidebar);
+  color: var(--text-main);
+  padding: 20px;
+  flex-shrink: 0;
+}
+
+.sidebar h2 {
+  margin-top: 0;
+  margin-bottom: 20px;
+  font-size: 1.5rem;
+}
+
+.sidebar button {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 10px;
+  font-size: 1rem;
+}
+
+.content {
+  flex: 1;
+  padding: 20px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* ==========================================
+   TABS
+========================================== */
+
+.tabs {
+  display: flex;
+  background: var(--bg-card);
+  padding: 10px 15px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+}
+
+.tab {
+  padding: 10px 15px;
+  margin-right: 5px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  border-radius: 4px 4px 0 0;
+}
+
+.tab.active {
+  background: var(--bg-main);
+  color: var(--text-main);
+}
+
+/* ==========================================
+   CARDS
+========================================== */
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.card h2 {
+  margin-top: 0;
+  margin-bottom: 15px;
+  font-size: 1.25rem;
+}
+
+/* ==========================================
+   AVATARES
 ========================================== */
 
 #avatarGrid {
@@ -41,7 +153,6 @@
   padding: 16px 0;
 }
 
-/* --- Tarjeta individual --- */
 .avatar-card {
   display: flex;
   flex-direction: column;
@@ -62,7 +173,6 @@
   position: relative;
 }
 
-/* Efecto hover */
 .avatar-card:hover {
   background: rgba(59, 130, 246, 0.08);
   border-color: rgba(59, 130, 246, 0.45);
@@ -70,9 +180,113 @@
   transform: translateY(-2px);
 }
 
-/* Tarjeta seleccionada */
 .avatar-card.selected {
   border-color: #3b82f6;
   box-shadow: 0 0 16px rgba(59, 130, 246, 0.22);
   background: rgba(59, 130, 246, 0.1);
+}
+
+/* ==========================================
+   CONFIGURACIÓN DE MICRÓFONOS
+========================================== */
+
+.mic-tester-card {
+  margin-bottom: 20px;
+}
+
+.mic-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.mic-level-bar {
+  height: 10px;
+  background: rgba(59, 130, 246, 0.2);
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 5px 0;
+}
+
+.mic-level-fill {
+  height: 100%;
+  background: #3b82f6;
+  width: 0%;
+  transition: width 0.1s;
+}
+
+.mic-controls {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* ==========================================
+   BOTONES
+========================================== */
+
+.btn-neon {
+  display: inline-block;
+  padding: 10px 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: transform 0.2s;
+}
+
+.btn-neon:hover {
+  transform: translateY(-2px);
+}
+
+.btn-secondary {
+  display: inline-block;
+  padding: 10px 20px;
+  background: var(--bg-main);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+/* ==========================================
+   THEMAS
+========================================== */
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 15px;
+  margin: 10px 0;
+}
+
+/* ==========================================
+   KARAOKE
+========================================== */
+
+.karaoke-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 15px;
+  margin-bottom: 15px;
+}
+
+.karaoke-card h3 {
+  margin: 0 0 10px 0;
+  font-size: 1rem;
+}
+
+/* ==========================================
+   FOOTER
+========================================== */
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
 }
