@@ -291,31 +291,6 @@
                 </div>
               </div>
             </div>
-
-            <!-- REPROCESO MASIVO DE KARAOKES ANTIGUOS -->
-            <div id="reprocessKaraokesSection" style="margin-top: 20px; padding: 15px; background: linear-gradient(135deg, #3b1e5f, #1e293b); border-radius: 8px; border: 2px solid #8b5cf6;">
-              <h4 style="margin: 0 0 8px 0; color: #a78bfa;">Reparar karaokes ya creados 🎼</h4>
-              <p style="font-size: 13px; color: var(--text-muted); margin: 0 0 12px 0;">
-                Vuelve a analizar las notas y recorta los silencios de todos los karaokes guardados,
-                sin repetir los taps. Usa la voz de la biblioteca que coincida por nombre con cada canción.
-                Antes de modificar descarga una copia de seguridad en JSON.
-              </p>
-              <div class="studio-controls">
-                <button id="reprocessKaraokesBtn" type="button" style="background: #8b5cf6; color: white;">
-                  Reprocesar karaokes existentes
-                </button>
-                <button id="backupKaraokesBtn" type="button" style="background: #0ea5e9; color: white;">
-                  Descargar copia de seguridad
-                </button>
-                <button id="restoreKaraokesBtn" type="button" style="background: #6b7280; color: white;">
-                  Restaurar copia de seguridad
-                </button>
-              </div>
-              <input id="restoreKaraokesBackupInput" type="file" accept="application/json,.json" style="display: none;">
-              <p id="reprocessKaraokesStatus" style="font-size: 13px; color: #a78bfa; font-weight: bold; margin: 12px 0 0 0;">
-                Listo para reprocesar.
-              </p>
-            </div>
           </div>
         </section>
         
@@ -486,7 +461,7 @@
           <!-- AVATAR -->
           <div class="card config-section">
             <h2>Avatares / Personajes en Monitor</h2>
-            <p class="section-desc">Cada usuario elige su avatar y personaje para el monitor de karaoke.</p>
+            <p class="section-desc">Cada usuario elige su avatar y sus emojis para el monitor de karaoke.</p>
 
             <div class="avatar-user-tabs">
               <div class="avatar-user-tab active" data-avatar-user="P1" role="tab" aria-selected="true">
@@ -502,12 +477,38 @@
             <div id="avatarUserPanelP1" class="avatar-user-panel">
               <div class="avatar-category-tabs" id="avatarCategoryTabsP1"></div>
               <div class="avatar-grid" id="avatarGridP1"></div>
+              <div class="avatar-emoji-picker">
+                <label>Emojis junto al avatar (Usuario 1)</label>
+                <div class="avatar-emoji-row">
+                  <div class="avatar-emoji-group">
+                    <span class="avatar-emoji-group-label">Emoji 1:</span>
+                    <div class="emoji-picker-row" id="avatarEmoji1P1"></div>
+                  </div>
+                  <div class="avatar-emoji-group">
+                    <span class="avatar-emoji-group-label">Emoji 2:</span>
+                    <div class="emoji-picker-row" id="avatarEmoji2P1"></div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div id="avatarUserPanelP2" class="avatar-user-panel" style="display:none;">
               <div class="avatar-category-tabs" id="avatarCategoryTabsP2"></div>
               <div class="avatar-grid" id="avatarGridP2"></div>
-            </div>
+              <div class="avatar-emoji-picker">
+                <label>Emojis junto al avatar (Usuario 2)</label>
+                <div class="avatar-emoji-row">
+                  <div class="avatar-emoji-group">
+                    <span class="avatar-emoji-group-label">Emoji 1:</span>
+                    <div class="emoji-picker-row" id="avatarEmoji1P2"></div>
+                  </div>
+                  <div class="avatar-emoji-group">
+                    <span class="avatar-emoji-group-label">Emoji 2:</span>
+                    <div class="emoji-picker-row" id="avatarEmoji2P2"></div>
+                  </div>
+                </div>
+              </div>
+              </div>
           </div>
 
           <!-- MICRÓFONOS -->
@@ -601,8 +602,15 @@
             <h3>2. Ajusta el tono (semitonos)</h3>
             <div style="display: flex; gap: 20px; flex-wrap: wrap;">
               <div style="flex: 1; min-width: 180px;">
-                <label for="pitchSemitones">Semitonos (-5 a +5)</label>
+                <label for="pitchSemitones">Semitonos (-12 a +12)</label>
                 <select id="pitchSemitones">
+                  <option value="-12">-12 (una octava abajo)</option>
+                  <option value="-11">-11</option>
+                  <option value="-10">-10</option>
+                  <option value="-9">-9</option>
+                  <option value="-8">-8</option>
+                  <option value="-7">-7</option>
+                  <option value="-6">-6</option>
                   <option value="-5">-5</option>
                   <option value="-4">-4</option>
                   <option value="-3">-3</option>
@@ -614,6 +622,13 @@
                   <option value="3">+3</option>
                   <option value="4">+4</option>
                   <option value="5">+5</option>
+                  <option value="6">+6</option>
+                  <option value="7">+7</option>
+                  <option value="8">+8</option>
+                  <option value="9">+9</option>
+                  <option value="10">+10</option>
+                  <option value="11">+11</option>
+                  <option value="12">+12 (una octava arriba)</option>
                 </select>
               </div>
             </div>
@@ -649,4 +664,3 @@
     <script src="script.js?v=17" type="module"></script>
   </body>
 </html>
-
