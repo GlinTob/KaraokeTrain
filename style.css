@@ -1168,6 +1168,14 @@ audio {
   color: var(--text-muted);
 }
 
+/* Botón "Actualizar lista de micrófonos": efecto visual al hacer clic, texto fijo */
+.btn-actualizando {
+  opacity: 0.7;
+  filter: saturate(1.5) hue-rotate(-30deg);
+  box-shadow: 0 0 0 4px rgba(216, 112, 147, 0.35);
+  transform: scale(0.97);
+}
+
 /* ==========================================
    ESTUDIO
 ========================================== */
