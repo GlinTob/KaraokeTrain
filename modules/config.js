@@ -399,14 +399,6 @@ async function stopMicTest(micId) {
 }
 
 // ====================================================================
-// AVATAR NAVEGATION (legacy - preserved for backward compatibility)
-// ====================================================================
-
-// Estado del mazo de cartas por usuario (solo navegación, no ocultar avatares)
-let avatarDeckIndex = { P1: 0, P2: 0 };
-const avatarDeckTotal = { P1: 0, P2: 0 };
-
-// ====================================================================
 // EVENTOS CUANDO CARGA LA PÁGINA
 // ====================================================================
 
@@ -419,7 +411,6 @@ function initAppOnLoad() {
   loadAvailableMics();
 }
 
-// Ejecutar cuando el DOM se carga
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initAppOnLoad);
 } else {
