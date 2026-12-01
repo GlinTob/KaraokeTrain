@@ -2447,6 +2447,342 @@ function hasOptionValue(select, id) {
 }
 
 /**
+ * Convierte automáticamente karaokes existentes de "modo línea" a "modo palabra",
+ * analizando la voz para detectar dónde empieza cada palabra.
+ * No requiere hacer taps manuales. Descarga un backup antes de modificar.
+ */
+export async function convertirKaraokesLineaAPalabraExistentes() {
+  const btn = $("convertirKaraokesLineaAPalabraBtn");
+  const textoOriginal = btn?.textContent || "Convertir karaokes existentes";
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Convirtiendo…";
+  }
+
+  try {
+    const todos = await getAllLibraryItemsFromSupabase();
+    const karaokes = (todos || []).filter((it) =>
+      it && it.type === "karaoke" && lyricsComoArray(it.lyrics).length > 0
+    );
+
+    if (!karaokes.length) {
+      toast("ℹ️ No hay karaokes guardados para convertir.", "info");
+      return;
+    }
+
+    // Identificar los que están en modo línea (o sin modo definido)
+    const enModoLinea = karaokes.filter((k) =>
+      String(k.tapModeStyle || "").toLowerCase() === "linea" || !k.tapModeStyle
+    );
+    const yaPalabra = karaokes.length - enModoLinea.length;
+
+    const voces = (todos || []).filter((it) =>
+      it && it.type === "voz" && (it.file_url || it.audioBlob)
+    );
+
+    const plan = enModoLinea.map((karaoke) => ({
+      karaoke,
+      voz: encontrarVozParaKaraoke(karaoke, voces)
+    }));
+
+    const conVoz = plan.filter((p) => !!p.voz).length;
+    const sinVoz = plan.length - conVoz;
+
+    const continuar = await confirmDialog(
+      `Se encontraron ${karaokes.length} karaokes guardados.\n\n` +
+      `🔄 ${enModoLinea.length} están en modo Línea (o sin modo definido).\n` +
+      `✅ ${conVoz} tienen una voz emparejada para analizar.\n` +
+      `⚠️ ${sinVoz} no tienen voz emparejada.\n` +
+      `✅ Ya están en modo Palabra: ${yaPalabra}.\n\n` +
+      `Se descargará una copia de seguridad antes de modificar.\n\n` +
+      `¿Convertir los ${enModoLinea.length} karaokes de línea a palabra?`,
+      { okText: "Sí, convertir", cancelText: "Cancelar" }
+    );
+
+    if (!continuar) return;
+
+    let usarAudioKaraoke = false;
+    if (sinVoz > 0) {
+      usarAudioKaraoke = await confirmDialog(
+        `Hay ${sinVoz} karaokes sin voz emparejada.\n\n¿Quieres intentar también con el audio del propio karaoke?`,
+        { okText: "Sí, intentar con audio del karaoke", cancelText: "No, omitirlos" }
+      );
+    }
+
+    const aProcesar = plan.filter(({ karaoke, voz }) => {
+      if (voz && (voz.file_url || voz.audioBlob)) return true;
+      if (!usarAudioKaraoke) return false;
+      return !!(karaoke.file_url || karaoke.audioBlob);
+    });
+
+    if (!aProcesar.length) {
+      toast("⚠️ No hay karaokes procesables: falta fuente de audio.", "warn");
+      return;
+    }
+
+    descargarBackupKaraokes(aProcesar.map((p) => p.karaoke));
+
+    let actualizados = 0;
+    let omitidos = plan.length - aProcesar.length;
+    let fallidos = 0;
+    const detalles = [];
+
+    for (let i = 0; i < aProcesar.length; i++) {
+      const { karaoke, voz } = aProcesar[i];
+      const audioSource =
+        voz?.file_url || voz?.audioBlob || karaoke.file_url || karaoke.audioBlob || null;
+      const fuenteNombre = voz?.name ? `voz: ${voz.name}` : "audio del karaoke";
+
+      setReprocessStatus(`🎼 ${i + 1}/${aProcesar.length}: ${karaoke.name} (${fuenteNombre})…`);
+
+      try {
+        const words = flattenKaraokeWords(karaoke.lyrics);
+        if (!words.length) {
+          omitidos++;
+          detalles.push(`${karaoke.name}: sin palabras`);
+          continue;
+        }
+
+        // Validar tiempos de línea (no start=0 en más del 50 %)
+        const sinTiempo = words.filter((w) => w.start === 0).length;
+        if (sinTiempo > words.length * 0.5) {
+          omitidos++;
+          detalles.push(`${karaoke.name}: tiempos inválidos, requiere re-sincronizar`);
+          continue;
+        }
+
+        // Decodificar audio a mono
+        const { monoData, sampleRate } = await decodeAudioBlobToMono(audioSource);
+        const audioDuration = monoData.length / sampleRate;
+
+        // Agrupar palabras por renglón (cada renglón = una línea)
+        const lineas = new Map();
+        words.forEach((w) => {
+          const renglon = w.renglon ?? 1;
+          if (!lineas.has(renglon)) lineas.set(renglon, []);
+          lineas.get(renglon).push(w);
+        });
+
+        const baseWords = [];
+        let ordenGlobal = 1;
+
+        for (const [renglonNum, palabrasLinea] of lineas.entries()) {
+          palabrasLinea.sort(
+            (a, b) => Number(a.start ?? a.startTime ?? 0) - Number(b.start ?? b.startTime ?? 0)
+          );
+
+          const startLine = Math.min(...palabrasLinea.map((w) => Number(w.start ?? w.startTime ?? 0)));
+          const endLine = Math.max(...palabrasLinea.map((w) => Number(w.end ?? (w.start ?? w.startTime ?? 0))));
+          if (!(endLine > startLine)) continue;
+
+          const parte = palabrasLinea[0]?.parte || "P1";
+
+          // Recortar al tramo realmente cantado
+          const span = findLineVoicedSpan(monoData, sampleRate, startLine, endLine);
+          const spanStart = span ? span.start : startLine;
+          const spanEnd = span ? span.end : endLine;
+          const spanDuration = spanEnd - spanStart;
+
+          if (spanDuration <= 0.1) {
+            // Sin voz detectable: repartir uniformemente
+            let cursor = startLine;
+            const dur = Math.max(0.15, (endLine - startLine) / palabrasLinea.length);
+            palabrasLinea.forEach((w) => {
+              baseWords.push({
+                id: ordenGlobal++,
+                text: w.text || w.word || "",
+                word: w.word || w.text || "",
+                renglon: renglonNum,
+                parte,
+                start: cursor,
+                end: cursor + dur
+              });
+              cursor += dur;
+            });
+            continue;
+          }
+
+          const textosLinea = palabrasLinea.map((w) => w.text || w.word || "").filter(Boolean);
+          if (textosLinea.length === 0) continue;
+
+          // Detectar límites de palabra por energía (RMS)
+          const startSample = Math.max(0, Math.floor(spanStart * sampleRate));
+          const endSample = Math.min(monoData.length, Math.floor(spanEnd * sampleRate));
+          const frameSize = 512; // ~11.6 ms a 44.1 kHz
+          const hop = 256;
+
+          const rmsFrames = [];
+          for (let offset = startSample; offset + frameSize <= endSample; offset += hop) {
+            let sum = 0;
+            for (let j = 0; j < frameSize; j++) {
+              const v = monoData[offset + j];
+              if (Number.isFinite(v)) sum += v * v;
+            }
+            rmsFrames.push({ offset, rms: Math.sqrt(sum / frameSize) });
+          }
+
+          if (rmsFrames.length === 0) {
+            let cursor = spanStart;
+            const dur = spanDuration / textosLinea.length;
+            textosLinea.forEach((txt) => {
+              baseWords.push({
+                id: ordenGlobal++,
+                text: txt,
+                word: txt,
+                renglon: renglonNum,
+                parte,
+                start: cursor,
+                end: cursor + dur
+              });
+              cursor += dur;
+            });
+            continue;
+          }
+
+          const maxRms = Math.max(...rmsFrames.map((f) => f.rms));
+          const threshold = Math.max(0.002, maxRms * 0.30);
+
+          const limits = [startSample];
+          for (let f = 1; f < rmsFrames.length - 1; f++) {
+            const prev = rmsFrames[f - 1].rms;
+            const curr = rmsFrames[f].rms;
+            const next = rmsFrames[f + 1].rms;
+            if (curr < threshold && curr <= prev && curr <= next) {
+              limits.push(rmsFrames[f].offset);
+            }
+          }
+          limits.push(endSample);
+
+          if (limits.length - 1 < textosLinea.length) {
+            let cursor = spanStart;
+            const dur = spanDuration / textosLinea.length;
+            textosLinea.forEach((txt) => {
+              baseWords.push({
+                id: ordenGlobal++,
+                text: txt,
+                word: txt,
+                renglon: renglonNum,
+                parte,
+                start: cursor,
+                end: cursor + dur
+              });
+              cursor += dur;
+            });
+            continue;
+          }
+
+          const segmentos = [];
+          for (let l = 0; l < limits.length - 1; l++) {
+            segmentos.push({
+              start: limits[l] / sampleRate,
+              end: limits[l + 1] / sampleRate
+            });
+          }
+
+          // Ajustar número de segmentos al número de palabras
+          if (segmentos.length > textosLinea.length) {
+            const extra = segmentos.length - textosLinea.length;
+            for (let e = 0; e < extra; e++) {
+              segmentos[segmentos.length - 2 - e].end = segmentos[segmentos.length - 1 - e].end;
+            }
+            segmentos.length = textosLinea.length;
+          }
+
+          while (segmentos.length < textosLinea.length) {
+            const last = segmentos.pop();
+            const mid = (last.start + last.end) / 2;
+            segmentos.push({ start: last.start, end: mid });
+            segmentos.push({ start: mid, end: last.end });
+          }
+
+          textosLinea.forEach((txt, idx) => {
+            const seg = segmentos[idx];
+            baseWords.push({
+              id: ordenGlobal++,
+              text: txt,
+              word: txt,
+              renglon: renglonNum,
+              parte,
+              start: seg.start,
+              end: seg.end
+            });
+          });
+        }
+
+        if (baseWords.length === 0) {
+          omitidos++;
+          detalles.push(`${karaoke.name}: no se generaron palabras`);
+          continue;
+        }
+
+        // Detectar pitch por palabra
+        const audioController = getAudioController();
+        const analyzedWords = await analyzePitchForTimedWords(audioSource, baseWords, {
+          trimLineSilence: false // ya recortamos con findLineVoicedSpan
+        });
+
+        const karaokeSegments = groupWordsToKaraokeSegments(analyzedWords);
+
+        if (!karaokeSegments.length) {
+          omitidos++;
+          detalles.push(`${karaoke.name}: no se generaron segmentos`);
+          continue;
+        }
+
+        await updateLibraryItemsFromSupabase(karaoke.id, {
+          lyrics: karaokeSegments,
+          transcription: karaokeSegments,
+          isSincronizada: true,
+          isReadyKaraoke: true,
+          tapModeStyle: "palabra"
+        });
+
+        actualizados++;
+      } catch (err) {
+        fallidos++;
+        detalles.push(`${karaoke.name}: ${err.message}`);
+        console.warn(`⚠️ No se pudo convertir "${karaoke.name}":`, err);
+      }
+    }
+
+    const resumen =
+      `Conversión terminada.\n\n` +
+      `✅ Convertidos: ${actualizados}\n` +
+      `⚠️ Omitidos: ${omitidos}\n` +
+      `❌ Fallidos: ${fallidos}` +
+      (detalles.length
+        ? `\n\nDetalles:\n${detalles.slice(0, 8).join("\n")}${detalles.length > 8 ? `\n… y ${detalles.length - 8} más (ver consola)` : ""}`
+        : "");
+
+    console.log("🎼 Conversión línea→palabra:", { actualizados, omitidos, fallidos, detalles });
+    setReprocessStatus(`✅ ${actualizados} convertidos · ⚠️ ${omitidos} omitidos · ❌ ${fallidos} fallidos`);
+
+    await confirmDialog(resumen, { okText: "Entendido", cancelText: "Cerrar" });
+    toast(
+      actualizados ? `✅ ${actualizados} karaokes convertidos` : "⚠️ No se convirtió ningún karaoke",
+      actualizados ? "ok" : "warn",
+      6000
+    );
+
+    try {
+      await renderLibrary("karaoke");
+    } catch (e) {
+      console.warn("No se pudo refrescar la biblioteca tras la conversión:", e);
+    }
+  } catch (err) {
+    console.error("❌ Error en conversión línea→palabra:", err);
+    setReprocessStatus(`❌ Error: ${err.message}`);
+    toast(`❌ No se pudo convertir: ${err.message}`, "error", 6000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = textoOriginal;
+    }
+  }
+}
+
+/**
  * Convierte un tap-sync hecho en "modo línea" en tiempos por palabra,
  * analizando la voz cargada para detectar dónde empieza cada palabra.
  * Requiere: taps hechos en modo línea + una voz cargada en Estudio (o pista como fallback).
