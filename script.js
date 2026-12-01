@@ -1,6 +1,4 @@
-// ====================================================================
-// SCRIPT PRINCIPAL - KARAOLETRAIN
-// ====================================================================
+import { $, toast, safeAdd } from "./modules/utils.js";
 
 // FIX #18: se eliminó la copia local de safeAdd (no idempotente, duplicaba
 // listeners). Ahora se usa el de utils.js (idempotente por WeakMap).
@@ -15,22 +13,21 @@ export const state = {
 // `estudio.js`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
 // (que retorna el valor actualizado) para evitar desincronización en hot-reload
 // o reimportaciones del módulo.
-
 const allKaraokeThemes = ["theme-clasico", "theme-moderno", "theme-disco", "theme-acustico", "theme-fiesta", "theme-retrowave"];
 
 // ============================================
 // 🚀 ENRUTADOR DINÁMICO Y DESCARGA BAJO DEMANDA (LAZY IMPORT)
 // ============================================
-
-// Limpieza al salir de un tab: detenta audios/mics/renders que de otro modo
+// Limpieza al salir de un tab: detiene audios/mics/renders que de otro modo
 // seguirían vivos en segundo plano (grabación karaoke, mic del afinador,
-// guía sonando, render offline de tono, test de mics). 
+// guía sonando, render offline de tono, test de mics).
 let currentTabId = null;
-// Puerta anti-carreras: clics rápidos a tabs disparan showTab concurrentes;  
-// el init tardío de un tab anterior no debe ejecutarse sobre el tab actual. 
+// Puerta anti-carreras: clics rápidos a tabs disparan showTab concurrentes;
+// el init tardío de un tab anterior no debe ejecutarse sobre el tab actual.
 let navSeq = 0;
 // Inits que registran listeners: una sola vez (re-entrar duplicaba handlers).
 const tabsIniciados = new Set();
+window.supabaseReady = false;
 
 async function cleanupTab(tabId) {
   try {
@@ -48,7 +45,7 @@ async function cleanupTab(tabId) {
       if (typeof destroyConfig === "function") destroyConfig();
     } else if (tabId === "estudio") {
       // Pausar audios y soltar el teclado de taps al salir, SIN cancelar la
-      // sesión (cancelTapSync borraría el progreso; al volver se reanusa).
+      // sesión (cancelTapSync borraría el progreso; al volver se reanuda).
       try {
         const { handleTapSyncKeypress } = await import("./modules/estudio.js");
         if (typeof handleTapSyncKeypress === "function") {
@@ -125,11 +122,10 @@ export async function showTab(tabId) {
   try {
     if (normalizedTabId === "config") {
       console.log("⚙️ [Lazy Load] Cargando configuraciones de hardware...");
-      const { initSettings, loadAvailableMics, toggleMic2Visibility } = await import("./modules/config.js?v=9");
+      const { initSettings, loadAvailableMics } = await import("./modules/config.js?v=9");
       if (navAhora !== navSeq) return;
       if (typeof initSettings === "function") initSettings();
       if (typeof loadAvailableMics === "function") await loadAvailableMics();
-      if (typeof toggleMic2Visibility === "function") toggleMic2Visibility();
     } else if (normalizedTabId === "biblioteca") {
       console.log("📁 [Lazy Load] Cargando visor de Base de Datos...");
       const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=4");
@@ -192,10 +188,25 @@ export async function showTab(tabId) {
   }
 }
 
+// --- CONTROLADOR COMPARTIDO DEL MONITOR DE KARAOKE GRAPHICS ---
+let _karaokeRenderPincel = null;
+export async function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2 = 0) {
+  const canvas = $("karaokeCanvas");
+  if (!canvas) return;
+
+  // Cachear la referencia al renderizador para evitar un import dinámico por cada repintado
+  if (!_karaokeRenderPincel) {
+    const { drawKaraokeMonitor: renderPincel } = await import('./modules/karaoke.js?v=18');
+    _karaokeRenderPincel = renderPincel;
+  }
+  if (typeof _karaokeRenderPincel === "function") {
+    _karaokeRenderPincel(currentTime, currentFreq, currentFreq2);
+  }
+}
+
 // ============================================
 // 👋 BIENVENIDA (pantalla completa, primera vez)
 // ============================================
-
 const WELCOME_KEY = "karaokeTrain_bienvenidaVista";
 
 function leerBienvenidaVista() {
@@ -265,7 +276,6 @@ function iniciarAplicacion() {
 // ============================================
 // DomContentLoaded — CAPA GENERAL DE INYECCIÓN DE EVENTOS
 // ============================================
-
 document.addEventListener("DOMContentLoaded", async () => {
   // --- INICIALIZACIÓN DE SUPABASE CON RETRY ---
   const initSupabaseWithRetry = async (retries = 8, delay = 500) => {
@@ -291,8 +301,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.supabaseReady = false;
     toast("No se pudo conectar con la base de datos. Revisa tu conexión y recarga.", "error", 6000);
     return false;
-  }
-
+  };
 
   // FIX #5: NO esperamos al retry en frío. Antes, un fallo del CDN de
   // Supabase (o del integrity) dejaba la app muerta ~16 s: sin listeners del
@@ -301,7 +310,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initSupabaseWithRetry().catch((e) => console.warn("Retry de Supabase abortado:", e));
 
 
-  // FIX #20: localStorage protegido con try/catch (modo incógnito/privado puede
+  // FIX #20: localStorage protegido con try/catch (modo incógito/privado puede
   // lanzar SecurityError y dejar la app muerta en el arranque).
   let temaGuardado = "oscuro";
   try {
@@ -325,6 +334,24 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   applyKaraokeTheme();
+
+  const karaokePlayer = $("karaokeTrack") || $("trackPlayer");
+  if (karaokePlayer) {
+    karaokePlayer.addEventListener("timeupdate", () => {
+      if (typeof window.syncKaraokeMonitor === "function") {
+        window.syncKaraokeMonitor(karaokePlayer.currentTime);
+      }
+      if (typeof drawKaraokeMonitor === "function" && (typeof window.karaokeMediaRecorder === "undefined" || !window.karaokeMediaRecorder || window.karaokeMediaRecorder.state !== "recording")) {
+        drawKaraokeMonitor(karaokePlayer.currentTime, -1, -1);
+      }
+    });
+
+    karaokePlayer.addEventListener("ended", () => {
+      if (typeof window.syncKaraokeMonitor === "function") {
+        window.syncKaraokeMonitor(0);
+      }
+    });
+  }
 
   const studioPlayer = $("player");
   if (studioPlayer) {
@@ -347,52 +374,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("btnCambiarTono", "click", () => showTab("cambiar-tono"));
   safeAdd("btnKaraoke", "click", () => showTab("karaoke"));
   safeAdd("btnConfig", "click", () => showTab("Config"));
-
-  // FIX #5: NO esperamos al retry en frío. Antes, un fallo del CDN de
-  // Supabase (o del integrity) dejaba la app muerta ~16 s: sin listeners del
-  // sidebar, sin tema y sin bienvenida. El retry pasa a segundo plano y los
-  // módulos que necesitan DB esperan por su cuenta (initSupabase reintentará).
-  initSupabaseWithRetry().catch((e) => console.warn("Retry de Supabase abortado:", e));
-
-
-  // FIX #20: localStorage protegido con try/catch (modo incógnito/privado puede
-  // lanzar SecurityError y dejar la app muerta en el arranque).
-  let temaGuardado = "oscuro";
-  try {
-    temaGuardado = localStorage.getItem("karaokeTrain_theme") || "oscuro";
-  } catch (e) {
-    console.warn("localStorage no disponible, usando tema por defecto.", e);
-  }
-  document.documentElement.setAttribute("data-theme", temaGuardado);
-  document.body.setAttribute("data-theme", temaGuardado);
-
-  function applyKaraokeTheme() {
-    let theme = "theme-clasico";
-    try {
-      theme = localStorage.getItem("karaokeTrain_stage") || "theme-clasico";
-    } catch (e) {}
-    const monitor = $("karaokeLiveLyrics");
-    if (monitor) {
-      monitor.classList.remove(...allKaraokeThemes);
-      monitor.classList.add(theme);
-    }
-  }
-
-  applyKaraokeTheme();
-
-  const studioPlayer = $("player");
-  if (studioPlayer) {
-    studioPlayer.addEventListener("timeupdate", () => {
-      if (typeof window.updateKaraokeHighlight === "function") {
-        window.updateKaraokeHighlight(studioPlayer.currentTime);
-      }
-    });
-    studioPlayer.addEventListener("ended", () => {
-      if (typeof window.updateKaraokeHighlight === "function") {
-        window.updateKaraokeHighlight(0);
-      }
-    });
-  }
 
   // --- EVENTOS AFINADOR ---
   safeAdd("recordBtn", "click", async () => {
@@ -452,24 +433,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const { cancelTapSync, startTapSync } = await import("./modules/estudio.js");
     if (typeof cancelTapSync === "function") cancelTapSync();
     if (typeof startTapSync === "function") startTapSync();
-  });
-  safeAdd("reprocessKaraokesBtn", "click", async () => {
-    const { reprocesarKaraokesExistentes } = await import("./modules/estudio.js");
-    if (typeof reprocesarKaraokesExistentes === "function") reprocesarKaraokesExistentes();
-  });
-  safeAdd("backupKaraokesBtn", "click", async () => {
-    const { descargarBackupKaraokesExistentes } = await import("./modules/estudio.js");
-    if (typeof descargarBackupKaraokesExistentes === "function") descargarBackupKaraokesExistentes();
-  });
-  safeAdd("restoreKaraokesBtn", "click") => {
-    document.getElementById("restoreKaraokesBackupInput")?.click();
-  });
-  safeAdd("restoreKaraokesBackupInput", "change", async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    const { restaurarBackupKaraokes } = await import("./modules/estudio.js");
-    if (typeof restaurarBackupKaraokes === "function") restaurarBackupKaraokes(file);
   });
   safeAdd("tapPartP1Btn", "click", async () => {
     const { setCurrentTapPart } = await import("./modules/estudio.js");
@@ -604,27 +567,3 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   iniciarAplicacion();
 });
-
-// FIX #1: safeAdd para evitar duplicados de listeners
-function safeAdd(elementId, event, handler) {
-  const el = $(elementId);
-  if (!el) return;
-  
-  // Verificar si el handler ya existe
-  const existingHandlers = el.getAttribute('data-handlers');
-  const handlerStr = handler.toString();
-  
-  if (existingHandlers && existingHandlers.includes(handlerStr)) {
-    return; // Handler ya registrado, no hacer nada
-  }
-  
-  el.addEventListener(event, handler);
-  // Guardar el handler registrado
-  const currentHandlers = existingHandlers ? existingHandlers + ',' + handlerStr : handlerStr;
-  el.setAttribute('data-handlers', currentHandlers);
-}
-
-// Helper function $ (mínimo selector)
-function $(id) {
-  return document.getElementById(id);
-}
