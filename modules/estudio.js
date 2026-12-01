@@ -3302,7 +3302,9 @@ export async function auditarYCorregirKaraokesExistentes() {
         continue;
       }
 
-      const { words: palabrasValidas, problemas } = validarYCorregirTiempos(words);
+      const validacion = validarYCorregirTiempos(words) || { words: [], problemas: [] };
+      const palabrasValidas = validacion.words;
+      const problemas = validacion.problemas;
 
       resultados.push({
         karaoke,
@@ -3365,29 +3367,46 @@ export async function auditarYCorregirKaraokesExistentes() {
     let fallidos = 0;
     const detalles = [];
 
-    for (const r of aCorregir) {
-      try {
-        const karaokeSegments = groupWordsToKaraokeSegments(r.palabras);
+    // Procesar en lotes pequeños para no saturar Supabase y mostrar progreso
+    const LOTE_TAMANO = 5;
+    for (let i = 0; i < aCorregir.length; i += LOTE_TAMANO) {
+      const lote = aCorregir.slice(i, i + LOTE_TAMANO);
+      const resultadosLote = await Promise.all(
+        lote.map(async (r) => {
+          try {
+            const karaokeSegments = groupWordsToKaraokeSegments(r.palabras);
 
-        if (!karaokeSegments.length) {
+            if (!karaokeSegments.length) {
+              return { exito: false, nombre: r.karaoke.name, error: "no se generaron segmentos" };
+            }
+
+            await updateLibraryItemsFromSupabase(r.karaoke.id, {
+              lyrics: karaokeSegments,
+              transcription: karaokeSegments,
+              isSincronizada: true,
+              isReadyKaraoke: true
+            });
+
+            return { exito: true, nombre: r.karaoke.name };
+          } catch (err) {
+            console.warn(`⚠️ No se pudo corregir "${r.karaoke.name}":`, err);
+            return { exito: false, nombre: r.karaoke.name, error: err.message };
+          }
+        })
+      );
+
+      for (const res of resultadosLote) {
+        if (res.exito) {
+          corregidos++;
+        } else {
           fallidos++;
-          detalles.push(`${r.karaoke.name}: no se generaron segmentos tras corrección`);
-          continue;
+          detalles.push(`${res.nombre}: ${res.error || "error desconocido"}`);
         }
-
-        await updateLibraryItemsFromSupabase(r.karaoke.id, {
-          lyrics: karaokeSegments,
-          transcription: karaokeSegments,
-          isSincronizada: true,
-          isReadyKaraoke: true
-        });
-
-        corregidos++;
-      } catch (err) {
-        fallidos++;
-        detalles.push(`${r.karaoke.name}: ${err.message}`);
-        console.warn(`⚠️ No se pudo corregir "${r.karaoke.name}":`, err);
       }
+
+      // Actualizar progreso visible
+      const procesados = Math.min(i + LOTE_TAMANO, aCorregir.length);
+      setReprocessStatus(`🔧 Corrigiendo ${procesados}/${aCorregir.length} karaokes…`);
     }
 
     const resumen =
