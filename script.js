@@ -522,8 +522,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
-    const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js");
-    if (typeof convertirKaraokesLineaAPalabraExistentes === "function") convertirKaraokesLineaAPalabraExistentes();
+    console.log("🎼 [script.js] clic en convertir karaokes existentes");
+    try {
+      const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js");
+      if (typeof convertirKaraokesLineaAPalabraExistentes === "function") {
+        console.log("🎼 [script.js] ejecutando convertirKaraokesLineaAPalabraExistentes");
+        convertirKaraokesLineaAPalabraExistentes();
+      } else {
+        console.error("❌ [script.js] convertirKaraokesLineaAPalabraExistentes no es función");
+      }
+    } catch (err) {
+      console.error("❌ [script.js] Error al importar/ejecutar convertir karaokes:", err);
+      toast("❌ Error al convertir karaokes: " + err.message, "error", 6000);
+    }
   });
 
   // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
