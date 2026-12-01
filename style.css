@@ -3,24 +3,24 @@
 ========================================== */
 
 :root {
-  --bg-main: #361907;
-  --bg-sidebar: #360623;
-  --bg-card: #521002;
+  --bg-main: #2d102e;
+  --bg-sidebar: #1e0a28;
+  --bg-card: #3a1e4a;
 
-  --text-main: #ffffff;
-  --text-muted: #94a3b8;
+  --text-main: #f0f0f0;
+  --text-muted: #8f7199;
 
-  --accent: #824448;
-  --accent-hover: #5c2f32;
+  --accent: #ff6b9d;
+  --accent-hover: #e65aa0;
 
-  --danger: #ef4444;
-  --border: #ada884;
+  --danger: #ff6b9d;
+  --border: #5a3a6e;
 
-  /* Accent Secondary (UI general moderna) */
-  --accent-secondary: #452d4d;
-  --accent-secondary-hover: #7a3802;
-  --accent-secondary-border: rgba(59, 130, 246, 0.35);
-  --accent-secondary-shadow: rgba(59, 130, 246, 0.28);
+  /* Accent Secondary (verde oliva) */
+  --accent-secondary: #5b7a3f;
+  --accent-secondary-hover: #4a6a35;
+  --accent-secondary-border: rgba(91, 122, 63, 0.35);
+  --accent-secondary-shadow: rgba(91, 122, 63, 0.28);
 
   /* Font stacks unificados: --font-display (títulos), --font-mon* (datos) */
   --font-display: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', sans-serif;
@@ -315,7 +315,7 @@
 }
 
 .btn-record.recording {
-  background: linear-gradient(135deg, #fb7185 0%, #f43f5e 50%, #ef4444 100%);
+  background: linear-gradient(135deg, #ff6b9d 0%, #e65aa0 50%, #ff6b9d 100%);
   color: #fff;
   box-shadow:
     0 4px 0 #be123c,
@@ -614,7 +614,7 @@ audio {
 
 /* Estado "subiendo" por archivo: pulso para que se vea vivo */
 .file-status.status-pending {
-  color: #94a3b8;
+  color: #8f7199;
   background: rgba(148, 163, 184, 0.15);
 }
 
@@ -677,7 +677,7 @@ audio {
 }
 
 .file-status.status-error {
-  color: #ef4444;
+  color: #ff6b9d;
   background: rgba(239, 68, 68, 0.15);
 }
 
@@ -691,7 +691,7 @@ audio {
 }
 
 .btn-neon.btn-secondary:hover {
-  background: linear-gradient(135deg, #94a3b8 0%, #64748b 100%) !important;
+  background: linear-gradient(135deg, #8f7199 0%, #64748b 100%) !important;
   box-shadow:
     0 6px 0 #475569,
     0 12px 32px rgba(100, 116, 139, 0.5),
@@ -728,7 +728,7 @@ audio {
 }
 
 .upload-status.error {
-  color: #ef4444;
+  color: #ff6b9d;
   background: rgba(239, 68, 68, 0.15);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
@@ -900,11 +900,11 @@ audio {
 }
 
 .delete-library-btn:hover {
-  background: #ef4444;
+  background: #ff6b9d;
 }
 
 /* ==========================================
-   AVATARES EN CONFIGURACIÓN
+   AVATARES EN CONFIGURACIÓN (efecto mazo de cartas)
 ========================================== */
 
 #avatarGrid {
@@ -916,6 +916,7 @@ audio {
   overflow-y: auto;
 }
 
+/* --- Tarjeta individual --- */
 .avatar-card {
   display: flex;
   flex-direction: column;
@@ -934,9 +935,12 @@ audio {
   user-select: none;
   text-align: center;
   position: relative;
+  /* Todas las cartas están en flujo normal (clickable),
+     el "mazo" se sugiere visualmente con la flecha + stacking ligero */
 }
 
-.avatar-card::after {
+/* --- Flecha "más cartas abajo" SOLO en la primera carta --- */
+#avatarGrid > :first-child::after {
   content: "↓";
   position: absolute;
   bottom: -8px;
@@ -953,23 +957,39 @@ audio {
   pointer-events: none;
 }
 
-.avatar-card:last-child::after {
+/* Ocultar flecha si hubiera solo una carta (opcional) */
+#avatarGrid > :only-child::after {
   display: none;
 }
 
-.avatar-card:hover {
+/* Efecto hover en la primera carta (la visible) */
+#avatarGrid > :first-child:hover {
   background: rgba(59, 130, 246, 0.08);
   border-color: rgba(59, 130, 246, 0.45);
   box-shadow: 0 0 12px rgba(59, 130, 246, 0.16);
   transform: translateY(-2px);
 }
 
+/* Tarjetas siguientes: ligeramente más "apagadas" para sugerir que están debajo */
+#avatarGrid > :nth-child(n+2) .avatar-card {
+  opacity: 0.85;
+}
+
+/* Hover en cartas siguientes (aunque estén "debajo") */
+#avatarGrid > :nth-child(n+2) .avatar-card:hover {
+  opacity: 1;
+  border-color: rgba(59, 130, 246, 0.45);
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.12);
+}
+
+/--- Tarjeta seleccionada (sobre la primera) --- */
 .avatar-card.selected {
   border-color: #3b82f6;
   box-shadow: 0 0 16px rgba(59, 130, 246, 0.22);
   background: rgba(59, 130, 246, 0.1);
 }
 
+/--- Contenedor del grid --- */
 .avatar-grid {
   display: flex;
   flex-direction: column;
@@ -1322,7 +1342,7 @@ body[data-theme="claro"] {
   --bg-sidebar: #111827;
   --bg-card: #111827;
   --text-main: #f8fafc;
-  --text-muted: #94a3b8;
+  --text-muted: #8f7199;
   --accent: #06b6d4;
   --accent-hover: #0891b2;
   --danger: #ff4d4d;
@@ -1671,7 +1691,7 @@ body[data-theme="otono"] {
 }
 
 .file-chosen-text {
-  color: #94a3b8;
+  color: #8f7199;
   font-size: 0.95rem;
 }
 
@@ -1700,7 +1720,7 @@ body[data-theme="otono"] {
 
 .karaoke-live-line.siguiente {
   font-size: 20px;
-  color: #94a3b8;
+  color: #8f7199;
   font-weight: 600;
 }
 
