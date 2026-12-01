@@ -1766,8 +1766,10 @@ export async function reprocesarKaraokesExistentes() {
         const esModoPalabra = String(karaoke.tapModeStyle || "").toLowerCase() === "palabra";
         const analyzed = await analyzePitchForTimedWords(source, words, {
           trimLineSilence: !esModoPalabra
-        });
-        const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(analyzed);
+        }) || [];
+        const validacion = validarYCorregirTiempos(analyzed) || { words: [], problemas: [] };
+        const palabrasValidas = validacion.words;
+        const problemasTiempo = validacion.problemas;
         if (problemasTiempo.length > 0) {
           detalles.push(`${karaoke.name}: ${problemasTiempo.length} problema(s) de tiempo corregido(s)`);
           console.warn(`⚠️ [reprocesarKaraokesExistentes] ${karaoke.name}:`, problemasTiempo);
@@ -2942,10 +2944,12 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
         const audioController = getAudioController();
         const analyzedWords = await analyzePitchForTimedWords(audioSource, baseWords, {
           trimLineSilence: false // ya recortamos con findLineVoicedSpan
-        });
+        }) || [];
 
         // 🔍 Validación automática de tiempos en karaoke existente (corrige sin preguntar en lote)
-        const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(analyzedWords);
+        const validacion = validarYCorregirTiempos(analyzedWords) || { words: [], problemas: [] };
+        const palabrasValidas = validacion.words;
+        const problemasTiempo = validacion.problemas;
         if (problemasTiempo.length > 0) {
           detalles.push(`${karaoke.name}: ${problemasTiempo.length} problema(s) de tiempo corregido(s)`);
           console.warn(`⚠️ [convertirKaraokesLineaAPalabraExistentes] ${karaoke.name}:`, problemasTiempo);
@@ -3201,10 +3205,13 @@ export async function convertirLineaAPalabra() {
     const audioController = getAudioController();
     const analyzedWords = await analyzePitchForTimedWords(audioSource, baseWords, {
       trimLineSilence: false // ya recortamos arriba con findLineVoicedSpan
-    });
+    }) || [];
 
     // 6. Validación automática de tiempos (duración mínima, gap mínimo, solapamientos)
-    const { words: palabrasValidas, problemasTiempo } = validarYCorregirTiempos(analyzedWords);
+    const validacion = validarYCorregirTiempos(analyzedWords) || { words: [], problemas: [] };
+    const palabrasValidas = validacion.words;
+    const problemasTiempo = validacion.problemas;
+
     if (problemasTiempo.length > 0) {
       console.warn(`⚠️ [convertirLineaAPalabra] ${problemasTiempo.length} problema(s) de tiempo corregido(s):`, problemasTiempo);
     }
@@ -3212,8 +3219,8 @@ export async function convertirLineaAPalabra() {
     // 7. Agrupar en segmentos de karaoke (respetando parte P1/P2/DUO)
     const karaokeSegments = groupWordsToKaraokeSegments(palabrasValidas);
 
-    // 8. Actualizar estado del módulo
-    textSegments = analyzedWords;
+    // 8. Actualizar estado del módulo (usar palabras validadas, no las originales)
+    textSegments = palabrasValidas;
     tapSyncMode = false;
 
     // 8. Renderizar en el monitor de karaoke (si existe)
