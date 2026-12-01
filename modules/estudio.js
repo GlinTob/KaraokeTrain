@@ -2490,6 +2490,38 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
     const conVoz = plan.filter((p) => !!p.voz).length;
     const sinVoz = plan.length - conVoz;
 
+    // --- Mostrar conteo visible al usuario antes de confirmar ---
+    const statsEl = $("convertirKaraokesStats");
+    const sinVozListEl = $("convertirKaraokesSinVozList");
+
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <strong>📊 Resumen:</strong><br>
+        Total karaokes: ${karaokes.length}<br>
+        🔄 En modo Línea (a convertir): ${enModoLinea.length}<br>
+        ✅ Ya en modo Palabra: ${yaPalabra}<br>
+        🎤 Con voz emparejada: ${conVoz}<br>
+        ⚠️ Sin voz emparejada: ${sinVoz}
+      `;
+    }
+
+    // Listado de los que NO tienen voz emparejada
+    const sinVozNombres = plan
+      .filter((p) => !p.voz)
+      .map((p) => p.karaoke.name || "Sin nombre");
+
+    if (sinVozListEl) {
+      if (sinVozNombres.length > 0) {
+        sinVozListEl.style.display = "block";
+        sinVozListEl.innerHTML =
+          "<strong>⚠️ Sin voz emparejada (se omitirán a menos que uses audio del karaoke):</strong><br>" +
+          sinVozNombres.map((n) => "• " + n).join("<br>");
+      } else {
+        sinVozListEl.style.display = "none";
+        sinVozListEl.innerHTML = "";
+      }
+    }
+
     const continuar = await confirmDialog(
       `Se encontraron ${karaokes.length} karaokes guardados.\n\n` +
       `🔄 ${enModoLinea.length} están en modo Línea (o sin modo definido).\n` +
@@ -2501,7 +2533,12 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
       { okText: "Sí, convertir", cancelText: "Cancelar" }
     );
 
-    if (!continuar) return;
+    if (!continuar) {
+      // Limpiar stats si se cancela
+      if (statsEl) statsEl.innerHTML = "";
+      if (sinVozListEl) { sinVozListEl.style.display = "none"; sinVozListEl.innerHTML = ""; }
+      return;
+    }
 
     let usarAudioKaraoke = false;
     if (sinVoz > 0) {
