@@ -1,32 +1,33 @@
 /* ==========================================
-   VARIABLES (ESCALABLE) - Tema Oscuro Vinotinto/Rosado
+   VARIABLES (ESCALABLE)
 ========================================== */
 
 :root {
-  --bg-main: #2d102e;
-  --bg-sidebar: #1e0a28;
-  --bg-card: #3a1e4a;
+  --bg-main: #361907;
+  --bg-sidebar: #360623;
+  --bg-card: #521002;
 
-  --text-main: #f0f0f0;
-  --text-muted: #8f7199;
+  --text-main: #ffffff;
+  --text-muted: #94a3b8;
 
-  --accent: #ff6b9d;
-  --accent-hover: #e65aa0;
+  --accent: #824448;
+  --accent-hover: #5c2f32;
 
-  --danger: #ff6b9d;
-  --border: #5a3a6e;
+  --danger: #ef4444;
+  --border: #ada884;
 
-  /* Accent Secondary (verde oliva) */
-  --accent-secondary: #5b7a3f;
-  --accent-secondary-hover: #4a6a35;
-  --accent-secondary-border: rgba(91, 122, 63, 0.35);
-  --accent-secondary-shadow: rgba(91, 122, 63, 0.28);
+  /* Accent Secondary (UI general moderna) */
+  --accent-secondary: #452d4d;
+  --accent-secondary-hover: #7a3802;
+  --accent-secondary-border: rgba(59, 130, 246, 0.35);
+  --accent-secondary-shadow: rgba(59, 130, 246, 0.28);
 
   /* Font stacks unificados: --font-display (títulos), --font-mon* (datos) */
   --font-display: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', sans-serif;
   --font-mono-wide: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', monospace;
+  --font-mono-wide: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', monospace;
   --font-mono: 'Space Grotesk', 'Orbitron', 'Rajdhani', 'Exo 2', monospace;
-  --font-ui: 'Space Grotesk', 'Orbitron', 'Exo 2', sans-serif;
+  --font-ui: 'Space Grotesk', 'Rajdhani', 'Exo 2', sans-serif;
 }
 
 /* ==========================================
@@ -187,7 +188,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ==========================================
-   CONFIGURACIÓN DE MICRÓFONOS
+   MICRÓFONOS
 ========================================== */
 
 .mic-tester-card {
@@ -202,7 +203,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .mic-level-bar {
   height: 10px;
-  background: rgba(59, 130, 246, 0.2);
+  background: rgba(30, 41, 59, 0.2);
   border-radius: 5px;
   overflow: hidden;
   margin: 5px 0;
@@ -253,7 +254,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ==========================================
-   THEMAS
+   THEMES
 ========================================== */
 
 .theme-grid {
