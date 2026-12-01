@@ -536,8 +536,26 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
   safeAdd("refreshMicsBtn", "click", async () => {
-    const { loadAvailableMics } = await import("./modules/config.js?v=9");
-    if (typeof loadAvailableMics === "function") loadAvailableMics();
+    const btn = $("refreshMicsBtn");
+    if (!btn) return;
+    // Feedback visual: indicar que el botón fue presionado
+    const originalText = btn.textContent;
+    btn.textContent = "⏳ Actualizando...";
+    btn.style.background = "var(--bg-main)";
+    btn.style.color = "#3b82f6";
+    try {
+      const { loadAvailableMics } = await import("./modules/config.js?v=9");
+      if (typeof loadAvailableMics === "function") await loadAvailableMics();
+    } catch (e) {
+      console.warn("Error actualizando micrófonos:", e);
+    } finally {
+      // Restaurar estado original después de un corto retraso
+      setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = "";
+        btn.style.color = "";
+      }, 1500);
+    }
   });
   safeAdd("testMic1Btn", "click", async () => {
     const { testMicrophone } = await import("./modules/config.js?v=9");
@@ -548,12 +566,44 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof testMicrophone === "function") testMicrophone(2);
   });
   safeAdd("stopMic1TestBtn", "click", async () => {
-    const { stopMicTest } = await import("./modules/config.js?v=9");
-    if (typeof stopMicTest === "function") stopMicTest();
+    const btn = $("stopMic1TestBtn");
+    if (!btn) return;
+    const originalText = btn.textContent;
+    btn.textContent = "⏹️ Deteniendo...";
+    btn.style.background = "var(--bg-main)";
+    btn.style.color = "#dc2626";
+    try {
+      const { stopMicTest } = await import("./modules/config.js?v=9");
+      if (typeof stopMicTest === "function") stopMicTest();
+    } catch (e) {
+      console.warn("Error deteniendo micrófono 1:", e);
+    } finally {
+      setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = "";
+        btn.style.color = "";
+      }, 1500);
+    }
   });
   safeAdd("stopMic2TestBtn", "click", async () => {
-    const { stopMicTest } = await import("./modules/config.js?v=9");
-    if (typeof stopMicTest === "function") stopMicTest();
+    const btn = $("stopMic2TestBtn");
+    if (!btn) return;
+    const originalText = btn.textContent;
+    btn.textContent = "⏹️ Deteniendo...";
+    btn.style.background = "var(--bg-main)";
+    btn.style.color = "#dc2626";
+    try {
+      const { stopMicTest } = await import("./modules/config.js?v=9");
+      if (typeof stopMicTest === "function") stopMicTest();
+    } catch (e) {
+      console.warn("Error deteniendo micrófono 2:", e);
+    } finally {
+      setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = "";
+        btn.style.color = "";
+      }, 1500);
+    }
   });
 
   // --- EVENTOS BIENVENIDA (tour 5 pasos) ---
