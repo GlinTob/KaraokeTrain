@@ -425,6 +425,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     const { recordTap } = await import("./modules/estudio.js");
     if (typeof recordTap === "function") recordTap();
   });
+
+  safeAdd("deshacerTapBtn", "click", async () => {
+    const { deshacerUltimoTap } = await import("./modules/estudio.js");
+    if (typeof deshacerUltimoTap === "function") deshacerUltimoTap();
+  });
+
+  safeAdd("aplicarEditarTiempoBtn", "click", async () => {
+    const { editarTiempoPalabraTap, obtenerEstadoTap } = await import("./modules/estudio.js");
+    if (typeof editarTiempoPalabraTap === "function" && typeof obtenerEstadoTap === "function") {
+      const input = $("editarTiempoInput");
+      const valor = input ? input.value : "";
+      if (valor === "") {
+        toast("⚠️ Ingresa un tiempo válido.", "warn");
+        return;
+      }
+      const estado = obtenerEstadoTap();
+      // La palabra actual es la que está por editar (tapSyncCurrentIndex apunta a la siguiente)
+      // Si hay al menos un tap registrado, editamos la última (índice - 1); si no, la primera (0)
+      const indiceEditar = estado.index > 0 ? estado.index - 1 : 0;
+      if (indiceEditar >= estado.lineas.length) {
+        toast("⚠️ No hay palabra en ese índice para editar.", "warn");
+        return;
+      }
+      editarTiempoPalabraTap(indiceEditar, valor);
+      console.log(`✏️ Editando palabra ${indiceEditar} ("${estado.lineas[indiceEditar]}") a ${valor}s`);
+    }
+  });
   safeAdd("applyTapSyncBtn", "click", async () => {
     const { finishTapSync } = await import("./modules/estudio.js");
     if (typeof finishTapSync === "function") finishTapSync();
