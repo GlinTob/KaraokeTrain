@@ -1191,7 +1191,7 @@ function groupWordsToKaraokeSegments(words) {
  *
  * Devuelve { words: palabrasCorregidas, problemas: Array<{palabra, problema, sugerencia}> }
  */
-function validarYCorregirTiempos(words) {
+function validarYCorregirTiempos(words, tolerancia = 0) {
   if (!Array.isArray(words) || !words.length) {
     return { words: [], problemas: [] };
   }
@@ -1199,12 +1199,20 @@ function validarYCorregirTiempos(words) {
   const problemas = [];
   const corregidas = words.map((w) => ({ ...w }));
 
+  // Redondear tiempos a 3 decimales para evitar problemas de precisión de punto flotante
+  // (ej. 0.19999999999999998 en lugar de 0.2 al leer de Supabase)
+  corregidas.forEach((w) => {
+    if (Number.isFinite(w.start)) w.start = Math.round(w.start * 1000) / 1000;
+    if (Number.isFinite(w.startTime)) w.startTime = Math.round(w.startTime * 1000) / 1000;
+    if (Number.isFinite(w.end)) w.end = Math.round(w.end * 1000) / 1000;
+  });
+
   // 1. Detectar orden desordenado ANTES de ordenar (comparar start de cada palabra con la anterior en el orden original)
   for (let i = 1; i < corregidas.length; i++) {
     const prevStart = Number(corregidas[i - 1].start ?? corregidas[i - 1].startTime ?? 0);
     const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
     if (!Number.isFinite(currStart) || !Number.isFinite(prevStart)) continue;
-    if (currStart < prevStart) {
+    if (currStart < prevStart - tolerancia) {
       problemas.push({
         palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
         problema: "orden desordenado",
@@ -1220,10 +1228,10 @@ function validarYCorregirTiempos(words) {
     return sa - sb;
   });
 
-  // 2. Tiempos negativos → 0
+  // 3. Tiempos negativos → 0
   corregidas.forEach((w, i) => {
     const start = Number(w.start ?? w.startTime ?? 0);
-    if (start < 0) {
+    if (start < -tolerancia) {
       problemas.push({
         palabra: w.text || w.word || `(${i + 1})`,
         problema: "tiempo negativo",
@@ -1231,28 +1239,32 @@ function validarYCorregirTiempos(words) {
       });
       w.start = 0;
       w.startTime = 0;
+    } else if (start < 0) {
+      w.start = 0;
+      w.startTime = 0;
     }
   });
 
-  // 3. Duración inválida (end <= start) → end = start + 0.15
+  // 4. Duración inválida (end <= start) → end = start + 0.15
+  const MIN_DUR = 0.05;
   corregidas.forEach((w, i) => {
     const start = Number(w.start ?? w.startTime ?? 0);
     const end = Number(w.end ?? (start + 0.3));
-    if (!Number.isFinite(end) || end <= start) {
+    if (!Number.isFinite(end) || end <= start + tolerancia) {
       problemas.push({
         palabra: w.text || w.word || `(${i + 1})`,
         problema: "duración inválida",
-        sugerencia: `end = start + 0.15`
+        sugerencia: `end = start + ${MIN_DUR}`
       });
-      w.end = start + 0.15;
+      w.end = start + MIN_DUR;
     }
   });
 
-  // 4. Solapamiento con la palabra anterior → start = previo.end
+  // 5. Solapamiento con la palabra anterior → start = previo.end
   for (let i = 1; i < corregidas.length; i++) {
     const prevEnd = Number(corregidas[i - 1].end ?? (corregidas[i - 1].start ?? corregidas[i - 1].startTime ?? 0) + 0.3);
     const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
-    if (currStart < prevEnd) {
+    if (currStart < prevEnd - tolerancia) {
       problemas.push({
         palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
         problema: "solapamiento con palabra anterior",
@@ -1262,17 +1274,17 @@ function validarYCorregirTiempos(words) {
       corregidas[i].startTime = prevEnd;
       // Reajustar end si quedó menor o igual al nuevo start
       const currEnd = Number(corregidas[i].end ?? (currStart + 0.3));
-      if (currEnd <= prevEnd) {
-        corregidas[i].end = prevEnd + 0.15;
+      if (currEnd <= prevEnd + tolerancia) {
+        corregidas[i].end = prevEnd + MIN_DUR;
       }
     }
   }
 
-  // 5. Solapamiento con la palabra siguiente → end = siguiente.start
+  // 6. Solapamiento con la palabra siguiente → end = siguiente.start
   for (let i = 0; i < corregidas.length - 1; i++) {
     const currEnd = Number(corregidas[i].end ?? (corregidas[i].start ?? corregidas[i].startTime ?? 0) + 0.3);
     const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
-    if (currEnd > nextStart) {
+    if (currEnd > nextStart + tolerancia) {
       problemas.push({
         palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
         problema: "solapamiento con palabra siguiente",
@@ -1281,18 +1293,18 @@ function validarYCorregirTiempos(words) {
       corregidas[i].end = nextStart;
       // Asegurar que end siga siendo > start
       const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
-      if (corregidas[i].end <= currStart) {
-        corregidas[i].end = currStart + 0.15;
+      if (corregidas[i].end <= currStart + tolerancia) {
+        corregidas[i].end = currStart + MIN_DUR;
       }
     }
   }
 
-  // 6. Duración mínima visible por palabra (evita barras amontonadas o invisibles)
+  // 7. Duración mínima visible por palabra (evita barras amontonadas o invisibles)
   const MIN_WORD_DURATION = 0.2;
   corregidas.forEach((w, i) => {
     const start = Number(w.start ?? w.startTime ?? 0);
     const end = Number(w.end ?? start + 0.3);
-    if (Number.isFinite(start) && Number.isFinite(end) && (end - start) < MIN_WORD_DURATION) {
+    if (Number.isFinite(start) && Number.isFinite(end) && (end - start) < MIN_WORD_DURATION - tolerancia) {
       problemas.push({
         palabra: w.text || w.word || `(${i + 1})`,
         problema: "duración muy corta",
@@ -1302,17 +1314,17 @@ function validarYCorregirTiempos(words) {
     }
   });
 
-  // 7. Gap mínimo entre palabras consecutivas (evita barras pegadas visualmente)
+  // 8. Gap mínimo entre palabras consecutivas (evita barras pegadas visualmente)
   const MIN_WORD_GAP = 0.05;
   for (let i = 0; i < corregidas.length - 1; i++) {
     const currEnd = Number(corregidas[i].end ?? (corregidas[i].start ?? corregidas[i].startTime ?? 0) + 0.3);
     const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
     const gap = nextStart - currEnd;
-    if (Number.isFinite(currEnd) && Number.isFinite(nextStart) && gap > 0 && gap < MIN_WORD_GAP) {
+    if (Number.isFinite(currEnd) && Number.isFinite(nextStart) && gap > tolerancia && gap < MIN_WORD_GAP - tolerancia) {
       // Reducir end de la actual para dejar gap mínimo con la siguiente
       const nuevoEnd = nextStart - MIN_WORD_GAP;
       const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
-      if (nuevoEnd > currStart) {
+      if (nuevoEnd > currStart + tolerancia) {
         problemas.push({
           palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
           problema: "gap muy pequeño con siguiente",
@@ -1323,7 +1335,7 @@ function validarYCorregirTiempos(words) {
         // Si no cabe gap sin dejar duración negativa, mover start de la siguiente
         const nuevoStart = currEnd + MIN_WORD_GAP;
         const nextEnd = Number(corregidas[i + 1].end ?? (nuevoStart + 0.3));
-        if (nextEnd > nuevoStart) {
+        if (nextEnd > nuevoStart + tolerancia) {
           problemas.push({
             palabra: corregidas[i + 1].text || corregidas[i + 1].word || `(${i + 2})`,
             problema: "gap muy pequeño con anterior",
@@ -3394,10 +3406,11 @@ export async function auditarYCorregirKaraokesExistentes() {
           });
 
           // Validar posterior: leer el karaoke guardado y confirmar que ya no hay problemas
+          // (usar tolerancia 0.001 para evitar falsos positivos por precisión de punto flotante)
           const guardado = await getLibraryItemsByIdFromSupabase(r.karaoke.id);
           if (guardado && guardado.lyrics) {
             const palabrasGuardadas = flattenKaraokeWords(guardado.lyrics);
-            const validacionPost = validarYCorregirTiempos(palabrasGuardadas) || { palabras: [], problemas: [] };
+            const validacionPost = validarYCorregirTiempos(palabrasGuardadas, 0.001) || { palabras: [], problemas: [] };
             if (validacionPost.problemas.length === 0) {
               exito = true;
               break;
