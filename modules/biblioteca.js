@@ -341,6 +341,41 @@ export async function insertLibraryItemInSupabase(payload = {}) {
   return data?.[0] || null;
 }
 
+/**
+ * Comprueba si otro registro de la biblioteca usa el mismo audio (mismo
+ * file_path o file_url). Los karaokes creados en Estudio reutilizan el binario
+ * de su pista, así que borrar uno NO debe borrar el audio del otro.
+ */
+export async function tieneAudioCompartidoEnBiblioteca(id, item) {
+  if (!db) await initSupabase();
+  const r2Key = item?.file_path;
+  const fileUrl = item?.file_url;
+
+  if (r2Key && r2Key !== "null") {
+    const { data, error } = await db
+      .from('library')
+      .select('id')
+      .eq('file_path', r2Key)
+      .neq('id', id)
+      .limit(1);
+    if (error) throw new Error(`No se pudo comprobar si el audio está compartido: ${error.message}`);
+    if (data && data.length) return true;
+  }
+
+  if (fileUrl) {
+    const { data, error } = await db
+      .from('library')
+      .select('id')
+      .eq('file_url', fileUrl)
+      .neq('id', id)
+      .limit(1);
+    if (error) throw new Error(`No se pudo comprobar si el audio está compartido: ${error.message}`);
+    if (data && data.length) return true;
+  }
+
+  return false;
+}
+
 export async function deleteLibraryItemsFromSupabase(id) {
   if (!db) await initSupabase();
   try {
@@ -356,8 +391,20 @@ export async function deleteLibraryItemsFromSupabase(id) {
       return;
     }
 
-    // 1. Borrar PRIMERO el binario en R2. Si falla, se conserva el registro
-    // para reintentar y no queda un binario huerfano (con costo) en R2.
+    // 1. Si otra fila usa el mismo audio (karaoke ↔ pista), conservar el
+    // binario y borrar solo este registro. Si la comprobación falla, abortar
+    // para no dejar a la otra fila sin audio.
+    const compartido = await tieneAudioCompartidoEnBiblioteca(id, item);
+    if (compartido) {
+      const { error } = await db.from('library').delete().eq('id', id);
+      if (error) throw new Error(error.message + " (el audio compartido se conservó)");
+      invalidateLibraryCache();
+      console.log(`Registro con ID ${id} eliminado. Audio compartido conservado en R2: ${r2Key}`);
+      return;
+    }
+
+    // 2. Sin otras referencias: borrar PRIMERO el binario en R2. Si falla, se
+    // conserva el registro para reintentar y no queda un binario huérfano.
     if (typeof window === 'undefined' || !window.CloudflareStorage) {
       throw new Error("Sin acceso a R2: no se borra el registro para no dejar huérfano.");
     }
@@ -367,7 +414,7 @@ export async function deleteLibraryItemsFromSupabase(id) {
       console.log(`Archivo binario eliminado de Cloudflare R2: ${r2Key}`);
     }
 
-    // 2. Luego el registro en Supabase.
+    // 3. Luego el registro en Supabase.
     const { error } = await db.from('library').delete().eq('id', id);
     if (error) throw new Error(error.message + " (el binario de R2 ya fue eliminado)");
     invalidateLibraryCache();
@@ -753,7 +800,7 @@ export function asignarEventosBiblioteca(filter) {
     btn.removeEventListener("click", btn._handler);
     btn._handler = async () => {
       const ok = await confirmDialog(
-        "¿Seguro que quieres eliminar este archivo?\n\nTambién se borrará de R2 si tiene audio.",
+        "¿Seguro que quieres eliminar este archivo?\n\nSi ningún otro elemento usa el mismo audio, también se borrará de R2.",
         { okText: "Eliminar", cancelText: "Cancelar", danger: true }
       );
       if (ok) {
