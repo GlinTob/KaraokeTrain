@@ -1,5 +1,5 @@
 import { $ } from "./utils.js";
-import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary } from "./biblioteca.js?v=4";
+import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=4";
 import { loadKaraokeSong } from "./karaoke.js?v=18";
 import { loadPitchShifterProcessor } from "./worklets.js?v=5";
 import { getAudioController } from "./audio-controller.js";
@@ -515,6 +515,10 @@ export async function savePitchShiftedToLibrary() {
       const sendBtn = $("pitchSendToKaraokeBtn");
       if (sendBtn) sendBtn.disabled = false;
     }
+
+    // La subida inserta directo en Supabase (cloudflare-storage.js): invalidar
+    // el cache de Biblioteca para que el próximo render traiga el archivo nuevo.
+    invalidateLibraryCache();
 
     // FIX #17: la subida no se puede cancelar, pero sí sus efectos en la UI.
     // Antes el alert/refresh se ejecutaban en otra pestaña tras un destroy.
