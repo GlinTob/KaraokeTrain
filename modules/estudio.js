@@ -507,13 +507,9 @@ export async function loadTextOptionsInStudio() {
   select.appendChild(defaultOption);
 
   try {
-    const items = await getAllLibraryItemsFromSupabase();
-
-    const textItems = items.filter(item =>
-      item.type === "texto" ||
-      item.type === "letra" ||
-      item.type === "texto_plano"
-    );
+    // Solo letras: evita descargar toda la tabla al entrar en Estudio.
+    // Con el cache completo ya cargado, esta llamada se resuelve en memoria.
+    const textItems = await getLibraryItemsByTypeFromSupabase("texto");
 
     console.log(`🔍 Buscando letras en Estudio: se encontraron ${textItems.length} coincidencias.`);
 
