@@ -1,5 +1,6 @@
 import { getAudioController } from './audio-controller.js';
 import { $ } from './utils.js';
+import { getSelectedMicId } from './config.js?v=9';
 
 /**
  * AFINADOR VOCAL — eje vertical fijo, punto neón, chispas, explosión y ondas
@@ -33,6 +34,49 @@ const PITCH_SUSTAIN = {
 };
 
 let sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
+
+// Filtro de paso-alto (high-pass) para eliminar ruido grave antes de detectar pitch.
+// Corte a 80 Hz: elimina viento, zumbido eléctrico y golpes de mic sin afectar la voz.
+const HPF_CUTOFF_HZ = 80;
+let hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
+
+function resetHPF() {
+  hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
+}
+
+/**
+ * Aplica un filtro IIR de paso-alto de primer orden al buffer de audio.
+ * Elimina frecuencias por debajo del corte (ruido grave, viento, zumbidos).
+ * Modifica el buffer in-place y lo devuelve.
+ */
+function aplicarPasoAlto(buffer, sampleRate, corteHz = HPF_CUTOFF_HZ) {
+  const fs = sampleRate || 44100;
+  const fc = corteHz;
+  const alpha = Math.exp(-2 * Math.PI * fc / fs);
+
+  // Reiniciar estado si cambió el sampleRate o es la primera llamada
+  if (!hpfState || hpfState.sampleRate !== fs) {
+    hpfState = { xPrev: 0, yPrev: 0, alpha, sampleRate: fs };
+  } else if (Math.abs(hpfState.alpha - alpha) > 1e-6) {
+    hpfState.alpha = alpha;
+  }
+
+  let xPrev = hpfState.xPrev;
+  let yPrev = hpfState.yPrev;
+
+  for (let i = 0; i < buffer.length; i++) {
+    const x = buffer[i];
+    const y = x - xPrev + alpha * yPrev;
+    buffer[i] = y;
+    xPrev = x;
+    yPrev = y;
+  }
+
+  hpfState.xPrev = xPrev;
+  hpfState.yPrev = yPrev;
+
+  return buffer;
+}
 
 function resetSustain() {
   sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
@@ -325,6 +369,14 @@ export class AfinadorVisual {
 
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
+    // La pestaña del afinador suele estar oculta (display:none) al inicializar,
+    // así que el primer rect puede ser 0×0. El observer vuelve a medir cuando
+    // se muestra; el evento resize de window no siempre se dispara al cambiar
+    // de pestaña.
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(this.resize);
+      this._resizeObserver.observe(this.canvas);
+    }
     this.resize();
 
     // FIX perf: el color de fondo solo puede cambiar al cambiar el tema, así
@@ -340,15 +392,18 @@ export class AfinadorVisual {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
+    // Pestaña oculta: no tocar el bitmap (quedaría 0×0). Al mostrarse, el
+    // ResizeObserver llama otra vez con el tamaño real.
+    if (rect.width < 1 || rect.height < 1) return;
+
     this.width = rect.width;
     this.height = rect.height;
     this.dpr = window.devicePixelRatio || 1;
 
-    this.canvas.width = this.width * this.dpr;
-    this.canvas.height = this.height * this.dpr;
-    this.canvas.style.width = `${this.width}px`;
-    this.canvas.style.height = `${this.height}px`;
-
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
+    // El tamaño CSS lo fija .aguja-canvas (100% × 100%). No escribir
+    // style.width/height aquí: congelaba el canvas en el primer tamaño.
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.scale(this.dpr, this.dpr);
   }
@@ -783,6 +838,10 @@ export class AfinadorVisual {
   destroy() {
     this.stop();
     window.removeEventListener('resize', this.resize);
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
     if (this._themeObserver) {
       this._themeObserver.disconnect();
       this._themeObserver = null;
@@ -872,6 +931,7 @@ function resetAfinadorUI() {
 async function startAfinador() {
   const session = recordingSession;
   resetSustain();
+  resetHPF();
 
   // FIX #12: buffer local por sesión (8KB en Float32Array, 2048 muestras).
   // Antes era un módulo-global, lo que en teoría permitiría colisiones si
@@ -916,13 +976,27 @@ async function startAfinador() {
     return;
   }
 
-  stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false
+  // Usar el micrófono elegido en Config (Mic 1), igual que Karaoke. Si el
+  // deviceId guardado ya no existe, se reintenta con el predeterminado para
+  // no dejar el afinador sin audio.
+  const micId = getSelectedMicId(1);
+  const baseAudio = {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false
+  };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: micId ? { ...baseAudio, deviceId: { exact: micId } } : baseAudio
+    });
+  } catch (err) {
+    if (micId && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
+      console.warn("Afinador: el micrófono guardado no está disponible, usando el predeterminado:", err?.message || err);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+    } else {
+      throw err;
     }
-  });
+  }
 
   if (session !== recordingSession) {
     stream.getTracks().forEach(t => t.stop());
@@ -993,6 +1067,7 @@ export function destroyAfinador() {
 
 function stopAfinador() {
   resetSustain();
+  resetHPF();
   // Cancelar también un flujo guía pendiente (mensaje mostrado pero tono aún
   // no iniciado) y el estado visual del botón "Repetir sonido".
   cancelGuideFlow();
@@ -1045,6 +1120,10 @@ async function runPitchDetectionLoop(pitchBuffer) {
   // Aceptable para el afinador. Si el rendimiento se vuelve crítico, se
   // puede sustituir por un pool de buffers con round-robin.
   const frameBuffer = new Float32Array(pitchBuffer);
+
+  // Filtro de paso-alto: elimina ruido grave (viento, zumbidos, golpes)
+  // antes de que el detector de pitch analice el frame.
+  aplicarPasoAlto(frameBuffer, audioContext.sampleRate, HPF_CUTOFF_HZ);
 
   try {
     const audioController = getAudioController();
