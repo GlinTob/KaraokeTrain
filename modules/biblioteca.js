@@ -295,8 +295,27 @@ export async function deleteLibraryItemsFromSupabase(id) {
   }
 }
 
+function filtrarItemsPorTipo(items, type) {
+  if (type === "texto" || type === "letra" || type === "letras") {
+    return (items || []).filter((item) =>
+      item && (item.type === "texto" || item.type === "letra" || item.type === "texto_plano")
+    );
+  }
+  return (items || []).filter((item) => item && item.type === type);
+}
+
 export async function getLibraryItemsByTypeFromSupabase(type) {
   if (!db) await initSupabase();
+
+  // Si la tabla completa ya está en memoria (Biblioteca o Estudio la
+  // cargaron), filtrar aquí evita otra consulta a Supabase al cambiar de
+  // pestaña. El cache se invalida tras cualquier mutación.
+  if (libraryCache) {
+    const desdeCache = filtrarItemsPorTipo(libraryCache, type);
+    console.log(`Buscando '${type}': se encontraron ${desdeCache.length} coincidencias (cache).`);
+    return desdeCache;
+  }
+
   try {
     // ✅ PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase
     let query = db.from('library').select('*');
