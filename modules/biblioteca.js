@@ -339,6 +339,14 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
 
 export async function getLibraryItemsByIdFromSupabase(id) {
   if (!db) await initSupabase();
+
+  // Si la tabla completa ya está en memoria, el detalle también está ahí.
+  // Si el ID no aparece (registro nuevo o cache invalidado), se consulta.
+  if (id && libraryCache) {
+    const cacheado = libraryCache.find((item) => item && String(item.id) === String(id));
+    if (cacheado) return cacheado;
+  }
+
   try {
     // maybeSingle (no single): si el ID ya fue borrado de la tabla, single()
     // lanzaba "Cannot coerce the result to a single JSON object" y rompía la
