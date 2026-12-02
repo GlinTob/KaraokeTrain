@@ -1558,14 +1558,102 @@ function puntuarVozParaKaraoke(karaokeName, vozName) {
   return jaccard >= 0.6 ? Math.round(jaccard * 60) : 0;
 }
 
+function metadataObjeto(item) {
+  const raw = item?.metadata;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch (_) {}
+  }
+  return {};
+}
+
+function mismoArchivoFuente(karaoke, pista) {
+  if (!karaoke || !pista) return false;
+  if (pista.file_path && karaoke.file_path === pista.file_path) return true;
+  if (pista.file_url && karaoke.file_url === pista.file_url) return true;
+  return false;
+}
+
+function nombreKaraokeCoincide(nombreKaraoke, nombrePista) {
+  const nombre = String(nombrePista || "");
+  if (!nombre) return false;
+  const actual = String(nombreKaraoke || "");
+  return actual === nombre || actual === `${nombre} - [KARAOKE]`;
+}
+
+function esKaraokeDerivado(karaoke) {
+  const meta = metadataObjeto(karaoke);
+  if (meta.isModifiedTono === true) return true;
+  const semitonos = Number(meta.pitchShiftedSemitones);
+  return Number.isFinite(semitonos) && semitonos !== 0;
+}
+
+/**
+ * Elige la fila de karaoke que corresponde a una pista concreta.
+ *
+ * La identidad principal es metadata.sourceTrackId. Así dos canciones con el
+ * MISMO nombre pero archivos distintos no se pisan. Para filas antiguas sin
+ * esa clave se usa el audio reutilizado (file_path/file_url) y, solo como
+ * último recurso, el nombre cuando no hay ambigüedad ni otro audio conocido.
+ *
+ * @returns {object|null} fila existente o null si hay que crear una nueva.
+ */
+export function buscarKaraokeExistenteParaPista(allItems, { sourceTrackId, pista, name } = {}) {
+  const karaokes = (allItems || []).filter((k) => k && k.type === "karaoke");
+
+  // 1) Identidad explícita (karaokes creados desde esta versión). Se excluyen
+  // los derivados (cambios de tono): son otra fila, no la pista original.
+  if (sourceTrackId) {
+    const porIdentidad = karaokes.find((k) => {
+      if (esKaraokeDerivado(k)) return false;
+      const meta = metadataObjeto(k);
+      return meta.sourceTrackId && String(meta.sourceTrackId) === String(sourceTrackId);
+    });
+    if (porIdentidad) return porIdentidad;
+  }
+
+  // 2) Filas antiguas: mismo audio. Solo se consideran las que aún no están
+  // ligadas a otra pista, para no robar el karaoke de otra canción.
+  const mismoAudio = karaokes.filter((k) => {
+    if (esKaraokeDerivado(k)) return false;
+    if (metadataObjeto(k).sourceTrackId) return false;
+    return mismoArchivoFuente(k, pista);
+  });
+  if (mismoAudio.length === 1) return mismoAudio[0];
+  if (mismoAudio.length > 1) {
+    const mismoAudioYNombre = mismoAudio.filter((k) => nombreKaraokeCoincide(k.name, name));
+    return mismoAudioYNombre.length === 1 ? mismoAudioYNombre[0] : null;
+  }
+
+  // 3) Nombre solo si la fila no tiene audio identificable y no hay más
+  // candidatas. Si la pista tiene audio y la fila apunta a otro archivo, es
+  // otra canción aunque se llame igual.
+  const porNombre = karaokes.filter((k) => {
+    if (!nombreKaraokeCoincide(k.name, name)) return false;
+    if (esKaraokeDerivado(k)) return false;
+    if (metadataObjeto(k).sourceTrackId) return false;
+    if (pista && (pista.file_path || pista.file_url) && (k.file_path || k.file_url)) return false;
+    return true;
+  });
+  return porNombre.length === 1 ? porNombre[0] : null;
+}
+
 function encontrarVozParaKaraoke(karaoke, voces) {
-  // 1) Match directo por voiceRef guardado al crear el karaoke
-  if (karaoke.voiceRef) {
-    const vozDirecta = voces.find((v) => v && v.id === karaoke.voiceRef);
+  // 1) Match directo por la referencia de voz guardada al crear el karaoke.
+  // Se aceptan las claves nuevas (metadata.voiceRef) y las antiguas
+  // (metadata.vocalSourceUrl de la app previa, o voiceRef de versiones que
+  // intentaron guardarlo como columna).
+  const meta = metadataObjeto(karaoke);
+  const vozRef = karaoke?.voiceRef || meta.voiceRef || meta.vocalSourceUrl;
+  if (vozRef) {
+    const vozDirecta = voces.find((v) => v && v.id === vozRef);
     if (vozDirecta) {
       return vozDirecta; // match seguro, score 100
     }
-    // Si el voiceRef no encontró coincidencia en la actual lista,
+    // Si la referencia no encontró coincidencia en la lista actual,
     // seguimos con la heurística de abajo (por si se subieron voces nuevas).
   }
 
@@ -1801,7 +1889,7 @@ export async function reprocesarKaraokesExistentes() {
     if (conVoz > 0) {
       continuar = await confirmDialog(
         `Se encontraron ${plan.length} karaokes guardados.\n\n` +
-        `✅ ${conVoz} tienen una voz emparejada por nombre.\n` +
+        `✅ ${conVoz} tienen una voz emparejada por referencia directa o nombre.\n` +
         `⚠️ ${sinVoz} no tienen voz emparejada.\n\n` +
         `Se reanalizarán las notas y se recortarán los silencios usando los tiempos ya guardados (no hay que repetir los taps).\n\n` +
         `Revisa la consola del navegador (F12) para ver qué voz se asignó a cada karaoke.\n\n` +
@@ -2670,15 +2758,20 @@ export async function finishTapSync() {
       ? await getLibraryItemsByIdFromSupabase(studioTrackId)
       : null;
 
+    // Pista que aporta el audio al karaoke. Sirve como identidad estable: dos
+    // pistas distintas con el mismo nombre no deben compartir fila de karaoke.
+    const pistaFuente = trackItem || (item.type === "pista" ? item : null);
+    const sourceTrackId = pistaFuente?.id || null;
+
     const fileUrlFinal =
-      trackItem?.file_url ||
+      pistaFuente?.file_url ||
       item.file_url ||
       item.audioUrl ||
       item.audioBlob ||
       null;
 
     const filePathFinal =
-      trackItem?.file_path ||
+      pistaFuente?.file_path ||
       item.file_path ||
       null;
 
@@ -2687,14 +2780,20 @@ export async function finishTapSync() {
     // texto: eso destruía la fuente original y mezclaba registros distintos.
     // El nombre NO lleva sufijo (el usuario no quiere la palabra "karaoke" en el
     // karaoke final); el tipo "karaoke" ya lo distingue en las listas.
-    const karaokeNombre = (trackItem?.name || item.name || "Karaoke");
+    const karaokeNombre = (pistaFuente?.name || item.name || "Karaoke");
     const allItems = await getAllLibraryItemsFromSupabase();
-    const karaokeExistente = (allItems || []).find(
-      (k) => k && k.type === "karaoke" && (
-        String(k.name || "") === String(karaokeNombre) ||
-        String(k.name || "") === `${karaokeNombre} - [KARAOKE]`
-      )
-    );
+    const karaokeExistente = buscarKaraokeExistenteParaPista(allItems, {
+      sourceTrackId,
+      pista: pistaFuente,
+      name: karaokeNombre
+    });
+
+    // La identidad se guarda en metadata (jsonb): `library` no tiene columnas
+    // voiceRef/sourceTrackId y enviarlas como claves sueltas hacía fallar el
+    // UPDATE ("column library.voiceRef does not exist").
+    const metadataKaraoke = { ...metadataObjeto(karaokeExistente) };
+    if (sourceTrackId) metadataKaraoke.sourceTrackId = sourceTrackId;
+    if (selectedVoiceId) metadataKaraoke.voiceRef = selectedVoiceId;
 
     const karaokePayload = {
       name: karaokeNombre,
@@ -2706,10 +2805,7 @@ export async function finishTapSync() {
       tapModeStyle: tapSyncModeType,
       file_url: fileUrlFinal,
       file_path: filePathFinal,
-      // Guardar referencia a la voz usada para taps. Esto permite que el
-      // reproceso futuro "reprocesar karaokes existentes" empareje la voz
-      // por esta referencia directa en lugar de heurística de nombre.
-      voiceRef: selectedVoiceId || null
+      metadata: metadataKaraoke
     };
 
     if (karaokeExistente) {
@@ -2725,7 +2821,9 @@ export async function finishTapSync() {
     console.log("✅ Karaoke generado con pitch automático por palabra.", {
       totalWords: finalWords.length,
       totalSegments: karaokeSegments.length,
-      mode: tapSyncModeType
+      mode: tapSyncModeType,
+      actualizado: !!karaokeExistente,
+      sourceTrackId
     });
 
     await renderLibrary("todos");
