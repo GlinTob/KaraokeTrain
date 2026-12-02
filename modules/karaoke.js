@@ -267,39 +267,15 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
       if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
       const words = seg.words || [];
-      words.forEach((w) => {
-        const startRaw = Number(w.start ?? w.startTime ?? 0);
-        const endRaw = Number(w.end ?? startRaw + 0.3);
-
-        // Filtro por tiempo: no dibujar si está muy lejos en futuro o pasado
-        if (endRaw < currentTime - 1 || startRaw > currentTime + 8) return;
-
-        // Calcular posición X y ancho de la barra respetando start y end reales
-        // Cada palabra mantiene su duración exacta y el silencio entre palabras
-        let drawX;
-        let drawW;
-
-        if (currentTime > endRaw) {
-          // Palabra YA PASADA: anclar al borde izquierdo con su duración completa
-          drawX = pentagramStartX;
-          drawW = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
-        } else {
-          // Palabra futura o activa: calcular normalmente desde startRaw
-          drawX = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
-          drawW = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
-
-          // Si empieza antes del borde del pentagrama, recortar
-          if (drawX < pentagramStartX) {
-            drawW = Math.max(0, drawW - (pentagramStartX - drawX));
-            drawX = pentagramStartX;
-          }
-          if (drawW <= 0) return;
-        }
-
+      (seg.words || []).forEach(w => {
+        if (w.end < currentTime - 1 || w.start > currentTime + 8) return;
+        const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
+        if (x < pentagramStartX) return;
         const y = midiToY(w.midi || seg.midi || 60);
+        const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
-        const isPast = currentTime > endRaw;
-        const isActive = !isPast && currentTime >= startRaw;
+        const isPast = currentTime > w.end;
+        const isActive = !isPast && currentTime >= w.start;
         const targetMidi = w.midi || seg.midi || 60;
 
         // Banda de tolerancia sobre la palabra activa: su ANCHO visual es la
@@ -310,11 +286,11 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           const yB = midiToY(targetMidi - tol);
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-          ctx.fillRect(drawX, yT, drawW, bandH);
+          ctx.fillRect(x, yT, width, bandH);
           ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
           ctx.lineWidth = 1;
           if (ctx.setLineDash) ctx.setLineDash([6, 4]);
-          ctx.strokeRect(drawX, yT, drawW, bandH);
+          ctx.strokeRect(x, yT, width, bandH);
           if (ctx.setLineDash) ctx.setLineDash([]);
         }
 
@@ -331,8 +307,8 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
 
         ctx.fillStyle = barColor;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(drawX, y - h / 2, drawW, h, 5);
-        else ctx.fillRect(drawX, y - h / 2, drawW, h);
+        if (ctx.roundRect) ctx.roundRect(x, y - h / 2, width, h, 5);
+        else ctx.fillRect(x, y - h / 2, width, h);
         ctx.fill();
 
         if (isActive || !isPast) {
@@ -345,7 +321,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.font = `bold ${paleta.tamanoTexto || "15px"} Arial`;
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
-        ctx.fillText(w.word || w.text || "", drawX + drawW / 2, y + 5);
+        ctx.fillText(w.word || w.text || "", x + width / 2, y + 5);
       });
     });
   }
@@ -1978,10 +1954,15 @@ function groupFlatWordsIntoSegments(flatWords) {
     originalIndex: idx
   })).sort((a, b) => a.start - b.start);
   
-  // Calcular end para palabras que no lo tienen (duración fija corta, respetando silencios)
+  // Calcular end para palabras que no lo tienen (basado en la siguiente palabra)
   for (let i = 0; i < normalizedWords.length; i++) {
     if (!Number.isFinite(normalizedWords[i].end)) {
-      normalizedWords[i].end = normalizedWords[i].start + 0.35;
+      const nextWord = normalizedWords[i + 1];
+      if (nextWord && Number.isFinite(nextWord.start)) {
+        normalizedWords[i].end = nextWord.start;
+      } else {
+        normalizedWords[i].end = normalizedWords[i].start + 0.35;
+      }
     }
   }
   
