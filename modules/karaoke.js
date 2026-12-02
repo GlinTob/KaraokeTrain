@@ -1974,15 +1974,10 @@ function groupFlatWordsIntoSegments(flatWords) {
     originalIndex: idx
   })).sort((a, b) => a.start - b.start);
   
-  // Calcular end para palabras que no lo tienen (basado en la siguiente palabra)
+  // Calcular end para palabras que no lo tienen (duración fija corta, respetando silencios)
   for (let i = 0; i < normalizedWords.length; i++) {
     if (!Number.isFinite(normalizedWords[i].end)) {
-      const nextWord = normalizedWords[i + 1];
-      if (nextWord && Number.isFinite(nextWord.start)) {
-        normalizedWords[i].end = nextWord.start;
-      } else {
-        normalizedWords[i].end = normalizedWords[i].start + 0.35;
-      }
+      normalizedWords[i].end = normalizedWords[i].start + 0.35;
     }
   }
   
