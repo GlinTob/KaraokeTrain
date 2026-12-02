@@ -14,12 +14,26 @@ let librarySearchTimer = null;
 // lenta), el viejo se descarta y no duplica la lista.
 let libraryRenderSeq = 0;
 
-// Cache en memoria de la tabla completa. Evita descargar todos los registros
-// en cada tecla del buscador o al cambiar de carpeta. Se invalida tras
-// cualquier mutación (subir, borrar, actualizar o insertar).
+// Columnas necesarias para pintar la Biblioteca y llenar los selectores.
+// Deja fuera lyrics/transcription/textoPlano, que son el 98 % del peso y solo
+// se necesitan al abrir o cantar un ítem concreto.
+const LIBRARY_LIST_FIELDS = [
+  "id", "name", "type", "file_path", "file_url", "mimeType", "date",
+  "metadata", "isSincronizada", "isReadyKaraoke", "tapModeStyle"
+];
+const LIBRARY_LIST_COLUMNS = LIBRARY_LIST_FIELDS.join(",");
+
+// Cache completo (incluye letras y transcripciones). Solo lo usan las
+// operaciones pesadas: reprocesar, backup, auditar y abrir un ítem.
 let libraryCache = null;
 let libraryCachePromise = null;
 let libraryFetchSeq = 0;
+
+// Cache ligero para listar y buscar. Es el que usa renderLibrary y el que
+// llena los selectores, sin descargar los campos pesados.
+let libraryListCache = null;
+let libraryListPromise = null;
+let libraryListFetchSeq = 0;
 
 export function invalidateLibraryCache() {
   libraryCache = null;
@@ -27,6 +41,10 @@ export function invalidateLibraryCache() {
   // Invalida también las peticiones en vuelo: si una respuesta vieja llega
   // después de una mutación, no debe volver a llenar el cache.
   libraryFetchSeq++;
+
+  libraryListCache = null;
+  libraryListPromise = null;
+  libraryListFetchSeq++;
 }
 
 // Audio en reproducción (solo uno a la vez en Biblioteca).
@@ -162,6 +180,11 @@ export async function initSupabase() {
   }
 } 
 
+/**
+ * Tabla COMPLETA (incluye lyrics, transcription y textoPlano). Reservada para
+ * reprocesar, backups, auditoría y operaciones que necesitan el contenido.
+ * Para listar o llenar selectores usar getLibraryListItemsFromSupabase().
+ */
 export async function getAllLibraryItemsFromSupabase() {
   if (!db) await initSupabase();
 
@@ -205,6 +228,67 @@ export async function getAllLibraryItemsFromSupabase() {
     return await fetchPromise;
   } finally {
     if (libraryCachePromise === fetchPromise) libraryCachePromise = null;
+  }
+}
+
+function proyectarItemListaBiblioteca(item) {
+  if (!item) return item;
+  const salida = {};
+  for (const campo of LIBRARY_LIST_FIELDS) salida[campo] = item[campo];
+  // audioBlob no viene de Supabase, pero puede existir en un ítem ya cargado.
+  if (item.audioBlob !== undefined) salida.audioBlob = item.audioBlob;
+  return salida;
+}
+
+function proyectarListaBiblioteca(items) {
+  return (items || []).map(proyectarItemListaBiblioteca);
+}
+
+/**
+ * Lista ligera para pintar tarjetas y llenar selectores. No incluye lyrics,
+ * transcription ni textoPlano: esos campos solo se piden al abrir un ítem.
+ * Si el cache completo ya está cargado, se proyecta desde ahí sin red.
+ */
+export async function getLibraryListItemsFromSupabase() {
+  if (!db) await initSupabase();
+
+  if (libraryCache) return proyectarListaBiblioteca(libraryCache);
+  if (libraryListCache) return libraryListCache;
+  if (libraryListPromise) return libraryListPromise;
+
+  const fetchSeq = ++libraryListFetchSeq;
+  const fetchPromise = (async () => {
+    try {
+      const PAGE = 500;
+      let desde = 0;
+      let todos = [];
+      for (;;) {
+        const { data, error } = await db
+          .from('library')
+          .select(LIBRARY_LIST_COLUMNS)
+          .order('date', { ascending: false })
+          .range(desde, desde + PAGE - 1);
+        if (error) throw new Error(`❌ Error al leer la Biblioteca: ${error.message}`);
+        todos = todos.concat(data || []);
+        if (!data || data.length < PAGE) break;
+        desde += PAGE;
+      }
+      if (fetchSeq === libraryListFetchSeq) {
+        libraryListCache = todos;
+        console.log(`✅ Se recuperaron ${todos.length} elementos (lista ligera) desde Supabase.`);
+      }
+      return todos;
+    } catch (error) {
+      console.error(error.message);
+      throw error;
+    }
+  })();
+
+  libraryListPromise = fetchPromise;
+  try {
+    return await fetchPromise;
+  } finally {
+    if (libraryListPromise === fetchPromise) libraryListPromise = null;
   }
 }
 
@@ -304,21 +388,28 @@ function filtrarItemsPorTipo(items, type) {
   return (items || []).filter((item) => item && item.type === type);
 }
 
+/**
+ * Ítems de un tipo en forma de LISTA (sin lyrics/transcription/textoPlano).
+ * Para el detalle completo usar getLibraryItemsByIdFromSupabase(id).
+ */
 export async function getLibraryItemsByTypeFromSupabase(type) {
   if (!db) await initSupabase();
 
-  // Si la tabla completa ya está en memoria (Biblioteca o Estudio la
-  // cargaron), filtrar aquí evita otra consulta a Supabase al cambiar de
-  // pestaña. El cache se invalida tras cualquier mutación.
-  if (libraryCache) {
-    const desdeCache = filtrarItemsPorTipo(libraryCache, type);
+  // Si la tabla completa o la lista ligera ya están en memoria, filtrar aquí
+  // evita otra consulta a Supabase al cambiar de pestaña. El cache se invalida
+  // tras cualquier mutación. Se devuelve siempre forma de LISTA (sin letras ni
+  // transcripciones), aunque el cache completo esté cargado.
+  const fuente = libraryCache ? proyectarListaBiblioteca(libraryCache) : libraryListCache;
+  if (fuente) {
+    const desdeCache = filtrarItemsPorTipo(fuente, type);
     console.log(`Buscando '${type}': se encontraron ${desdeCache.length} coincidencias (cache).`);
     return desdeCache;
   }
 
   try {
-    // ✅ PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase
-    let query = db.from('library').select('*');
+    // ✅ PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
+    // Los selectores solo necesitan columnas de lista, no letras ni transcripciones.
+    let query = db.from('library').select(LIBRARY_LIST_COLUMNS);
     
     if (type === "texto" || type === "letra" || type === "letras") {
       query = query.or(`type.eq.texto,type.eq.letra,type.eq.texto_plano`);
@@ -340,8 +431,9 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
 export async function getLibraryItemsByIdFromSupabase(id) {
   if (!db) await initSupabase();
 
-  // Si la tabla completa ya está en memoria, el detalle también está ahí.
+  // Si el cache COMPLETO ya está en memoria, el detalle también está ahí.
   // Si el ID no aparece (registro nuevo o cache invalidado), se consulta.
+  // El cache ligero no se usa aquí: el detalle necesita letras/transcripciones.
   if (id && libraryCache) {
     const cacheado = libraryCache.find((item) => item && String(item.id) === String(id));
     if (cacheado) return cacheado;
@@ -484,12 +576,12 @@ export async function renderLibrary(filter = "todos") {
     btn.classList.toggle("active", btn.dataset.filter === filter);
   });
 
-  // Si ya hay cache, no borrar la lista actual: se reemplaza cuando llega el
-  // resultado (con cache es inmediato), evitando parpadeos al teclear.
-  if (!libraryCache) container.innerHTML = "Archivos de la biblioteca";
+  // Si ya hay cache (completo o ligero), no borrar la lista actual: se
+  // reemplaza cuando llega el resultado, evitando parpadeos al teclear.
+  if (!libraryCache && !libraryListCache) container.innerHTML = "Archivos de la biblioteca";
 
   try {
-    const library = await getAllLibraryItemsFromSupabase();
+    const library = await getLibraryListItemsFromSupabase();
     // Si arrancó otro render mientras esperábamos la red, este ya es viejo:
     // se descarta para no duplicar la lista.
     if (turno !== libraryRenderSeq) return;
