@@ -14,6 +14,21 @@ let librarySearchTimer = null;
 // lenta), el viejo se descarta y no duplica la lista.
 let libraryRenderSeq = 0;
 
+// Cache en memoria de la tabla completa. Evita descargar todos los registros
+// en cada tecla del buscador o al cambiar de carpeta. Se invalida tras
+// cualquier mutación (subir, borrar, actualizar o insertar).
+let libraryCache = null;
+let libraryCachePromise = null;
+let libraryFetchSeq = 0;
+
+export function invalidateLibraryCache() {
+  libraryCache = null;
+  libraryCachePromise = null;
+  // Invalida también las peticiones en vuelo: si una respuesta vieja llega
+  // después de una mutación, no debe volver a llenar el cache.
+  libraryFetchSeq++;
+}
+
 // Audio en reproducción (solo uno a la vez en Biblioteca).
 let libraryAudioPlayer = null;
 let libraryPlayingItemId = null;
@@ -107,7 +122,8 @@ export function initBiblioteca() {
       if (searchClear) {
         searchClear.style.display = searchInput.value ? "inline-block" : "none";
       }
-      // Pausa breve para no consultar a Supabase en cada tecla.
+      // Pausa breve para no re-renderizar en cada tecla; el filtrado ya es
+      // local sobre el cache, no consulta Supabase.
       clearTimeout(librarySearchTimer);
       librarySearchTimer = setTimeout(() => {
         renderLibrary(libraryCurrentFilter);
@@ -148,24 +164,47 @@ export async function initSupabase() {
 
 export async function getAllLibraryItemsFromSupabase() {
   if (!db) await initSupabase();
-  try {
-    // Sin tope: con más de 200 filas, el .range(0, 199) escondía los registros
-    // viejos en Biblioteca (pero sí salían en Karaoke, que no pagina). Se pagina.
-    const PAGE = 500;
-    let desde = 0;
-    let todos = [];
-    for (;;) {
-      const { data, error } = await db.from('library').select('*').order('date', { ascending: false }).range(desde, desde + PAGE - 1);
-      if (error) throw new Error(`❌ Error al leer la Biblioteca: ${error.message}`);
-      todos = todos.concat(data || []);
-      if (!data || data.length < PAGE) break;
-      desde += PAGE;
+
+  // Cache caliente: el buscador y los cambios de carpeta ya no van a la red.
+  if (libraryCache) return libraryCache;
+
+  // Si ya hay una descarga en curso, todos los llamadores esperan la misma
+  // promesa (evita duplicar la petición al teclear rápido o cambiar filtros).
+  if (libraryCachePromise) return libraryCachePromise;
+
+  const fetchSeq = ++libraryFetchSeq;
+  const fetchPromise = (async () => {
+    try {
+      // Sin tope: con más de 200 filas, el .range(0, 199) escondía los registros
+      // viejos en Biblioteca (pero sí salían en Karaoke, que no pagina). Se pagina.
+      const PAGE = 500;
+      let desde = 0;
+      let todos = [];
+      for (;;) {
+        const { data, error } = await db.from('library').select('*').order('date', { ascending: false }).range(desde, desde + PAGE - 1);
+        if (error) throw new Error(`❌ Error al leer la Biblioteca: ${error.message}`);
+        todos = todos.concat(data || []);
+        if (!data || data.length < PAGE) break;
+        desde += PAGE;
+      }
+      // Solo la última petición escribe el cache: una respuesta vieja que
+      // llegue tarde tras invalidar no debe pisar datos más recientes.
+      if (fetchSeq === libraryFetchSeq) {
+        libraryCache = todos;
+        console.log(`✅ Se recuperaron ${todos.length} elementos desde Supabase.`);
+      }
+      return todos;
+    } catch (error) {
+      console.error(error.message);
+      throw error;
     }
-    console.log(`✅ Se recuperaron ${todos.length} elementos desde Supabase.`);
-    return todos;
-  } catch (error) {
-    console.error(error.message);
-    throw error;
+  })();
+
+  libraryCachePromise = fetchPromise;
+  try {
+    return await fetchPromise;
+  } finally {
+    if (libraryCachePromise === fetchPromise) libraryCachePromise = null;
   }
 }
 
@@ -181,6 +220,7 @@ export async function updateLibraryItemsFromSupabase(id, changes) {
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) throw new Error(`No se encontró el Item con ID: ${id}`);
 
+    invalidateLibraryCache();
     console.log("Registro actualizado con Éxito en Supabase");
     return data[0];
 
@@ -213,6 +253,7 @@ export async function insertLibraryItemInSupabase(payload = {}) {
   };
   const { data, error } = await db.from("library").insert([row]).select();
   if (error) throw new Error(error.message);
+  invalidateLibraryCache();
   return data?.[0] || null;
 }
 
@@ -226,6 +267,7 @@ export async function deleteLibraryItemsFromSupabase(id) {
     if (!r2Key || r2Key === "null") {
       const { error: textErr } = await db.from('library').delete().eq('id', id);
       if (textErr) throw new Error(textErr.message);
+      invalidateLibraryCache();
       console.log(`Registro con ID ${id} eliminado de Supabase (texto, sin R2).`);
       return;
     }
@@ -244,6 +286,7 @@ export async function deleteLibraryItemsFromSupabase(id) {
     // 2. Luego el registro en Supabase.
     const { error } = await db.from('library').delete().eq('id', id);
     if (error) throw new Error(error.message + " (el binario de R2 ya fue eliminado)");
+    invalidateLibraryCache();
     console.log(`Registro con ID ${id} eliminado de Supabase.`);
 
   } catch (error) {
@@ -356,6 +399,7 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
     .select(); 
 
   if (error) throw error;
+  invalidateLibraryCache();
   return data?.[0]; // Retornar el registro insertado con su ID
   } catch (insertErr) {
     try {
@@ -413,16 +457,18 @@ export async function renderLibrary(filter = "todos") {
     btn.classList.toggle("active", btn.dataset.filter === filter);
   });
 
-  container.innerHTML = "Archivos de la biblioteca";
+  // Si ya hay cache, no borrar la lista actual: se reemplaza cuando llega el
+  // resultado (con cache es inmediato), evitando parpadeos al teclear.
+  if (!libraryCache) container.innerHTML = "Archivos de la biblioteca";
 
   try {
     const library = await getAllLibraryItemsFromSupabase();
     // Si arrancó otro render mientras esperábamos la red, este ya es viejo:
     // se descarta para no duplicar la lista.
     if (turno !== libraryRenderSeq) return;
-    // Re-limpiar aquí (no solo antes del fetch): un render viejo que termine
-    // tarde agregaría sus tarjetas sobre las del render nuevo.
-    container.innerHTML = "Archivos de la biblioteca";
+    // Limpiar aquí (no antes del fetch) para que un render viejo que termine
+    // tarde no agregue sus tarjetas sobre las del render nuevo.
+    container.innerHTML = "";
     // ✅ CORRECCIÓN DE FILTRO: Mapeamos los filtros visuales con los datos reales
     const filteredItems = library.filter(item => {
       if (filter === "todos") return true;
@@ -828,6 +874,10 @@ export async function saveManualFileToLibrary() {
           });
         }
 
+        // La subida manual inserta directo en Supabase (cloudflare-storage.js),
+        // sin pasar por las funciones de mutación de este módulo: invalidar
+        // para que autoLoadSelectedInEstudio y el render final vean el ítem.
+        invalidateLibraryCache();
         updateFileStatus(file.name, "success", "", i);
         uploadedCount++;
         setBarraIndeterminada(false);
