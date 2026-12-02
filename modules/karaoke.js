@@ -276,21 +276,25 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
 
         // Calcular posición X y ancho de la barra respetando start y end reales
         // Cada palabra mantiene su duración exacta y el silencio entre palabras
-        const x = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
-        const drawWidth = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
+        let drawX;
+        let drawW;
 
-        // Si la barra ya salió por la izquierda, no dibujar
-        const endX = x + drawWidth;
-        if (endX < pentagramStartX) return;
-
-        // Si empieza antes del borde del pentagrama, recortar
-        let drawX = x;
-        let drawW = drawWidth;
-        if (x < pentagramStartX) {
-          drawW = Math.max(0, drawWidth - (pentagramStartX - x));
+        if (currentTime > endRaw) {
+          // Palabra YA PASADA: anclar al borde izquierdo con su duración completa
           drawX = pentagramStartX;
+          drawW = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
+        } else {
+          // Palabra futura o activa: calcular normalmente desde startRaw
+          drawX = dynLineX + (startRaw - currentTime) * pixelsPerSecond;
+          drawW = Math.max(25, (endRaw - startRaw) * pixelsPerSecond);
+
+          // Si empieza antes del borde del pentagrama, recortar
+          if (drawX < pentagramStartX) {
+            drawW = Math.max(0, drawW - (pentagramStartX - drawX));
+            drawX = pentagramStartX;
+          }
+          if (drawW <= 0) return;
         }
-        if (drawW <= 0) return;
 
         const y = midiToY(w.midi || seg.midi || 60);
         const h = Math.max(10, pHeight / 14);
