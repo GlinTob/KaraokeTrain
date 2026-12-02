@@ -1238,16 +1238,30 @@ export async function startKaraokeRecording() {
         // Aborto por cambio de pestaña: no es un fallo del micrófono.
         if (err2 && err2.karaokeAbort) throw err2;
         console.error("No se pudo abrir el segundo micrófono:", err2);
-        if (karaokeStream) { karaokeStream.getTracks().forEach(t => t.stop()); karaokeStream = null; }
-        if (track) { try { track.pause(); } catch (e) {} }
-        try { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-        karaokePitchDetectionAudioCtx = null;
+
+        // En dúo el mic 2 es obligatorio: se aborta como antes.
+        if (karaokeDuoSplitMode) {
+          if (karaokeStream) { karaokeStream.getTracks().forEach(t => t.stop()); karaokeStream = null; }
+          if (track) { try { track.pause(); } catch (e) {} }
+          try { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+          karaokePitchDetectionAudioCtx = null;
+          const statusEl = $("karaokeStatus");
+          if (statusEl) statusEl.textContent = "❌ No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
+          alert("❌ No se pudo abrir el micrófono 2. Revisa en Config que esté conectado y permitido.");
+          karaokeRecordingActive = false;
+          setKaraokeStartEnabled(true);
+          return;
+        }
+
+        // Modo solista: el mic 2 es opcional. Si falla, se sigue grabando con
+        // el mic 1 en vez de abortar toda la toma.
+        if (karaokeStream2) {
+          karaokeStream2.getTracks().forEach(t => t.stop());
+          karaokeStream2 = null;
+        }
         const statusEl = $("karaokeStatus");
-        if (statusEl) statusEl.textContent = "❌ No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
-        alert("❌ No se pudo abrir el micrófono 2. Revisa en Config que esté conectado y permitido.");
-        karaokeRecordingActive = false;
-        setKaraokeStartEnabled(true);
-        return;
+        if (statusEl) statusEl.textContent = "⚠️ Mic 2 no disponible: se graba solo con el Mic 1.";
+        toast("⚠️ Mic 2 no disponible. Se graba solo con el Mic 1.", "warn");
       }
     }
 
