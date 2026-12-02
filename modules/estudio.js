@@ -1247,10 +1247,11 @@ function groupWordsToKaraokeSegments(words) {
 
     const normalizedWords = ordered.map((w, idx) => {
       const start = Number(w.start ?? w.startTime ?? 0);
-      const next = ordered[idx + 1];
+      // Respeta el end original si existe. Si no existe, usa una duración fija
+      // corta (0.3 s) en lugar del start de la siguiente palabra, para dejar
+      // silencio entre palabras cuando corresponda.
       const end = Number(
-        w.end ??
-        (next ? (next.start ?? next.startTime ?? (start + 0.3)) : (start + 0.3))
+        w.end ?? (start + 0.3)
       );
 
       return {
@@ -2536,8 +2537,9 @@ export async function finishTapSync() {
     if (isWordMode) {
       timedWords = baseWords.map((word, index) => {
         const startTime = tapSyncTimestamps[index] || 0;
-        const nextTap = tapSyncTimestamps[index + 1];
-        const endTime = Number.isFinite(nextTap) ? nextTap : (startTime + Math.max(0.2, avgInterval || 0.5));
+        // Usar una duración fija corta para cada palabra en lugar del start
+        // de la siguiente, para respetar silencios entre palabras.
+        const endTime = startTime + 0.3;
 
         return {
           id: word.id || (index + 1),
