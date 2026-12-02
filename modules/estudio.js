@@ -3,6 +3,7 @@ import {
   getLibraryItemsByTypeFromSupabase,
   getLibraryItemsByIdFromSupabase,
   getAllLibraryItemsFromSupabase,
+  getLibraryListItemsFromSupabase,
   updateLibraryItemsFromSupabase,
   insertLibraryItemInSupabase,
   renderLibrary,
@@ -2777,7 +2778,8 @@ export async function finishTapSync() {
     // El nombre NO lleva sufijo (el usuario no quiere la palabra "karaoke" en el
     // karaoke final); el tipo "karaoke" ya lo distingue en las listas.
     const karaokeNombre = (pistaFuente?.name || item.name || "Karaoke");
-    const allItems = await getAllLibraryItemsFromSupabase();
+    // Para emparejar solo hacen falta identidad y audio, no letras completas.
+    const allItems = await getLibraryListItemsFromSupabase();
     const karaokeExistente = buscarKaraokeExistenteParaPista(allItems, {
       sourceTrackId,
       pista: pistaFuente,
