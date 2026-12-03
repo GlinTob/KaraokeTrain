@@ -909,6 +909,32 @@ function buildVoiceCleanupChain(ctx, sourceNode) {
   return presence;
 }
 
+// Construye el grafo de la vista previa (normalización + EQ + nivel) y lo
+// renderiza. `withGate` exige que loadVocalGateProcessor ya haya resuelto
+// sobre `ctx`.
+function renderVoicePreview(ctx, decoded, withGate) {
+  const src = ctx.createBufferSource();
+  src.buffer = decoded;
+  // Ganancia estática antes del EQ/gate (igual que en la mezcla): sin AGC el
+  // nivel crudo depende del micrófono y el gate necesita un rango fijo.
+  const norm = ctx.createGain();
+  norm.gain.value = computeVoiceNormGain(decoded);
+  src.connect(norm);
+  const tail = buildVoiceCleanupChain(ctx, norm);
+  const previewLevel = ctx.createGain();
+  previewLevel.gain.value = 0.55; // mismo nivel que VOICE_LEVEL en mixKaraoke
+  if (withGate) {
+    const gate = createVocalGateNode(ctx, decoded.numberOfChannels);
+    tail.connect(gate);
+    gate.connect(previewLevel);
+  } else {
+    tail.connect(previewLevel);
+  }
+  previewLevel.connect(ctx.destination);
+  src.start(0);
+  return ctx.startRendering();
+}
+
 // Aplica la cadena anti-tubo + normalización estática + vocal-gate a un blob de
 // voz para la vista previa. La normalización es la MISMA que usa mixKaraoke, y
 // al final se aplica el mismo nivel de escucha (0.55): así "voz sola" suena al
@@ -918,33 +944,35 @@ async function applyVoiceCleanupToBlob(blob) {
   const arrBuf = await blob.arrayBuffer();
   const probeCtx = new OfflineAudioContext(1, 1, 44100);
   const decoded = await probeCtx.decodeAudioData(arrBuf);
-  const off = new OfflineAudioContext(decoded.numberOfChannels, decoded.length, decoded.sampleRate);
-  const src = off.createBufferSource();
-  src.buffer = decoded;
-  // Ganancia estática antes del EQ/gate (igual que en la mezcla): sin AGC el
-  // nivel crudo depende del micrófono y el gate necesita un rango fijo.
-  const norm = off.createGain();
-  norm.gain.value = computeVoiceNormGain(decoded);
-  src.connect(norm);
-  const tail = buildVoiceCleanupChain(off, norm);
-  const previewLevel = off.createGain();
-  previewLevel.gain.value = 0.55; // mismo nivel que VOICE_LEVEL en mixKaraoke
-  let gate = null;
+
+  // El gate se intenta en SU PROPIO contexto. Si addModule no resuelve (CSP,
+  // Safari, red), el timeout rechaza pero el addModule sigue pendiente y
+  // startRendering() de ESE contexto puede no terminar nunca. Por eso el
+  // fallback sin gate se renderiza en un contexto NUEVO, sin addModule.
+  let rendered = null;
+  const gateCtx = new OfflineAudioContext(
+    decoded.numberOfChannels,
+    decoded.length,
+    decoded.sampleRate
+  );
   try {
-    await loadVocalGateProcessor(off);
-    gate = createVocalGateNode(off, decoded.numberOfChannels);
+    // 4 s: la vista previa es interactiva. Si el worklet no está listo, es
+    // mejor escucharla sin gate que dejar el player vacío 15 s.
+    await loadVocalGateProcessor(gateCtx, 4000);
+    rendered = await renderVoicePreview(gateCtx, decoded, true);
   } catch (gateErr) {
     console.warn("Vista previa sin vocal-gate (se limpia solo con EQ):", gateErr);
   }
-  if (gate) {
-    tail.connect(gate);
-    gate.connect(previewLevel);
-  } else {
-    tail.connect(previewLevel);
+
+  if (!rendered) {
+    const fallbackCtx = new OfflineAudioContext(
+      decoded.numberOfChannels,
+      decoded.length,
+      decoded.sampleRate
+    );
+    rendered = await renderVoicePreview(fallbackCtx, decoded, false);
   }
-  previewLevel.connect(off.destination);
-  src.start(0);
-  const rendered = await off.startRendering();
+
   // Seguro estático: si la toma venía muy picuda (un grito), el ×norm puede
   // dejar picos por encima de 0 dBFS. Se escala una vez, sin limitador.
   const peak = peakOfBuffer(rendered);
@@ -979,6 +1007,31 @@ async function publishVoicePreview(blob, enableMix = true) {
   } catch (e) {
     console.warn("No se pudo publicar la vista previa de voz:", e);
   }
+}
+
+// Descarta la toma anterior (blob, vista previa y mezcla) al cargar otro tema o
+// iniciar una grabación nueva. Sin esto, una vista previa en vuelo podía
+// publicarse DESPUÉS del nuevo arranque y pisar la toma nueva; y al cambiar de
+// karaoke, "Mezclar" podía usar la voz vieja con la pista nueva.
+function discardKaraokeVoicePreview() {
+  previewCleanupSeq++; // invalida cualquier publishVoicePreview en vuelo
+  revokePreviewUrl();
+  const voicePlayer = $("karaokeVoicePlayer");
+  if (voicePlayer) {
+    try { voicePlayer.pause(); } catch (e) {}
+    voicePlayer.removeAttribute("src");
+    try { voicePlayer.load(); } catch (e) {}
+  }
+  karaokeChunks = [];
+  karaokeChunks2 = [];
+  karaokeRecordedBlob = null;
+  karaokeRecordedBlob2 = null;
+  karaokeDuoP2Active = false;
+  karaokeDuoCombined = false;
+  clearFinalizeWatchdog();
+  const mixBtn = $("karaokeMixBtn");
+  if (mixBtn) mixBtn.disabled = true;
+  clearMixResult();
 }
 
 function duoStatus(text) {
@@ -1121,15 +1174,10 @@ export async function startKaraokeRecording() {
       try { karaokeMediaRecorder2.stop(); } catch (e) {}
     }
     karaokeMediaRecorder2 = null;
-    karaokeChunks = [];
-    karaokeChunks2 = [];
-    karaokeRecordedBlob = null;
-    karaokeRecordedBlob2 = null;
+    // Invalida la toma anterior completa: blob, preview en vuelo y mezcla.
+    discardKaraokeVoicePreview();
     resetBlobReadyPromise();
     duoPitchTurn = 0;
-    karaokeDuoP2Active = false;
-    karaokeDuoCombined = false;
-    clearFinalizeWatchdog();
     scoreData = { P1: [], P2: [] };
     const scoreBoxAtStart = $("karaokeScore");
     if (scoreBoxAtStart) { scoreBoxAtStart.innerHTML = ""; scoreBoxAtStart.style.display = "none"; }
@@ -1441,6 +1489,9 @@ const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
       karaokeMediaRecorder2 = null;
       karaokeDuoP2Active = false;
       window.karaokeMediaRecorder = null;
+      // Sin recorder no hay toma: abortar el arranque. Antes seguía, mostraba
+      // "¡Grabando!" y la pista sonaba, pero la voz no se guardaba.
+      throw new Error("El navegador no pudo iniciar la grabación de voz (MediaRecorder).");
     }
 
     if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
@@ -2138,6 +2189,12 @@ export async function loadKaraokeSong(id) {
   try {
     limpiarVariablesMonitor();
 
+    // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
+    // voz vieja con la pista nueva y una preview en vuelo podría aparecer
+    // sobre el tema recién cargado. Recargar el MISMO tema conserva la toma.
+    const esMismoTema = karaokeLoadedItem && String(karaokeLoadedItem.id) === String(id);
+    if (!esMismoTema) discardKaraokeVoicePreview();
+
     const item = await getLibraryItemsByIdFromSupabase(id);
     if (mySeq !== karaokeLoadSeq) return;
     if (!item) {
@@ -2176,6 +2233,9 @@ export async function loadKaraokeSong(id) {
       track.dataset.objectUrl = "";
       track.dataset.karaokeId = String(item.id);
       track.dataset.karaokeLoaded = "1";
+      // Marcar como ya cargado: entrar al tab no debe recargar el mismo tema
+      // (antes el <select> no lo marcaba y se recargaba por red cada vez).
+      track.dataset.loadedId = String(item.id);
       track.volume = 0.5;
       track.load();
 
@@ -2187,6 +2247,21 @@ export async function loadKaraokeSong(id) {
         cargarLetrasEnMonitor();
         drawKaraokeMonitor(track.currentTime || 0, -1, -1);
       }, { once: true });
+    }
+
+    // El selector debe reflejar el tema cargado aunque la carga venga de
+    // Biblioteca/Cambiar Tono (no solo del propio <select>). Si la opción aún
+    // no existe (primera visita al tab), se agrega.
+    const select = $("karaokeTrackSelect");
+    if (select) {
+      let opt = Array.from(select.options).find(o => o.value === String(item.id));
+      if (!opt) {
+        opt = document.createElement("option");
+        opt.value = String(item.id);
+        opt.textContent = item.name || "Karaoke";
+        select.appendChild(opt);
+      }
+      select.value = String(item.id);
     }
 
     if (Array.isArray(item.lyrics) && item.lyrics.length) {
@@ -2236,6 +2311,13 @@ export async function loadTrackOptionsInKaraoke() {
         opt.textContent = item.name || "Karaoke";
         select.appendChild(opt);
       });
+      // Conservar el tema ya cargado: al entrar al tab se repuebla la lista,
+      // pero el <select> no debe volver a "Selecciona un karaoke...".
+      const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+      const currentId = track?.dataset?.karaokeId;
+      if (currentId && Array.from(select.options).some(o => o.value === String(currentId))) {
+        select.value = String(currentId);
+      }
     }
   } catch (error) {
     console.warn("No se pudieron cargar los karaokes:", error);
@@ -2350,12 +2432,6 @@ export async function mixKaraoke() {
     );
     const renderChannels = Math.max(trackBuffer.numberOfChannels, voiceBuffer.numberOfChannels);
 
-    const offlineCtx = new OfflineAudioContext(
-      renderChannels,
-      renderLength,
-      sampleRate
-    );
-
     // La pista ya viene masterizada: NO se comprime. Comprimirla (3:1 a -14 dB)
     // era otra fuente de bombeo: el volumen de la canción subía y bajaba con
     // cada acorde. Solo se aplica una ganancia estática de balance.
@@ -2386,57 +2462,89 @@ export async function mixKaraoke() {
       trackGainValue = Math.max(0.3, Math.min(1.2, trackGainValue));
     }
     console.log(`🎧 Balance pista/voz: pista rms=${trackSingRms.toFixed(4)} voz rms=${voiceSingRms.toFixed(4)} norm x${voiceNormGain.toFixed(2)} → pista x${trackGainValue.toFixed(2)} voz x${(voiceNormGain * VOICE_LEVEL).toFixed(2)}`);
-    const trackGain = offlineCtx.createGain();
-    trackGain.gain.value = trackGainValue;
-    const trackSource = offlineCtx.createBufferSource();
-    trackSource.buffer = trackBuffer;
-    trackSource.connect(trackGain);
-    trackGain.connect(offlineCtx.destination);
 
-    // Balance de la voz: compresor suave para equilibrar el volumen (reduce
-    // picos y sube el nivel promedio). Ratio 2.5 (antes 4): comprimir más
-    // fuerte dejaba la voz plana y la reverberación del cuarto más audible
-    // (sonido "hueco").
-    const voiceCompressor = offlineCtx.createDynamicsCompressor();
-    voiceCompressor.threshold.value = -16;
-    voiceCompressor.knee.value = 12;
-    voiceCompressor.ratio.value = 2.5;
-    voiceCompressor.attack.value = 0.005;
-    voiceCompressor.release.value = 0.3;
+    // El grafo se construye en una función para poder renderizarlo en un
+    // contexto NUEVO si el vocal-gate no está disponible. Un addModule
+    // pendiente bloquea startRendering() del contexto donde se pidió (Chrome
+    // no cancela addModule al vencer el timeout), así que no se reutiliza.
+    const buildMixRender = (ctx, withGate) => {
+      const trackGain = ctx.createGain();
+      trackGain.gain.value = trackGainValue;
+      const trackSource = ctx.createBufferSource();
+      trackSource.buffer = trackBuffer;
+      trackSource.connect(trackGain);
+      trackGain.connect(ctx.destination);
 
-    const voiceLevel = offlineCtx.createGain();
-    // Voz al frente pero sin enterrar la pista (0.55 en vez de 0.65).
-    voiceLevel.gain.value = VOICE_LEVEL;
-    const voiceSource = offlineCtx.createBufferSource();
-    voiceSource.buffer = voiceBuffer;
-    // Normalización estática → limpieza anti-tubo (paso-alto 90 Hz + recorte de
-    // reflexiones de cuarto a 300 Hz + presencia) → vocal-gate (expansor
-    // continuo: atenúa el ambiente, nunca corta la voz) → compresor suave →
-    // nivel. Si el worklet no carga, se mezcla sin gate.
-    const voiceNorm = offlineCtx.createGain();
-    voiceNorm.gain.value = voiceNormGain;
-    voiceSource.connect(voiceNorm);
-    const voiceCleanupTail = buildVoiceCleanupChain(offlineCtx, voiceNorm);
-    let voiceGate = null;
+      // Balance de la voz: compresor suave para equilibrar el volumen (reduce
+      // picos y sube el nivel promedio). Ratio 2.5 (antes 4): comprimir más
+      // fuerte dejaba la voz plana y la reverberación del cuarto más audible
+      // (sonido "hueco").
+      const voiceCompressor = ctx.createDynamicsCompressor();
+      voiceCompressor.threshold.value = -16;
+      voiceCompressor.knee.value = 12;
+      voiceCompressor.ratio.value = 2.5;
+      voiceCompressor.attack.value = 0.005;
+      voiceCompressor.release.value = 0.3;
+
+      const voiceLevel = ctx.createGain();
+      // Voz al frente pero sin enterrar la pista (0.55 en vez de 0.65).
+      voiceLevel.gain.value = VOICE_LEVEL;
+      const voiceSource = ctx.createBufferSource();
+      voiceSource.buffer = voiceBuffer;
+      // Normalización estática → limpieza anti-tubo (paso-alto 90 Hz + recorte
+      // de reflexiones de cuarto a 300 Hz + presencia) → vocal-gate (expansor
+      // continuo: atenúa el ambiente, nunca corta la voz) → compresor suave →
+      // nivel. Si el worklet no carga, se mezcla sin gate.
+      const voiceNorm = ctx.createGain();
+      voiceNorm.gain.value = voiceNormGain;
+      voiceSource.connect(voiceNorm);
+      const voiceCleanupTail = buildVoiceCleanupChain(ctx, voiceNorm);
+      if (withGate) {
+        const voiceGate = createVocalGateNode(ctx, renderChannels);
+        voiceCleanupTail.connect(voiceGate);
+        voiceGate.connect(voiceCompressor);
+      } else {
+        voiceCleanupTail.connect(voiceCompressor);
+      }
+      voiceCompressor.connect(voiceLevel);
+      voiceLevel.connect(ctx.destination);
+
+      trackSource.start(0);
+      voiceSource.start(0);
+      return ctx.startRendering();
+    };
+
+    const offlineCtx = new OfflineAudioContext(
+      renderChannels,
+      renderLength,
+      sampleRate
+    );
+    let renderedBuffer = null;
+    let gateReady = false;
     try {
       await loadVocalGateProcessor(offlineCtx);
-      voiceGate = createVocalGateNode(offlineCtx, renderChannels);
+      gateReady = true;
     } catch (gateErr) {
       console.warn("Vocal gate no disponible, se mezcla sin gate:", gateErr);
     }
-    if (voiceGate) {
-      voiceCleanupTail.connect(voiceGate);
-      voiceGate.connect(voiceCompressor);
-    } else {
-      voiceCleanupTail.connect(voiceCompressor);
+    if (gateReady) {
+      try {
+        renderedBuffer = await buildMixRender(offlineCtx, true);
+      } catch (renderErr) {
+        // Si el render con gate falla (no si addModule falló), se reintenta
+        // abajo en un contexto limpio.
+        console.warn("Falló la mezcla con vocal-gate; se reintenta sin gate:", renderErr);
+        renderedBuffer = null;
+      }
     }
-    voiceCompressor.connect(voiceLevel);
-    voiceLevel.connect(offlineCtx.destination);
-
-    trackSource.start(0);
-    voiceSource.start(0);
-
-    const renderedBuffer = await offlineCtx.startRendering();
+    if (!renderedBuffer) {
+      const fallbackCtx = new OfflineAudioContext(
+        renderChannels,
+        renderLength,
+        sampleRate
+      );
+      renderedBuffer = await buildMixRender(fallbackCtx, false);
+    }
     // Normalización ESTÁTICA del máster: se mide el pico real y se aplica UN
     // solo factor a toda la toma (sube o baja) para dejarla a -1 dBFS (0.89).
     // Sustituye al limitador del bus (que bombeaba) y evita el recorte al
