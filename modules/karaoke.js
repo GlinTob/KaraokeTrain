@@ -257,7 +257,7 @@ const y = midiInWord !== undefined && midiInWord !== null
   : midiToY(60);
         const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
-const isPast = currentTime > w.end;
+const isPast = currentTime > w.end + 0.3;
         const isActive = !isPast && currentTime >= w.start;
 
 const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord : seg.midi !== undefined && seg.midi !== null ? seg.midi : 60;
