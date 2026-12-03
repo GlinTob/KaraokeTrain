@@ -376,58 +376,6 @@ export function stopPitchShifted() {
   if (st) st.textContent = "Estado: ⏹️ detenido.";
 }
 
-export function audioBufferToWavBlob(buffer) {
-  // T3: el resto del pipeline (exportStereoWav/encodeWav) trabaja a 2 canales
-  // como máximo. Un WAV 5.1 se guardaba con 6 canales y luego no encajaba.
-  const numChannels = Math.min(2, buffer.numberOfChannels);
-  const sampleRate = buffer.sampleRate;
-  const numSamples = buffer.length;
-  const bytesPerSample = 2;
-  const blockAlign = numChannels * bytesPerSample;
-  const byteRate = sampleRate * blockAlign;
-  const dataSize = numSamples * blockAlign;
-  const bufferSize = 44 + dataSize;
-
-  const ab = new ArrayBuffer(bufferSize);
-  const view = new DataView(ab);
-
-  function writeString(offset, str) {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
-  }
-
-  writeString(0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeString(8, "WAVE");
-  writeString(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, numChannels, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, byteRate, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, 16, true);
-  writeString(36, "data");
-  view.setUint32(40, dataSize, true);
-
-  const channels = [];
-  for (let c = 0; c < numChannels; c++) {
-    channels.push(buffer.getChannelData(c));
-  }
-
-  let offset = 44;
-  for (let i = 0; i < numSamples; i++) {
-    for (let c = 0; c < numChannels; c++) {
-      let s = Math.max(-1, Math.min(1, channels[c][i]));
-      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-      offset += 2;
-    }
-  }
-
-  return new Blob([ab], { type: "audio/wav" });
-}
-
 export async function savePitchShiftedToLibrary() {
   if (!pitchAudioBuffer) {
     alert("⚠️ Primero carga un archivo karaoke desde Biblioteca.");
@@ -475,14 +423,10 @@ export async function savePitchShiftedToLibrary() {
     if (status) status.textContent = "Estado: 💾 codificando WAV…";
     // Ceder un frame para que el estado pinte antes del trabajo pesado.
     await new Promise(r => setTimeout(r, 30));
-    // Codificar en el worker (no bloquea la UI como el bucle manual).
-    let wavBlob;
-    try {
-      wavBlob = await getAudioController().encodeWavToBlob(renderedBuffer);
-    } catch (encodeErr) {
-      console.warn("Encode en worker falló, usando codificador local:", encodeErr);
-      wavBlob = audioBufferToWavBlob(renderedBuffer);
-    }
+    // Codificar en el worker (no bloquea la UI como el bucle manual). El fallback
+    // al codificador local vive DENTRO de encodeWavToBlob (worker → exportStereoWav):
+    // un solo encoder WAV en el audio-controller.
+    const wavBlob = await getAudioController().encodeWavToBlob(renderedBuffer);
     // El token también cubre encode/upload (antes seguían tras el destroy).
     if (renderSession !== pitchRenderSession) {
       console.log("🧹 Encode de tono descartado: se cambió de pestaña.");
