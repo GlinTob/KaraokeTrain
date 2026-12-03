@@ -244,7 +244,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
       const words = seg.words || [];
       (seg.words || []).forEach(w => {
-if (w.end < currentTime || w.start > currentTime) return;
+if (w.end <= currentTime || w.start >= currentTime) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
 
@@ -257,7 +257,7 @@ const y = midiInWord !== undefined && midiInWord !== null
   : midiToY(60);
         const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
-        const isPast = currentTime > w.end;
+const isPast = currentTime >= w.end;
         const isActive = !isPast && currentTime >= w.start;
 
 const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord : seg.midi !== undefined && seg.midi !== null ? seg.midi : 60;
