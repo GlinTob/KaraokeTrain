@@ -179,13 +179,20 @@ export class AudioProcessorController {
       channels.push(new Float32Array(audioBuffer.getChannelData(c)));
     }
 
-    const result = await this.execute("encodeWav", {
-      channels,
-      sampleRate: audioBuffer.sampleRate,
-      numberOfChannels: audioBuffer.numberOfChannels
-    }, channels.map((c) => c.buffer));
+    try {
+      const result = await this.execute("encodeWav", {
+        channels,
+        sampleRate: audioBuffer.sampleRate,
+        numberOfChannels: audioBuffer.numberOfChannels
+      }, channels.map((c) => c.buffer));
 
-    return new Blob([result], { type: "audio/wav" });
+      return new Blob([result], { type: "audio/wav" });
+    } catch (workerErr) {
+      // Fallback único: si el worker falla (CSP/Worker no disponible), se usa el
+      // codificador local compartido (exportStereoWav). Un solo encoder WAV.
+      console.warn("encodeWavToBlob: worker falló, usando codificador local (exportStereoWav):", workerErr);
+      return exportStereoWav(audioBuffer);
+    }
   }
 
   async applyGain(buffer, gain) {
