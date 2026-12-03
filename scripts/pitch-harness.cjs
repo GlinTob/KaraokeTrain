@@ -102,6 +102,49 @@ function main() {
   } else {
     console.warn('AVISO: vocal-gate-processor.js no encontrado, se omite su test.');
   }
+
+  // ==========================================
+  // TEST WORKER AUDIO: mixAudioBuffers + detectPitch
+  // ==========================================
+  const WorkerAudioFile = path.join(__dirname, '..', 'modules', 'audio-processor-worker.js');
+  if (fs.existsSync(WorkerAudioFile)) {
+    const workerSrc = fs.readFileSync(WorkerAudioFile, 'utf8');
+    const makeWorker = new Function('self', 'postMessage', workerSrc + '\nreturn AudioProcessor;');
+    const fakeSelf = { onmessage: null, postMessage: function () {} };
+    const AudioProcessor = makeWorker(fakeSelf, function () {});
+    const wp = new AudioProcessor();
+
+    // mixAudioBuffers: mezcla con gains + normalización + gain no-finito -> 1
+    const A = new Float32Array([0.5, -0.5, 0.25, 0.25]);
+    const B = new Float32Array([0.25, 0.25]);
+    const mixed1 = wp.mixAudioBuffers([A, B], [0.5, 1]);
+    // Esperado: i0 = A0*0.5 + B0*1 = 0.5; i1 = A1*0.5 + B1*1 = 0;
+    //         i2 = A2*0.5 + (i>=B.length -> sin B) = 0.125; i3 = A3*0.5 = 0.125
+    const okMix = mixed1.length === 4 && Math.abs(mixed1[0] - 0.5) < 1e-6 && Math.abs(mixed1[2] - 0.125) < 1e-6;
+    const X = new Float32Array([1, -1]);
+    const mixed2 = wp.mixAudioBuffers([X, X], [1, 1]);
+    const okNorm = Math.abs(mixed2[0] - 1) < 1e-6 && Math.abs(mixed2[1] + 1) < 1e-6;
+    const mixed3 = wp.mixAudioBuffers([A], [NaN]);
+    const okGain = Math.abs(mixed3[0] - 0.5) < 1e-6;
+    let mixErr = null;
+    try { wp.mixAudioBuffers([], [1]); } catch (e) { mixErr = e; }
+    console.log('worker-mix: ok=' + (okMix && okNorm && okGain && !!mixErr) + ' (vacioLanza=' + !!mixErr + ')');
+    if (!okMix || !okNorm || !okGain || !mixErr) { console.error('FALLO worker-mix'); process.exit(1); }
+
+    // detectPitch: tono sintetico 440 Hz -> frecuencia valida; silencio -> -1
+    const N = 48000;
+    const tone = new Float32Array(N);
+    for (let i = 0; i < N; i++) { tone[i] = 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48000); }
+    const f = wp.detectPitch(tone, 48000);
+    const fSil = wp.detectPitch(new Float32Array(N), 48000);
+    const okPitch = typeof f === 'number' && f > 0 && f < 1100;
+    const okSil = fSil === -1;
+    console.log('worker-detect: f=' + f + ' (ok=' + okPitch + ') | sil=' + fSil + ' (ok=' + okSil + ')');
+    if (!okPitch || !okSil) { console.error('FALLO worker-detect'); process.exit(1); }
+    console.log('OK: worker audio sane.');
+  } else {
+    console.warn('AVISO: audio-processor-worker.js no encontrado, se omite su test.');
+  }
 }
 
 main();
