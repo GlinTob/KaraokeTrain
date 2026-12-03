@@ -14,7 +14,7 @@ import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName }
 // singleton vivo durante toda la sesión del navegador (no se destruye en
 // flujos normales de karaoke/estudio) para evitar romper las promesas en
 // vuelo del afinador y otros consumidores. Si en el futuro algún módulo
-// necesita workers dedicados, refactorizar a un pool.
+// trabajadores dedicados pueden añadirse luego si algún flujo lo requiere
 import { getAudioController } from "./audio-controller.js";
 // FIX #12: import ESTÁTICO de karaoke.js (misma ruta ?v=18 que usan script.js,
 // biblioteca y cambiar-tono → sin doble instancia). Antes se llamaba a
