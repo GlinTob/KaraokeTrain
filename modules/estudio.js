@@ -1436,7 +1436,7 @@ export async function finishTapSync() {
       parte: w.parte || "P1",
       startTime: Number(w.startTime ?? w.start ?? 0),
       start: Number(w.start ?? w.startTime ?? 0),
-      end: Number(w.end ?? ((w.start ?? w.startTime ?? 0) + 0.3)),
+      end: Number(w.end ?? ((w.start ?? w.startTime ?? 0) + 2.0)), // antes 0.3: duración mínima de palabra para no desaparecer antes de terminar la canción
       midi: isFiniteMidi(w.midi) ? w.midi : 60
     }));
 
