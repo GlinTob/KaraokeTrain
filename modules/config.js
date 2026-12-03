@@ -325,6 +325,27 @@ export async function initSettings() {
 
       if (id === "micCount") {
         toggleMic2Visibility();
+        // Sincronizar modo dúo split con la selección de micrófonos
+        // Cuando el usuario elige 2 micrófonos, activamos el modo dúo split
+        if (e.target.value === "2") {
+          if (window.karaokeDuoSplitMode !== true) {
+            window.karaokeDuoSplitMode = true;
+            // Actualizar texto del botón UI si existe
+            const btn = $("karaokeDuoSplitToggleBtn");
+            if (btn) {
+              btn.textContent = "🎤🎤 Modo Dúo Split: ON (activo)";
+              btn.style.background = "#22c55e";
+            }
+            // Actualizar pista de hint
+            const hint = $("karaokeDuoSplitHint");
+            if (hint) hint.textContent = "Monitor dividido + 2 micrófonos.";
+            console.log("Modo dúo activado desde micCount select");
+          }
+        } else {
+          // Si vuelve a 1 micrófono, no desactivamos automáticamente el modo dúo
+          // (el usuario puede querer mantener la visualización de 2 micrófonos)
+          console.log("Modo dúo: micCount en 1, manteniendo estado actual");
+        }
       }
     });
   });
