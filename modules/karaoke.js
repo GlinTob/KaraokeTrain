@@ -246,7 +246,6 @@ if (seg.start > currentTime || seg.end < currentTime - 0.3) return;
       (seg.words || []).forEach(w => {
 if (w.end < currentTime - 1.0 || w.start >= currentTime) return; // margen aumentado de 0.3 a 1.0s
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
-        if (x < pentagramStartX) return;
 
 // MIDI de la palabra si existe, sino del segmento, sino 60 (Do central)
 const midiInWord = w.midi !== undefined && w.midi !== null ? w.midi : seg.midi;
