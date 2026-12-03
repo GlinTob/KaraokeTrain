@@ -212,7 +212,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const MIN_MIDI = 36; // C2
   const MAX_MIDI = 84; // C6
   const MAJOR_NATURALS = [0, 2, 4, 5, 7, 9, 11];
-  // FIX (pentagrama): la escala completa se dibuja SIEMPRE sobre todo el rango
+  // (escala completa siempre visible por diseño; el FIX #18 evita bombeo)
   // amplio (C2–C6). Antes el rango se adaptaba a las notas y podía colapsar a un
   // único valor (p. ej. solo E2), de modo que "la escala" no salía y solo se veía
   // una nota en una sola línea.
