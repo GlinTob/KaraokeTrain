@@ -241,7 +241,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-      if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
+if (seg.start > currentTime || seg.end < currentTime) return;
       const words = seg.words || [];
       (seg.words || []).forEach(w => {
 if (w.end <= currentTime || w.start >= currentTime) return;
