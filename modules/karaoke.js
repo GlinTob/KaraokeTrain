@@ -166,31 +166,7 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
-  drawDifficultyBadge(canvas, ctx, pentagramLabel, pentagramTol);
-}
-
-// Insignia de dificultad: el usuario siempre ve el nivel activo y su
-// tolerancia en semitonos, arriba a la derecha del monitor.
-function drawDifficultyBadge(canvas, ctx, label, tol) {
-  try {
-    const txt = `Dificultad: ${label} (±${tol} st)`;
-    ctx.font = "bold 22px Arial";
-    const w = ctx.measureText(txt).width;
-    const pad = 12;
-    const bx = canvas.width - w - pad * 2 - 16;
-    const by = 8;
-    const bh = 36;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(bx, by, w + pad * 2, bh, 8);
-    else ctx.rect(bx, by, w + pad * 2, bh);
-    ctx.fill();
-    ctx.fillStyle = "white";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(txt, bx + pad, by + bh / 2);
-    ctx.textBaseline = "alphabetic";
-  } catch (e) {}
+  // removed;
 }
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
