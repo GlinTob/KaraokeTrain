@@ -271,11 +271,11 @@ const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord 
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
           ctx.fillRect(x, yT, width, bandH);
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
-          ctx.lineWidth = 1;
-          if (ctx.setLineDash) ctx.setLineDash([6, 4]);
-          ctx.strokeRect(x, yT, width, bandH);
-          if (ctx.setLineDash) ctx.setLineDash([]);
+// ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+// ctx.lineWidth = 1;
+// if (ctx.setLineDash) ctx.setLineDash([6, 4]);
+// ctx.strokeRect(x, yT, width, bandH);
+// if (ctx.setLineDash) ctx.setLineDash([]);
         }
 
         let barColor = paleta.barraFutura;
