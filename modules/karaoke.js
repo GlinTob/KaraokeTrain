@@ -247,12 +247,20 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         if (w.end < currentTime - 1 || w.start > currentTime + 8) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
-        const y = midiToY(w.midi || seg.midi || 60);
+
+// MIDI de la palabra si existe, sino del segmento, sino 60 (Do central)
+const midiInWord = w.midi !== undefined && w.midi !== null ? w.midi : seg.midi;
+const y = midiInWord !== undefined && midiInWord !== null
+  ? midiToY(midiInWord)
+  : seg.renglon !== undefined && seg.renglon !== null
+    ? midiToY(seg.renglon + 48)  // renglon 1→MIDI 48 (C3), renglon 2→MIDI 50, etc.
+  : midiToY(60);
         const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
         const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
-        const targetMidi = w.midi || seg.midi || 60;
+
+const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord : seg.midi !== undefined && seg.midi !== null ? seg.midi : 60;
 
         // Banda de tolerancia sobre la palabra activa: su ANCHO visual es la
         // dificultad (Fácil ±3 ancha, Difícil ±1 angosta). Se pinta detrás de
