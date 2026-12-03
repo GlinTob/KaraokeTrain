@@ -507,7 +507,9 @@ const makeSegment = (normalizedWords) => {
 
     return {
       start: normalizedWords[0]?.start || 0,
-      end: normalizedWords[normalizedWords.length - 1]?.end || 0,
+      end: normalizedWords[normalizedWords.length - 1]?.end !== undefined
+  ? normalizedWords[normalizedWords.length - 1]?.end
+  : normalizedWords[0]?.start + 0.3,
       text: normalizedWords.map(w => w.word).join(" "),
       parte: normalizedWords[0]?.parte || "P1",
       // Conservar el renglón permite que un futuro reproceso (o la vista de
