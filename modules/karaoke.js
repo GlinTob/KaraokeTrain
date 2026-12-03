@@ -244,7 +244,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
       const words = seg.words || [];
       (seg.words || []).forEach(w => {
-        if (w.end < currentTime - 1 || w.start > currentTime + 8) return;
+if (w.end < currentTime || w.start > currentTime + 8) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
 
