@@ -175,7 +175,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const DOT_R = 9;
   const ctx = canvas.getContext("2d");
   const pHeight = pBottom - pTop;
-  const pixelsPerSecond = (canvas.width - 150) / 7;
+  const pixelsPerSecond = (canvas.width - 150) / 5; // antes /7: speed ~236 px/s (lento); ahora /5: ~372 px/s (más natural para karaoke)
   const dynLineX = 130 + avatarBlockW;
   const pentagramStartX = 35 + avatarBlockW;
   const noteLabelsX = 28 + avatarBlockW;
