@@ -111,10 +111,7 @@ function stopGuideTone() {
 
 // Tono guía de la nota objetivo (seno + octava suave, con envolvente de
 // entrada/salida para no chasquear). Dura 4.5 s.
-// Delegado a afinadorHandler
 export async function playGuideTone(freq, seconds = 4.5) {
-  return afinadorHandler.playGuideTone(freq, seconds);
-}
   if (!freq || freq <= 0) return;
   try {
     stopGuideTone();
@@ -152,10 +149,8 @@ export async function playGuideTone(freq, seconds = 4.5) {
   }
 }
 
-// Delegado a afinadorHandler
+// Check corto al llegar a la nota objetivo (dos blips ascendentes).
 export async function playCheckSound() {
-  return afinadorHandler.playCheckSound();
-}
   try {
     const ctx = getSfxCtx();
     if (ctx.state === 'suspended') {
@@ -223,10 +218,7 @@ function cancelGuideFlow() {
   $('repeatGuideBtn')?.classList.remove('playing');
 }
 
-// Delegado a afinadorHandler
 export function repeatGuideSound() {
-  return afinadorHandler.repeatGuideSound();
-}
   const targetNoteEl = $('targetNote');
   const note = targetNoteEl?.value || 'E2';
 
@@ -279,10 +271,7 @@ function frequencyToCentsOff(freq, targetFreq) {
   return 1200 * Math.log2(freq / targetFreq);
 }
 
-// Delegado a afinadorHandler
 export function noteToFrequency(noteName) {
-  return afinadorHandler.noteToFrequency(noteName);
-}
   const notes = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
   const match = noteName.match(/^([A-G]#?)(\d)$/);
   if (!match) {
@@ -295,19 +284,13 @@ export function noteToFrequency(noteName) {
   return 440 * Math.pow(2, semitonesFromA4 / 12);
 }
 
-// Delegado a afinadorHandler
 export function frequencyToMidi(freq) {
-  return afinadorHandler.frequencyToMidi(freq);
-}
   // A1: sin guarda, freq=0 devolvía -Infinity y contaminaba los promedios.
   if (!Number.isFinite(freq) || freq <= 0) return null;
   return Math.round(69 + 12 * Math.log2(freq / 440));
 }
 
-// Delegado a afinadorHandler
 export function midiToNoteName(midi) {
-  return afinadorHandler.midiToNoteName(midi);
-}
   if (!Number.isFinite(midi)) return '--';
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const safe = Math.round(midi);
@@ -316,10 +299,7 @@ export function midiToNoteName(midi) {
   return `${name}${octave}`;
 }
 
-// Delegado a afinadorHandler
 export function frequencyToNoteName(freq) {
-  return afinadorHandler.frequencyToNoteName(freq);
-}
   if (!freq || freq <= 0) return '--';
   return midiToNoteName(frequencyToMidi(freq));
 }
@@ -882,9 +862,49 @@ export class AfinadorVisual {
 // CONTROL DE GRABACIÓN
 // ==========================================================
 
-// Delegado a afinadorHandler
 export async function toggleRecording() {
-  return afinadorHandler.toggleRecording();
+  const btn = $('recordBtn');
+  if (!btn) return;
+
+  const btnText = btn.querySelector('.btn-text');
+
+  if (!state.isRecording) {
+    try {
+      state.isRecording = true;
+      if (btnText) btnText.textContent = 'Detener';
+      btn.classList.add('recording');
+      btn.setAttribute('aria-pressed', 'true');
+
+      // Si el usuario pulsa Iniciar antes de que arranque un tono guía
+      // pendiente, cancelarlo: el sonido solo debe salir al elegir nota o al
+      // pulsar "Repetir sonido", nunca al iniciar el micrófono.
+      if (guideStartTimeout) {
+        cancelGuideFlow();
+        resetAfinadorUI();
+      }
+
+      await startAfinador();
+    } catch (error) {
+      console.error('No se pudo iniciar el afinador:', error);
+
+      state.isRecording = false;
+      if (btnText) btnText.textContent = 'Iniciar';
+      btn.classList.remove('recording');
+      btn.setAttribute('aria-pressed', 'false');
+
+      alert('❌ No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'));
+      stopAfinador();
+    }
+  } else {
+    state.isRecording = false;
+    recordingSession++;
+    if (btnText) btnText.textContent = 'Iniciar';
+    btn.classList.remove('recording');
+    btn.setAttribute('aria-pressed', 'false');
+
+    stopAfinador();
+    resetAfinadorUI();
+  }
 }
 
 function resetAfinadorUI() {
@@ -1020,15 +1040,11 @@ function bindAfinadorSelectors() {
 
 // Para que el tono guía suene al elegir nota aunque aún no se haya pulsado
 // Iniciar (el tab Afinador carga perezoso y no hay visual todavía).
-// Delegado a afinadorHandler
 export function initAfinadorUI() {
-  afinadorHandler.initAfinadorUI();
+  bindAfinadorSelectors();
 }
 
-// Delegado a afinadorHandler
 export function destroyAfinador() {
-  afinadorHandler.destroyAfinador();
-}
   // Sin early-return: aunque no haya micro ni visual, pudo quedar sonando el
   // tono guía (p. ej. tras pulsar "Repetir sonido") y hay que detenerlo.
   console.log("🧹 Saliendo del afinador: deteniendo mic y guía.");
@@ -1083,293 +1099,6 @@ function stopAfinador() {
     afinadorVisual = null;
   }
 }
-
-// ==========================================
-// 🎵 AFINADOR HANDLER CLASS
-// ==========================================
-// Encapsula el estado y la lógica del afinador para evitar variables
-// globales sueltas y permitir persistencia de estado entre sesiones.
-// Métodos: toggleRecording(), initAfinadorUI(), destroyAfinador(),
-// stopAfinador(), playGuideTone(), playCheckSound().
-//
-export class AfinadorHandler {
-  constructor() {
-    // Estado interno encapsulado (antes eran variables globales sueltas)
-    this.state = { isRecording: false };
-    this.afinadorVisual = null;
-    this.pitchLoopTimeout = null;
-    this.audioContext = null;
-    this.analyser = null;
-    this.stream = null;
-    this.recordingSession = 0;
-    this.sfxCtx = null;
-    this.sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
-    this.hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
-    this.PITCH_SUSTAIN = {
-      requiredHits: 5,
-      maxHoldMisses: 4,
-      tolerance: 0.06
-    };
-    this.guideStartTimeout = null;
-  }
-
-  // --- MÉTODOS PRINCIPALES ---
-
-  async toggleRecording() {
-    const btn = $('recordBtn');
-    if (!btn) return;
-
-    const btnText = btn.querySelector('.btn-text');
-
-    if (!this.state.isRecording) {
-      try {
-        this.state.isRecording = true;
-        if (btnText) btnText.textContent = 'Detener';
-        btn.classList.add('recording');
-        btn.setAttribute('aria-pressed', 'true');
-
-        // Si el usuario pulsa Iniciar antes de que arranque un tono guía
-        // pendiente, cancelarlo: el sonido solo debe salir al elegir nota o al
-        // pulsar "Repetir sonido", nunca al iniciar el micrófono.
-        if (this.guideStartTimeout) {
-          this.cancelGuideFlow();
-          this.resetAfinadorUI();
-        }
-
-        await this.startAfinador();
-      } catch (error) {
-        console.error('No se pudo iniciar el afinador:', error);
-        this.state.isRecording = false;
-        if (btnText) btnText.textContent = 'Iniciar';
-        btn.classList.remove('recording');
-        btn.setAttribute('aria-pressed', 'false');
-
-        alert('❌ No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'));
-        this.stopAfinador();
-      }
-    } else {
-      this.state.isRecording = false;
-      if (btnText) btnText.textContent = 'Iniciar';
-      btn.classList.remove('recording');
-      btn.setAttribute('aria-pressed', 'false');
-      this.stopAfinador();
-    }
-  }
-
-  initAfinadorUI() {
-    this.bindAfinadorSelectors();
-  }
-
-  destroyAfinador() {
-    // Sin early-return: aunque no haya micro ni visual, pudo quedar sonando el
-    // tono guía (p. ej. tras pulsar "Repetir sonido") y hay que detenerlo.
-    console.log("🧹 Saliendo del afinador: deteniendo mic y guía.");
-    this.state.isRecording = false;
-    this.recordingSession++;
-    const btn = $('recordBtn');
-    const btnText = btn?.querySelector('.btn-text');
-    if (btnText) btnText.textContent = 'Iniciar';
-    btn?.classList.remove('recording');
-    btn?.setAttribute('aria-pressed', 'false');
-    this.stopAfinador();
-    // A2: cerrar el contexto de efectos; se recrea solo con getSfxCtx() cuando
-    // vuelve a hacer falta (antes quedaba suspendido para siempre).
-    if (this.sfxCtx) {
-      this.sfxCtx.close().catch(() => {});
-      this.sfxCtx = null;
-    }
-    this.resetAfinadorUI();
-  }
-
-  stopAfinador() {
-    this.resetSustain();
-    this.resetHPF();
-    // Cancelar también un flujo guía pendiente (mensaje mostrado pero tono aún
-    // no iniciado) y el estado visual del botón "Repetir sonido".
-    this.cancelGuideFlow();
-    this.stopGuideTone();
-    // Suspender (no cerrar) el contexto de efectos para que la guía no siga
-    // sonando en otra pestaña y quede reusable al volver.
-    if (this.sfxCtx && this.sfxCtx.state === 'running') {
-      this.sfxCtx.suspend().catch(() => {});
-    }
-    if (this.pitchLoopTimeout) {
-      clearTimeout(this.pitchLoopTimeout);
-      this.pitchLoopTimeout = null;
-    }
-
-    if (this.stream) {
-      this.stream.getTracks().forEach(t => t.stop());
-      this.stream = null;
-    }
-
-    if (this.audioContext) {
-      this.audioContext.close().catch(() => {});
-      this.audioContext = null;
-    }
-
-    this.analyser = null;
-
-    if (this.afinadorVisual) {
-      this.afinadorVisual.destroy();
-      this.afinadorVisual = null;
-    }
-  }
-
-  cancelGuideFlow() {
-    if (this.guideStartTimeout) {
-      clearTimeout(this.guideStartTimeout);
-      this.guideStartTimeout = null;
-    }
-  }
-
-  stopGuideTone() {
-    if (activeGuide) {
-      try {
-        activeGuide.oscs.forEach(o => { try { o.stop(0); } catch (e) {} });
-        activeGuide.gain.disconnect();
-      } catch (e) {}
-      activeGuide = null;
-    }
-  }
-
-  resetSustain() {
-    this.sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
-  }
-
-  resetHPF() {
-    this.hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
-  }
-
-  resetAfinadorUI() {
-    const btn = $('recordBtn');
-    const btnText = btn?.querySelector('.btn-text');
-    if (btnText) btnText.textContent = 'Iniciar';
-    btn?.classList.remove('recording');
-    btn?.setAttribute('aria-pressed', 'false');
-  }
-
-  // Métodos delegados a funciones originales (mantienen compatibilidad)
-  // Estas funciones usan las variables del handler pero también acceden a
-  // variables legacy para compatibilidad gradual.
-
-  playGuideTone(freq, seconds = 4.5) {
-    if (!freq || freq <= 0) return;
-    try {
-      this.stopGuideTone();
-      const ctx = this.getSfxCtx();
-      if (ctx.state === 'suspended') {
-        try { await ctx.resume(); } catch (e) {}
-      }
-      const t0 = ctx.currentTime + 0.05;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(0.25, t0 + 0.3);
-      gain.gain.setValueAtTime(0.25, t0 + Math.max(0.35, seconds - 0.8));
-      gain.gain.setValueAtTime(0.0001, t0 + seconds);
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const osc2 = ctx.createOscillator();
-      osc2.type = 'triangle';
-      osc2.frequency.value = freq * 2;
-      const g2 = ctx.createGain();
-      g2.gain.value = 0.08;
-      osc.connect(gain);
-      osc2.connect(g2);
-      g2.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t0);
-      osc2.start(t0);
-      osc.stop(t0 + seconds + 0.1);
-      osc2.stop(t0 + seconds + 0.1);
-      activeGuide = { oscs: [osc, osc2], gain };
-      console.log(`🎵 Tono guía: ${this.frequencyToNoteName(freq)} (${freq.toFixed(1)} Hz, ${seconds}s)`);
-    } catch (e) {
-      console.warn('No se pudo reproducir el tono guía:', e);
-    }
-  }
-
-  async playCheckSound() {
-    try {
-      const ctx = this.getSfxCtx();
-      if (ctx.state === 'suspended') {
-        try { await ctx.resume(); } catch (e) {}
-      }
-      const t0 = ctx.currentTime + 0.02;
-      [[880, 0, 0.12], [1318.5, 0.1, 0.22]].forEach(([f, off, dur]) => {
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = f;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.1, t0 + off);
-        gain.gain.linearRampToValueAtTime(0.01, t0 + off + dur);
-        gain.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + off + dur + 0.05);
-      });
-    } catch (e) {
-      console.warn('No se pudo reproducir el check sound:', e);
-    }
-  }
-
-  repeatGuideSound() {
-    // Reproduce el tono guía actual o un tono de check corto
-    if (activeGuide) {
-      // Reiniciar el tono guía actual
-      const freq = activeGuide.oscs[0].frequency.value;
-      this.playGuideTone(freq, 4.5);
-    } else {
-      // tono de check corto por defecto
-      this.playCheckSound();
-    }
-  }
-
-  noteToFrequency(noteName) {
-    const notes = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
-    const match = noteName.match(/^([A-G]#?)(\d)$/);
-    if (!match) {
-      console.warn(`Nota inválida para el afinador: "${noteName}". Se asume E2 (82.41 Hz).`);
-      return 82.41;
-    }
-    const key = match[1];
-    const octave = parseInt(match[2], 10);
-    const semitonesFromA4 = (notes[key] - 9) + (octave - 4) * 12;
-    return 440 * Math.pow(2, semitonesFromA4 / 12);
-  }
-
-  frequencyToMidi(freq) {
-    if (!Number.isFinite(freq) || freq <= 0) return null;
-    return Math.round(69 + 12 * Math.log2(freq / 440));
-  }
-
-  midiToNoteName(midi) {
-    if (!Number.isFinite(midi)) return '--';
-    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const safe = Math.round(midi);
-    const name = names[((safe % 12) + 12) % 12];
-    const octave = Math.floor(safe / 12) - 1;
-    return `${name}${octave}`;
-  }
-
-  frequencyToNoteName(freq) {
-    if (!freq || freq <= 0) return '--';
-    return this.midiToNoteName(this.frequencyToMidi(freq));
-  }
-
-  getSfxCtx() {
-    if (!this.sfxCtx) {
-      this.sfxCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (this.sfxCtx.state === 'suspended') {
-      try { this.sfxCtx.resume(); } catch (e) {}
-    }
-    return this.sfxCtx;
-  }
-}
-
-// Instancia global para que todo el módulo siga usándola
-export const afinadorHandler = new AfinadorHandler();
 
 // ==========================================================
 // LOOP DE DETECCIÓN
