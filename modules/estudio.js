@@ -62,6 +62,224 @@ let tapSyncSource = "auto";
 // Clave para persistencia en sessionStorage (no se pierde al recargar la pestaña)
 const TAP_STORAGE_KEY = "karaokeTrain_tapSync";
 
+// ====================================================================
+// 🗂️ TAPSYNCMANAGER — Gestión de estado y persistencia del tap-sync
+// Encapsula el estado del tap-sync y su persistencia en localStorage.
+// Se sincroniza con las variables legacy del módulo para compatibilidad.
+// ====================================================================
+class TapSyncManager {
+  constructor() {
+    this.tapSyncMode = false;
+    this.tapSyncLines = [];
+    this.tapSyncTimestamps = [];
+    this.tapSyncCurrentIndex = 0;
+    this.tapSyncParts = [];
+    this.currentTapPart = "P1";
+    this.tapSyncModeType = "linea";
+    this.tapSyncSource = "auto";
+    this.tapSyncSession = 0;
+    this.storageKey = TAP_STORAGE_KEY;
+  }
+
+  syncFromLegacy() {
+    this.tapSyncMode = tapSyncMode;
+    this.tapSyncLines = tapSyncLines;
+    this.tapSyncTimestamps = tapSyncTimestamps;
+    this.tapSyncCurrentIndex = tapSyncCurrentIndex;
+    this.tapSyncParts = tapSyncParts;
+    this.currentTapPart = currentTapPart;
+    this.tapSyncModeType = tapSyncModeType;
+    this.tapSyncSource = tapSyncSource;
+    this.tapSyncSession = tapSyncSession;
+  }
+
+  syncToLegacy() {
+    tapSyncMode = this.tapSyncMode;
+    tapSyncLines = this.tapSyncLines;
+    tapSyncTimestamps = this.tapSyncTimestamps;
+    tapSyncCurrentIndex = this.tapSyncCurrentIndex;
+    tapSyncParts = this.tapSyncParts;
+    currentTapPart = this.currentTapPart;
+    tapSyncModeType = this.tapSyncModeType;
+    tapSyncSource = this.tapSyncSource;
+    tapSyncSession = this.tapSyncSession;
+  }
+
+  saveToStorage() {
+    try {
+      this.syncFromLegacy();
+      const payload = {
+        tapSyncMode: this.tapSyncMode,
+        tapSyncLines: this.tapSyncLines,
+        tapSyncTimestamps: this.tapSyncTimestamps,
+        tapSyncCurrentIndex: this.tapSyncCurrentIndex,
+        tapSyncParts: this.tapSyncParts,
+        currentTapPart: this.currentTapPart,
+        tapSyncModeType: this.tapSyncModeType,
+        tapSyncSource: this.tapSyncSource,
+        tapSyncSession: this.tapSyncSession,
+      };
+      localStorage.setItem(this.storageKey, JSON.stringify(payload));
+      return true;
+    } catch (e) {
+      console.warn("⚠️ TapSyncManager: no se pudo guardar en localStorage:", e);
+      return false;
+    }
+  }
+
+  loadFromStorage() {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) return null;
+      const payload = JSON.parse(raw);
+      if (!payload || typeof payload !== "object") return null;
+      this.tapSyncMode = Boolean(payload.tapSyncMode);
+      this.tapSyncLines = Array.isArray(payload.tapSyncLines) ? payload.tapSyncLines : [];
+      this.tapSyncTimestamps = Array.isArray(payload.tapSyncTimestamps) ? payload.tapSyncTimestamps : [];
+      this.tapSyncCurrentIndex = Number.isFinite(payload.tapSyncCurrentIndex) ? payload.tapSyncCurrentIndex : 0;
+      this.tapSyncParts = Array.isArray(payload.tapSyncParts) ? payload.tapSyncParts : [];
+      this.currentTapPart = payload.currentTapPart || "P1";
+      this.tapSyncModeType = payload.tapSyncModeType || "linea";
+      this.tapSyncSource = payload.tapSyncSource || "auto";
+      this.tapSyncSession = Number.isFinite(payload.tapSyncSession) ? payload.tapSyncSession : 0;
+      this.syncToLegacy();
+      return this.tapSyncMode && this.tapSyncTimestamps.length > 0;
+    } catch (e) {
+      console.warn("⚠️ TapSyncManager: no se pudo cargar desde localStorage:", e);
+      return null;
+    }
+  }
+
+  clearStorage() {
+    try { localStorage.removeItem(this.storageKey); } catch (e) {}
+    this.tapSyncMode = false;
+    this.tapSyncLines = [];
+    this.tapSyncTimestamps = [];
+    this.tapSyncCurrentIndex = 0;
+    this.tapSyncParts = [];
+    this.currentTapPart = "P1";
+    this.tapSyncModeType = "linea";
+    this.tapSyncSource = "auto";
+    this.tapSyncSession = 0;
+    this.syncToLegacy();
+  }
+
+  undo() {
+    if (!this.tapSyncMode || this.tapSyncTimestamps.length === 0) return;
+    this.tapSyncTimestamps.pop();
+    this.tapSyncParts.pop();
+    this.tapSyncCurrentIndex = Math.max(0, this.tapSyncCurrentIndex - 1);
+    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    if (player && player.src) {
+      try { player.currentTime = this.tapSyncTimestamps[this.tapSyncCurrentIndex - 1] || 0; } catch (e) {}
+    }
+    updateTapSyncDisplay();
+    this.saveToStorage();
+  }
+
+  validateState() {
+    return this.tapSyncMode && this.tapSyncTimestamps.length > 0;
+  }
+
+  cancel() {
+    this.tapSyncMode = false;
+    this.tapSyncSession++;
+    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    if (player) {
+      try { player.pause(); player.currentTime = 0; } catch (e) {}
+    }
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
+    if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
+    if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
+    this.clearStorage();
+  }
+
+  resume() {
+    this.tapSyncMode = true;
+    this.tapSyncSession++;
+    updateTapSyncDisplay();
+    if ($("tapSyncActive")) $("tapSyncActive").style.display = "block";
+    if ($("tapSyncResult")) $("tapSyncResult").style.display = "none";
+    if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "inline-block";
+    if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "none";
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    if (player && player.src) {
+      try { const p = player.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (e) {}
+    }
+  }
+
+  reattach() {
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    if (player && player.src) {
+      try { const p = player.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (e) {}
+    }
+  }
+
+  recordTap() {
+    if (!this.tapSyncMode) return;
+    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    const now = player && player.src ? player.currentTime : 0;
+    this.tapSyncTimestamps.push(now);
+    this.tapSyncParts.push(this.currentTapPart);
+    this.tapSyncCurrentIndex = this.tapSyncTimestamps.length;
+    updateTapSyncDisplay();
+    this.saveToStorage();
+  }
+
+  updateTapSyncDisplay() {
+    const currentLineEl = $("tapCurrentLine");
+    const progressEl = $("tapProgress");
+    if (currentLineEl && this.tapSyncCurrentIndex < this.tapSyncLines.length) {
+      currentLineEl.textContent = this.tapSyncLines[this.tapSyncCurrentIndex];
+    }
+    if (progressEl) {
+      const tipoUnidad = (this.tapSyncModeType === "palabra") ? "palabras" : "líneas";
+      progressEl.textContent = this.tapSyncCurrentIndex + " / " + this.tapSyncLines.length + " " + tipoUnidad;
+    }
+    if (autoScrollEnabled) {
+      const lyricsTextEl = $("lyricsText");
+      if (lyricsTextEl && this.tapSyncLines.length > 1) {
+        const ratio = this.tapSyncCurrentIndex / (this.tapSyncLines.length - 1);
+        lyricsTextEl.scrollTop = (lyricsTextEl.scrollHeight - lyricsTextEl.clientHeight) * ratio;
+      }
+    }
+  }
+
+  setAutoScroll(enabled) {
+    autoScrollEnabled = Boolean(enabled);
+    return autoScrollEnabled;
+  }
+
+  finish() {
+    this.tapSyncMode = false;
+    this.saveToStorage();
+    return true;
+  }
+
+  get timestamps() {
+    return this.tapSyncTimestamps;
+  }
+
+  getState() {
+    return {
+      index: this.tapSyncCurrentIndex,
+      lineas: this.tapSyncLines,
+      timestamps: this.tapSyncTimestamps,
+      parts: this.tapSyncParts,
+      modo: this.tapSyncModeType,
+      activo: this.tapSyncMode,
+    };
+  }
+}
+
+const tapSyncManager = new TapSyncManager();
+
+
 // Guarda el estado actual del tap-sync usando la clase TapSyncManager
 // Persiste en localStorage (sobrevive al cambiar de tab) en lugar de sessionStorage
 function persistirTapSync() {
