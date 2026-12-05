@@ -222,11 +222,37 @@ class TapSyncManager {
 
   recordTap() {
     if (!this.tapSyncMode) return;
+    // Si ya se completaron todas las líneas, detener la grabación
+    if (this.tapSyncCurrentIndex >= this.tapSyncLines.length) {
+      this.finish();
+      return;
+    }
     const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    if (!player) return;
     const now = player && player.src ? player.currentTime : 0;
+    if (!Number.isFinite(now) || now < 0) return;
+
+    // Taps monótonos con intervalo mínimo: los dobles taps accidentales
+    // generaban palabras de duración 0 o solapadas.
+    const last = this.tapSyncTimestamps.length ? this.tapSyncTimestamps[this.tapSyncTimestamps.length - 1] : -1;
+    const dur = Number(player.duration);
+    if (now < last + 0.05) return;
+    if (Number.isFinite(dur) && dur > 0 && now > dur) return;
+
     this.tapSyncTimestamps.push(now);
     this.tapSyncParts.push(this.currentTapPart);
     this.tapSyncCurrentIndex = this.tapSyncTimestamps.length;
+
+    console.log(
+      "🎵 [estudio.js] TAP REGISTRADO -> Línea " + (this.tapSyncCurrentIndex) + ": \"" + (this.tapSyncLines[this.tapSyncCurrentIndex - 1] || "") + "\" a los " + now.toFixed(2) + "s [" + this.currentTapPart + "]"
+    );
+
+    // Si se completaron todas las líneas, detener automáticamente
+    if (this.tapSyncCurrentIndex >= this.tapSyncLines.length) {
+      this.finish();
+      return;
+    }
+
     updateTapSyncDisplay();
     this.saveToStorage();
   }
@@ -258,6 +284,18 @@ class TapSyncManager {
   finish() {
     this.tapSyncMode = false;
     this.saveToStorage();
+
+    // Limpiar UI y detener audio cuando se terminan las líneas
+    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    if (player) {
+      try { player.pause(); } catch (e) {}
+    }
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
+    if ($("tapSyncResult")) $("tapSyncResult").style.display = "block";
+    if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
+    if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
+    updateTapSyncDisplay();
     return true;
   }
 
