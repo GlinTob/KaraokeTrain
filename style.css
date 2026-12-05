@@ -1855,6 +1855,118 @@ body[data-theme="otono"] {
    con igual especificidad: las base ganaban por orden
    y la barra horizontal del móvil nunca se aplicaba)
 ========================================== */
+/* ==========================================
+   MAZO DE AVATARES (Configuración)
+   Reemplaza el grid de .avatar-card por una pila
+   de cartas con flechas para navegar.
+============================================ */
+
+.avatar-deck {
+  position: relative;
+  width: 170px;
+  height: 250px;
+  margin: 22px auto 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar-deck-stack {
+  position: relative;
+  width: 100%;
+  height: 168px;
+}
+
+.avatar-deck-card {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  border-radius: 12px;
+  padding: 10px 8px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
+  user-select: none;
+  text-align: center;
+  overflow: hidden;
+}
+
+.avatar-deck-card img {
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--bg-main);
+}
+
+.avatar-deck-card.active {
+  z-index: 10;
+  transform: translateX(-50%) scale(1);
+  opacity: 1;
+  border-color: #3b82f6;
+  box-shadow: 0 0 20px rgba(59, 130, 246, 0.35);
+}
+
+.avatar-deck-card:not(.active) {
+  z-index: 1;
+  opacity: 0.55;
+  transform: translateX(-50%) translateY(12px) scale(0.86);
+  pointer-events: none;
+  border-color: rgba(59, 130, 246, 0.12);
+}
+
+.avatar-deck-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 20;
+  transition: background 0.2s, transform 0.1s;
+  user-select: none;
+  line-height: 1;
+}
+
+.avatar-deck-arrow:hover {
+  background: rgba(59, 130, 246, 0.85);
+  transform: translateY(-50%) scale(1.15);
+}
+
+.avatar-deck-arrow.left { left: -12px; }
+.avatar-deck-arrow.right { right: -12px; }
+
+.avatar-deck-counter {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+/* ==========================================
+   RESPONSIVE — DEBE IR AL FINAL DEL ARCHIVO
+   (estaba antes que las reglas base de .app/.sidebar
+    con igual especificidad: las base ganaban por orden
+    y la barra horizontal del móvil nunca se aplicaba)
+============================================ */
 @media (max-width: 768px) {
   .app {
     flex-direction: column;
