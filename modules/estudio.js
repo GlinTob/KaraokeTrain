@@ -2217,17 +2217,6 @@ export async function startTapSync() {
   const activePlayer = (voicePlayer && voicePlayer.src) ? voicePlayer : trackPlayer;
   const textoActivo = (lyricsText && lyricsText.value.trim()) ? lyricsText.value.trim() : (text ? text.value.trim() : "");
 
-  const lyricsText = $("lyricsText");
-  const text = $("text");
-  const voicePlayer = $("selectedVoicePlayer");
-  const trackPlayer = $("player");
-  const methodSelect = $("tapSyncMethodSelect");
-  const modoSeleccionado = methodSelect ? methodSelect.value : "linea";
-  const sourceSelect = $("tapSyncSourceSelect");
-  const fuenteSeleccionada = sourceSelect ? sourceSelect.value : "auto";
-  const activePlayer = (voicePlayer && voicePlayer.src) ? voicePlayer : trackPlayer;
-  const textoActivo = (lyricsText && lyricsText.value.trim()) ? lyricsText.value.trim() : (text ? text.value.trim() : "");
-
   if (!textoActivo) {
     toast("⚠️ Primero escribe, carga o corrige la letra en el área de texto.", "warn");
     return;
