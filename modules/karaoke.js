@@ -166,7 +166,31 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
-  // removed;
+  drawDifficultyBadge(canvas, ctx, pentagramLabel, pentagramTol);
+}
+
+// Insignia de dificultad: el usuario siempre ve el nivel activo y su
+// tolerancia en semitonos, arriba a la derecha del monitor.
+function drawDifficultyBadge(canvas, ctx, label, tol) {
+  try {
+    const txt = `Dificultad: ${label} (±${tol} st)`;
+    ctx.font = "bold 22px Arial";
+    const w = ctx.measureText(txt).width;
+    const pad = 12;
+    const bx = canvas.width - w - pad * 2 - 16;
+    const by = 8;
+    const bh = 36;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, w + pad * 2, bh, 8);
+    else ctx.rect(bx, by, w + pad * 2, bh);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(txt, bx + pad, by + bh / 2);
+    ctx.textBaseline = "alphabetic";
+  } catch (e) {}
 }
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
@@ -175,7 +199,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const DOT_R = 9;
   const ctx = canvas.getContext("2d");
   const pHeight = pBottom - pTop;
-  const pixelsPerSecond = (canvas.width - 150) / 5; // antes /7: speed ~236 px/s (lento); ahora /5: ~372 px/s (más natural para karaoke)
+  const pixelsPerSecond = (canvas.width - 150) / 7;
   const dynLineX = 130 + avatarBlockW;
   const pentagramStartX = 35 + avatarBlockW;
   const noteLabelsX = 28 + avatarBlockW;
@@ -188,7 +212,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const MIN_MIDI = 36; // C2
   const MAX_MIDI = 84; // C6
   const MAJOR_NATURALS = [0, 2, 4, 5, 7, 9, 11];
-  // (escala completa siempre visible por diseño; el FIX #18 evita bombeo)
+  // FIX (pentagrama): la escala completa se dibuja SIEMPRE sobre todo el rango
   // amplio (C2–C6). Antes el rango se adaptaba a las notas y podía colapsar a un
   // único valor (p. ej. solo E2), de modo que "la escala" no salía y solo se veía
   // una nota en una sola línea.
@@ -241,30 +265,18 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-if (seg.start > currentTime || seg.end < currentTime - 30.0) return;
+      if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
       const words = seg.words || [];
       (seg.words || []).forEach(w => {
-// Antes: words only visible when currentTime is between w.start and w.end
-// Now: allow words to be visible as they traverse the pentagram, not just at the red line
-// Remove the strict start/end culling that makes them appear only at the red line
-// if (w.end < currentTime - 1.0 || w.start >= currentTime) return; // commented out: allows traversal visibility
-// But keep minimal culling: hide if word definitely ended long ago
-if (w.end < currentTime - 3.0) return; // solo si terminó hace más de 3s
+        if (w.end < currentTime - 1 || w.start > currentTime + 8) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
-
-// MIDI de la palabra si existe, sino del segmento, sino 60 (Do central)
-const midiInWord = w.midi !== undefined && w.midi !== null ? w.midi : seg.midi;
-const y = midiInWord !== undefined && midiInWord !== null
-  ? midiToY(midiInWord)
-  : seg.renglon !== undefined && seg.renglon !== null
-    ? midiToY(seg.renglon + 48)  // renglon 1→MIDI 48 (C3), renglon 2→MIDI 50, etc.
-  : midiToY(60);
+        if (x < pentagramStartX) return;
+        const y = midiToY(w.midi || seg.midi || 60);
         const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
-const isPast = currentTime > w.end + 1.0; // margen aumentado de 0.3 a 1.0s para que la palabra no desaparezca tan rápido
+        const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
-
-const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord : seg.midi !== undefined && seg.midi !== null ? seg.midi : 60;
+        const targetMidi = w.midi || seg.midi || 60;
 
         // Banda de tolerancia sobre la palabra activa: su ANCHO visual es la
         // dificultad (Fácil ±3 ancha, Difícil ±1 angosta). Se pinta detrás de
@@ -275,11 +287,11 @@ const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord 
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
           ctx.fillRect(x, yT, width, bandH);
-// ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
-// ctx.lineWidth = 1;
-// if (ctx.setLineDash) ctx.setLineDash([6, 4]);
-// ctx.strokeRect(x, yT, width, bandH);
-// if (ctx.setLineDash) ctx.setLineDash([]);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+          ctx.lineWidth = 1;
+          if (ctx.setLineDash) ctx.setLineDash([6, 4]);
+          ctx.strokeRect(x, yT, width, bandH);
+          if (ctx.setLineDash) ctx.setLineDash([]);
         }
 
         let barColor = paleta.barraFutura;
