@@ -17,6 +17,13 @@ let pitchHistoryP1 = [];
 let pitchHistoryP2 = [];
 let karaokePitchP1 = -1;
 let karaokePitchP2 = -1;
+// Suavizado exponencial del punto de voz en el pentagrama (reduce el temblor
+// visual cuando la frecuencia fluctúa levemente entre frames). Valor 0-1,
+// mayor = más suave pero más lento al seguir la voz.
+const PITCH_SMOOTH = 0.35;
+let smoothedPitchP1 = -1;
+let smoothedPitchP2 = -1;
+let smoothedPitchSolo = -1;
 let karaokeDuoSplitMode = false;
 
 let karaokeAudioController = null;
@@ -131,6 +138,18 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   if (typeof currentFreq === "number") karaokePitchP1 = currentFreq;
   if (typeof currentFreq2 === "number") karaokePitchP2 = currentFreq2;
 
+  // Suavizado exponencial del punto de voz para reducir el temblor visual
+  // cuando la frecuencia fluctúa levemente entre frames.
+  const smoothPitch = (stored, current) => {
+    if (typeof current !== "number" || current <= 0) return stored;
+    if (stored < 0) return current;
+    return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
+  };
+  const p1Smoothed = smoothPitch(smoothedPitchP1, karaokePitchP1);
+  const p2Smoothed = smoothPitch(smoothedPitchP2, karaokePitchP2);
+  smoothedPitchP1 = p1Smoothed;
+  smoothedPitchP2 = p2Smoothed;
+
   const paleta = obtenerPaleta(Math.floor((currentTime || 0) * 50) % 360);
   const AVATAR_BLOCK_W = karaokeDuoSplitMode ? 110 : 0;
   // K2: la tolerancia se lee en CADA palabra y en el cálculo del puntaje
@@ -157,11 +176,11 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
     pushPitch(pitchHistoryP1, currentFreq);
     pushPitch(pitchHistoryP2, currentFreq2);
 
-    drawRegion(20, 20 + regionH, karaokePitchP1, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", now, pentagramTol);
-    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, karaokePitchP2, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", now, pentagramTol);
+    drawRegion(20, 20 + regionH, p1Smoothed, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", now, pentagramTol);
+    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, p2Smoothed, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", now, pentagramTol);
   } else {
     pushPitch(pitchHistory, currentFreq);
-    drawRegion(20, canvas.height - 122, karaokePitchP1, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", now, pentagramTol);
+    drawRegion(20, canvas.height - 122, p1Smoothed, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", now, pentagramTol);
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
@@ -315,7 +334,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       // continue (no break): el historial va de viejo a nuevo; las muestras
       // viejas quedan fuera de pantalla pero las recientes sí son visibles.
       if (x < pentagramStartX) continue;
-      const yPos = midiToY(Math.round(12 * Math.log2(f / 440) + 69));
+      const yPos = midiToY(12 * Math.log2(f / 440) + 69);
       if (!started) { ctx.moveTo(x, yPos); started = true; }
       else { ctx.lineTo(x, yPos); }
     }
@@ -325,8 +344,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
 
   // Punto actual: solo con pitch válido y sujeto dentro de la región.
   if (pVal > 0) {
-    const userMidi = Math.round(12 * Math.log2(pVal / 440) + 69);
-    const userY = Math.min(pBottom - DOT_R, Math.max(pTop + DOT_R, midiToY(userMidi)));
+    const userY = Math.min(pBottom - DOT_R, Math.max(pTop + DOT_R, midiToY(12 * Math.log2(pVal / 440) + 69)));
 
     ctx.beginPath();
     ctx.fillStyle = TRAIL;
@@ -2594,6 +2612,9 @@ function limpiarVariablesMonitor() {
   pitchHistoryP2 = [];
   karaokePitchP1 = -1;
   karaokePitchP2 = -1;
+  smoothedPitchP1 = -1;
+  smoothedPitchP2 = -1;
+  smoothedPitchSolo = -1;
   karaokeLoadedLyrics = [];
 }
 
