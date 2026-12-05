@@ -537,8 +537,8 @@ let pitchHistoryP2 = [];
 //let karaokeDuoSplitMode = false;
 
 let karaokeAudioController = null;
-let karaokeStream = null;
-let karaokeStream2 = null;
+//let karaokeStream = null;
+//let karaokeStream2 = null;
 let karaokeChunks = [];
 let karaokeRecordedBlob = null;
 // FIX #24: promesas diferidas para que "Mezclar" espere el blob en vez de
