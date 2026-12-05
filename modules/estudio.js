@@ -173,6 +173,7 @@ class TapSyncManager {
     if (player && player.src) {
       try { player.currentTime = this.tapSyncTimestamps[this.tapSyncCurrentIndex - 1] || 0; } catch (e) {}
     }
+    this.syncToLegacy(); // mantener las variables legacy sincronizadas con el manager
     updateTapSyncDisplay();
     this.saveToStorage();
   }
@@ -390,6 +391,7 @@ export function deshacerUltimoTap() {
   // Usar la clase TapSyncManager si está disponible
   if (tapSyncManager && typeof tapSyncManager.undo === "function") {
     tapSyncManager.undo();
+    persistirTapSync(); // asegurar que el estado deshecho se guarde y quede sincronizado
     return;
   }
 
