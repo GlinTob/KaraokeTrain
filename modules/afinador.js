@@ -876,7 +876,7 @@ export async function toggleRecording() {
       btn.setAttribute('aria-pressed', 'true');
 
       // Si el usuario pulsa Iniciar antes de que arranque un tono guía
-      // cancelado: el sonido solo sale al elegir nota o al procesar el flujo actual
+      // pendiente, cancelarlo: el sonido solo debe salir al elegir nota o al
       // pulsar "Repetir sonido", nunca al iniciar el micrófono.
       if (guideStartTimeout) {
         cancelGuideFlow();
