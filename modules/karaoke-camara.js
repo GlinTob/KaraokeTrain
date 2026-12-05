@@ -86,6 +86,7 @@ export async function loadTrackOptionsInCamara() {
   } catch (e) {
     console.warn("No se pudieron cargar los karaokes en cámara:", e);
   }
+  dibujarPantallaInicial();
 }
 
 export async function loadKaraokeSongCam(id) {
@@ -303,9 +304,22 @@ function programarLoopCamara(sesion) {
   });
 }
 
+function dibujarPantallaInicial() {
+  const canvas = $("karaokeCanvasCam");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const paleta = obtenerPaleta();
+  ctx.fillStyle = paleta.fondo;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const pTop = 20;
+  const pBottom = canvas.height - 122;
+  dibujarPentagrama(ctx, canvas, paleta, pTop, pBottom);
+  dibujarLineaDisparo(ctx, canvas, pTop, pBottom);
+}
+
 async function loopCamara(sesion = loopSession) {
   if (sesion !== loopSession) return;
-  if (!recordingActive) return;
 
   const now = performance.now();
   const track = trackCam;
@@ -485,6 +499,8 @@ export async function detenerCamara() {
   const status = $("karaokeCamaraStatus");
   if (status) status.textContent = camaraBlob ? "✅ Vídeo listo para descargar." : "⏹️ Grabación detenida.";
 }
+
+export { dibujarPantallaInicial };
 
 export async function descargarVideoCamara() {
   if (!camaraBlob) return;
