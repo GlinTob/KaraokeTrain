@@ -79,7 +79,6 @@
         <button id="btnAfinador" type="button">Afinador</button>
         <button id="btnCambiarTono" type="button">Cambiar Tono</button>
         <button id="btnKaraoke" type="button">Karaoke</button>
-        <button id="btnKaraokeCamara" type="button">Karaoke + Cámara</button>
       </nav>
       
       <!-- CONTENIDO -->
@@ -464,49 +463,6 @@
           </div>
         </section>
 
-        <!-- KARAOKE CON CÁMARA -->
-        <section id="karaoke-camara" class="tab">
-          <h1>🎥 KARAOKE + CÁMARA: GRABA TU SESIÓN</h1>
-          <p style="color: var(--text-muted); margin-bottom: 16px;">
-            Selecciona un karaoke, activa tu cámara y graba tu sesión de canto.
-            El vídeo incluye tu voz y la imagen de tu cámara. Usa audífonos para
-            escuchar la pista sin que se cuela en el micrófono.
-          </p>
-
-          <div class="card" style="background: #1a1a1a; padding: 0; border: 2px solid var(--border); overflow: hidden;">
-            <div style="padding: 10px 12px; background: #0f172a; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-              <select id="karaokeTrackSelectCam" aria-label="Selecciona un karaoke" style="padding: 8px 10px; background: var(--bg-main); border: 1px solid #3b82f6; color: white; border-radius: 4px; min-width: 220px;">
-                <option value="">Selecciona un karaoke...</option>
-              </select>
-              <button id="karaokeCamaraCargarBtn" type="button" style="background: #3b82f6; color: white; padding: 8px 14px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold;">Cargar karaoke</button>
-
-              <div class="studio-controls" style="display: flex; gap: 8px; align-items: center;">
-                <button id="karaokeCamaraStart" class="btn-danger" type="button">Iniciar Grabación</button>
-                <button id="karaokeCamaraStop" type="button" disabled>Detener</button>
-                <button id="karaokeCamaraDescargar" type="button" disabled style="background: #a855f7; color: white;">Descargar Vídeo</button>
-              </div>
-            </div>
-
-            <div class="monitor-karaoke" style="background: #1a1a1a; padding: 0; border: 2px solid var(--border); overflow: hidden; position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px;">
-              <div style="display: flex; gap: 12px; align-items: center;">
-                <canvas id="karaokeCanvasCam" width="1800" height="740" style="flex: 1; display: block; border-radius: 12px; min-height: 500px; background: #111827;"></canvas>
-                <video id="videoCamaraPrevia" width="320" height="240" style="width: 320px; height: 240px; border-radius: 8px; border: 2px solid var(--border); background: #000;" muted playsinline></video>
-              </div>
-              <p id="karaokeCamaraStatus" style="color: var(--text-muted); font-size: 13px; margin: 0;">Estado: carga un karaoke y pulsa Iniciar Grabación.</p>
-            </div>
-          </div>
-
-          <div class="card">
-            <h3>Vídeo grabado</h3>
-            <p style="color: var(--text-muted); margin-bottom: 12px;">
-              El archivo incluye la imagen de tu cámara y el audio de tu micrófono.
-              La pista instrumental se reproduce por separado (no queda grabada en el vídeo);
-              úsala con audífonos para evitar que el micrófono la capte.
-            </p>
-            <audio id="karaokeCamaraPreview" controls crossorigin="anonymous" style="width: 100%; margin-top: 10px;"></audio>
-          </div>
-        </section>
-
         <!-- CONFIGURACIÓN -->
         <section id="config" class="tab active">
           <div class="config-header">
@@ -704,6 +660,5 @@
     <script type="module" src="supabase-config.js?v=3"></script>
     <script type="module" src="modules/worklets.js?v=5"></script>
     <script src="script.js?v=17" type="module"></script>
-    <script type="module" src="modules/karaoke-camara.js?v=1"></script>
   </body>
 </html>
