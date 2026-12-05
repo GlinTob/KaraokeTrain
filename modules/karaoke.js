@@ -241,14 +241,16 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
+if (seg.start > currentTime || seg.end < currentTime - 30.0) return;
+      const words = seg.words || [];
       (seg.words || []).forEach(w => {
 // Antes: words only visible when currentTime is between w.start and w.end
 // Now: allow words to be visible as they traverse the pentagram, not just at the red line
 // Remove the strict start/end culling that makes them appear only at the red line
-// if (w.end < currentTime - 1 || w.start >= currentTime) * pixelsPerSecond;
+// if (w.end < currentTime - 1.0 || w.start >= currentTime) return; // commented out: allows traversal visibility
 // But keep minimal culling: hide if word definitely ended long ago
-if (x > pentagramStartX) return;
+if (w.end < currentTime - 3.0) return; // solo si terminó hace más de 3s
+        const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
 
 // MIDI de la palabra si existe, sino del segmento, sino 60 (Do central)
 const midiInWord = w.midi !== undefined && w.midi !== null ? w.midi : seg.midi;
@@ -259,7 +261,7 @@ const y = midiInWord !== undefined && midiInWord !== null
   : midiToY(60);
         const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
         const h = Math.max(10, pHeight / 14);
-const isPast = currentTime > w.end; // margen aumentado de 0.3 a 1.0s para que la palabra no desaparezca tan rápido
+const isPast = currentTime > w.end + 1.0; // margen aumentado de 0.3 a 1.0s para que la palabra no desaparezca tan rápido
         const isActive = !isPast && currentTime >= w.start;
 
 const targetMidi = midiInWord !== undefined && midiInWord !== null ? midiInWord : seg.midi !== undefined && seg.midi !== null ? seg.midi : 60;
