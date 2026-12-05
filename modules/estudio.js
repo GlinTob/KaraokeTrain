@@ -2433,7 +2433,25 @@ export async function startTapSync() {
   const sourceSelect = $("tapSyncSourceSelect");
   const fuenteSeleccionada = sourceSelect ? sourceSelect.value : "auto";
   const activePlayer = (voicePlayer && voicePlayer.src) ? voicePlayer : trackPlayer;
-  const textoActivo = (lyricsText && lyricsText.value.trim()) ? lyricsText.value.trim() : (text ? text.value.trim() : "");
+  let textoActivo = (lyricsText && lyricsText.value.trim()) ? lyricsText.value.trim() : (text ? text.value.trim() : "");
+
+  // Fallback: si el área de texto está vacía pero se cargó una letra desde la
+  // biblioteca (textSegments tiene datos), reconstruir el texto desde allí
+  // para que los taps tengan líneas que sincronizar.
+  if (!textoActivo && Array.isArray(textSegments) && textSegments.length > 0) {
+    const lineas = textSegments
+      .map((seg) => {
+        if (Array.isArray(seg.words) && seg.words.length) {
+          return seg.words.map((w) => (w.text || w.word || "")).join(" ");
+        }
+        return seg.text || seg.word || "";
+      })
+      .filter((line) => line.trim().length > 0);
+    if (lineas.length > 0) {
+      textoActivo = lineas.join("\n");
+      if (lyricsText) lyricsText.value = textoActivo;
+    }
+  }
 
   if (!textoActivo) {
     toast("⚠️ Primero escribe, carga o corrige la letra en el área de texto.", "warn");
@@ -2497,6 +2515,10 @@ export async function startTapSync() {
     restoreTapSyncButtons();
     return;
   }
+
+  // Sincronizar el manager con las variables globales para que
+  // updateTapSyncDisplay() (que usa tapSyncManager) muestre las líneas.
+  tapSyncManager.syncFromLegacy();
 
   updateTapSyncDisplay();
   playerTaps.currentTime = 0;
