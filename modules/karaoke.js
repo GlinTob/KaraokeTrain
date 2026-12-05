@@ -532,9 +532,9 @@ let karaokeLoadedLyrics = [];
 let pitchHistory = [];
 let pitchHistoryP1 = [];
 let pitchHistoryP2 = [];
-let karaokePitchP1 = -1;
-let karaokePitchP2 = -1;
-let karaokeDuoSplitMode = false;
+//let karaokePitchP1 = -1;
+//let karaokePitchP2 = -1;
+//let karaokeDuoSplitMode = false;
 
 let karaokeAudioController = null;
 let karaokeStream = null;
