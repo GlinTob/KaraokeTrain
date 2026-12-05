@@ -4136,8 +4136,11 @@ export async function auditarYCorregirKaraokesExistentes() {
       "¿Descargar copia de seguridad antes de modificar?",
       { okText: "Sí, descargar backup", cancelText: "No, continuar sin backup" }
     );
+
+    // Lista de karaokes con problemas (se usa tanto para backup como para corregir)
+    const aCorregir = resultados.filter((r) => r.tieneProblemas);
+
     if (quiereBackup) {
-      const aCorregir = resultados.filter((r) => r.tieneProblemas);
       descargarBackupKaraokes(aCorregir.map((r) => r.karaoke));
     }
 
