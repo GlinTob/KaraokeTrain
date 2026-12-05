@@ -238,7 +238,7 @@ export class KaraokeRecordingHandler {
 
     this.mediaRecorder.start();
 
-    // Configurar recorder dúo si hay mic 2
+    // Configurar recorder dúo si hay mic 2 y no es modo dúo estricto
     if (this.stream2 && !this.duoSplitMode) {
       this.mediaRecorder2 = new MediaRecorder(this.stream2, {
         mimeType: "audio/webm;codecs=opus",
@@ -547,7 +547,7 @@ export class KaraokeRecordingHandler {
     if (karaokeSelectedTrackBlob instanceof Blob) {
       trackArrayBuffer = await karaokeSelectedTrackBlob.arrayBuffer();
     } else if (typeof karaokeSelectedTrackBlob === "string") {
-      const fetchOptions = /^https?:\/\//i.test(karaokeSelectedTrackBlob) ? { mode: "cors" } : {};
+      const fetchOptions = /^https?:\\/\\//i.test(karaokeSelectedTrackBlob) ? { mode: "cors" } : {};
       const response = await fetch(karaokeSelectedTrackBlob, fetchOptions);
       if (!response.ok) {
         throw new Error(`No se pudo descargar el archivo de audio base (Código: ${response.status})`);
@@ -765,7 +765,7 @@ export class KaraokeRecordingHandler {
   validarYCorregirTiempos(words, tolerancia = 0) {
     // Implementación simplificada - usa la lógica original
     if (!words || !words.length) return { words: [], problemas: [] };
-    
+
     const starts = words.map((s, i) => Number.isFinite(s.start) ? s.start : 0);
     const ends = words.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
     const span = Math.max(...ends) - Math.min(...starts);
@@ -837,7 +837,7 @@ export class KaraokeRecordingHandler {
     const ctx2 = ctx.getContext("2d"); // Simplified - actual implementation uses ctx directly
     const pHeight = 100; // placeholder
     const ctxActual = ctx; // usar ctx directo
-    
+
     const voiceCompressor = ctxActual.createDynamicsCompressor();
     voiceCompressor.threshold.value = -16;
     voiceCompressor.knee.value = 12;
@@ -854,6 +854,10 @@ export class KaraokeRecordingHandler {
     return voiceLevel; // retorno simplificado
   }
 }
+
+// Constantes globales de audio
+const VOICE_WORK_RMS = 0.06;
+const VOICE_LEVEL = 0.55;
 
 // Instancia global para que todo el módulo siga usándola
 export const karaokeRecordingHandler = new KaraokeRecordingHandler();
@@ -876,8 +880,6 @@ let karaokeLoadedLyrics = [];
 let pitchHistory = [];
 let pitchHistoryP1 = [];
 let pitchHistoryP2 = [];
-let karaokePitchP1 = -1;
-let karaokePitchP2 = -1;
 let karaokeDuoP2Active = false;
 let karaokeDuoCombined = false;
 let karaokeFinalizeTimeoutRef = null;
@@ -916,7 +918,7 @@ function normalizeKaraokeSegments(rawSegments = []) {
     }
   }
 
-  const dur = (Number.isFinite(studioTrackId) && studioTrackId > 1)
+  const dur = studioTrackId
     ? studioTrackId
     : Math.max(3, rawSegments.length * 2.4);
   const usable = Math.max(2, dur - 1.0);
@@ -1229,7 +1231,7 @@ function confirmDialog(message, options) {
 karaokeRecordingHandler.updateTextSegments = function(segments) {
   textSegments = segments;
   karaokeLoadedLyrics = segments;
-}
+};
 
 // Funciones legacy que siguen funcionando
 function renderKaraokeLyrics_legacy(segments) {
