@@ -7,7 +7,7 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=5";
-import { getSelectedMicId, getPentagramTolerance, getPentagramDifficultyLabel } from "./config.js?v=9";
+import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=9";
 import { midiToNoteName } from "./afinador.js?v=1";
 
 let textSegments = [];
@@ -133,10 +133,9 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
 
   const paleta = obtenerPaleta(Math.floor((currentTime || 0) * 50) % 360);
   const AVATAR_BLOCK_W = karaokeDuoSplitMode ? 110 : 0;
-  // K2: la tolerancia y la etiqueta se leían en CADA palabra y en la insignia
+  // K2: la tolerancia se lee en CADA palabra y en el cálculo del puntaje
   // (getPentagramTolerance parsea localStorage). Una sola lectura por frame.
   const pentagramTol = getPentagramTolerance();
-  const pentagramLabel = getPentagramDifficultyLabel();
 
   ctx.fillStyle = paleta.fondo;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -166,31 +165,6 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
-  drawDifficultyBadge(canvas, ctx, pentagramLabel, pentagramTol);
-}
-
-// Insignia de dificultad: el usuario siempre ve el nivel activo y su
-// tolerancia en semitonos, arriba a la derecha del monitor.
-function drawDifficultyBadge(canvas, ctx, label, tol) {
-  try {
-    const txt = `Dificultad: ${label} (±${tol} st)`;
-    ctx.font = "bold 22px Arial";
-    const w = ctx.measureText(txt).width;
-    const pad = 12;
-    const bx = canvas.width - w - pad * 2 - 16;
-    const by = 8;
-    const bh = 36;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(bx, by, w + pad * 2, bh, 8);
-    else ctx.rect(bx, by, w + pad * 2, bh);
-    ctx.fill();
-    ctx.fillStyle = "white";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(txt, bx + pad, by + bh / 2);
-    ctx.textBaseline = "alphabetic";
-  } catch (e) {}
 }
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
@@ -287,11 +261,6 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
           ctx.fillRect(x, yT, width, bandH);
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
-          ctx.lineWidth = 1;
-          if (ctx.setLineDash) ctx.setLineDash([6, 4]);
-          ctx.strokeRect(x, yT, width, bandH);
-          if (ctx.setLineDash) ctx.setLineDash([]);
         }
 
         let barColor = paleta.barraFutura;
