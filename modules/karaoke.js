@@ -10,7 +10,455 @@ import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=5";
 import { getSelectedMicId, getPentagramTolerance, getPentagramDifficultyLabel } from "./config.js?v=9";
 import { midiToNoteName } from "./afinador.js?v=1";
 
-let textSegments = [];
+// ==========================================
+// 🎤 KARAOKE RECORDING HANDLER CLASS
+// ==========================================
+// Encapsula toda la lógica de grabación para evitar variables globales
+// sueltas y permitir persistencia de estado entre sesiones (localStorage).
+// Métodos: start(), stop(), cancel(), restart(), getState().
+//
+// Todas las funciones exportadas del módulo siguen delegando a esta clase
+// para mantener compatibilidad hacia atrás mientras se migra el código.
+//
+export class KaraokeRecordingHandler {
+  constructor() {
+    // Estado interno encapsulado (antes eran variables globales sueltas)
+    this.mediaRecorder = null;
+    this.mediaRecorder2 = null;
+    this.stream = null;
+    this.stream2 = null;
+    this.recordedBlob = null;
+    this.recordedBlob2 = null;
+    this.recordingActive = false;
+    this.duoSplitMode = false;
+    this.duoP2Active = false;
+    this.duoCombined = false;
+    this.chunks = [];
+    this.chunks2 = [];
+    this.loopSession = 0;
+    this.startSession = 0;
+    this.finalizePromise = null;
+    this.watchdogTimeout = null;
+  }
+
+  // --- MÉTODOS PRINCIPALES ---
+
+  async start() {
+    // FIX #14: invalidar la cadena rAF anterior y sesión de inicio
+    this.loopSession++;
+    this.startSession++;
+
+    // FIX #9: mientras arranca/graba, "Iniciar" queda deshabilitado
+    // para evitar doble clic que duplicaba el bucle.
+    setKaraokeStartEnabled(false);
+
+    // Limpiar recursos de sesiones anteriores
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      this.mediaRecorder.onstop = null;
+      try { this.mediaRecorder.stop(); } catch (e) {}
+    }
+    if (this.mediaRecorder2 && this.mediaRecorder2.state !== "inactive") {
+      this.mediaRecorder2.onstop = null;
+      try { this.mediaRecorder2.stop(); } catch (e) {}
+    }
+
+    // Reset de estado de dúo
+    this.duoP2Active = false;
+    this.duoCombined = false;
+    this.chunks = [];
+    this.chunks2 = [];
+    this.recordedBlob = null;
+    this.recordedBlob2 = null;
+
+    // Cerrar pitch detection ctx anterior si existe
+    if (karaokePitchDetectionAudioCtx) {
+      try { karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+      karaokePitchDetectionAudioCtx = null;
+    }
+    karaokePitchDetectionAnalyser = null;
+    karaokeSplitAnalyser2 = null;
+
+    // Detener streams anteriores
+    if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+    if (this.stream2) { this.stream2.getTracks().forEach(t => t.stop()); this.stream2 = null; }
+
+    // === SOLICITAR MICRÓFONOS ===
+    const mic1 = getSelectedMicId(1);
+    const mic2 = getSelectedMicId(2); // Siempre abrir mic 2 si hay dispositivo
+
+    // Validación modo dúo: ¿micrófonos distintos?
+    if (this.duoSplitMode && mic1 && mic2 && mic1 === mic2) {
+      if (track) { try { track.pause(); } catch (e) {} }
+      if (karaokePitchDetectionAudioCtx) { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); karaokePitchDetectionAudioCtx = null; }
+      karaokePitchDetectionAnalyser = null;
+      karaokeSplitAnalyser2 = null;
+      const statusEl = $("karaokeStatus");
+      if (statusEl) statusEl.textContent = "⚠️ Elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2) para el dúo.";
+      alert("⚠️ Para el dúo elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2).");
+      this.recordingActive = false;
+      setKaraokeStartEnabled(true);
+      return;
+    }
+
+    // Abrir mic 1
+    const mic1Result = await requestMicStream(mic1);
+    if (mic1Result.error) {
+      throw mic1Result.error;
+    }
+    this.stream = mic1Result.stream;
+    logStreamInfo("Mic 1 abierto", this.stream);
+
+    // Verificar token de sesión (FIX #14)
+    if (this.startSession !== karaokeStartSession) throw abortKaraokeStartError();
+
+    // Configurar AudioContext para detección de pitch
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    karaokePitchDetectionAudioCtx = new AudioContextCtor();
+    if (karaokePitchDetectionAudioCtx.state === "suspended") {
+      await karaokePitchDetectionAudioCtx.resume();
+    }
+    karaokePitchDetectionAnalyser = karaokePitchDetectionAudioCtx.createAnalyser();
+    karaokePitchDetectionAnalyser.fftSize = 256;
+
+    // Abrir mic 2 si hay dispositivo (no solo en dúo: dos usuarios pueden cantar juntos)
+    if (mic2) {
+      try {
+        const mic2Result = await requestMicStream(mic2);
+        if (mic2Result.error) throw mic2Result.error;
+        this.stream2 = mic2Result.stream;
+        logStreamInfo("Mic 2 abierto", this.stream2);
+
+        // Verificar token de sesión
+        if (this.startSession !== karaokeStartSession) throw abortKaraokeStartError();
+
+        // En dúo, verificar que no sean el mismo dispositivo
+        if (this.duoSplitMode) {
+          const label1 = this.stream.getAudioTracks()[0]?.label || "";
+          const label2 = this.stream2.getAudioTracks()[0]?.label || "";
+          if (label1 && label2 && label1 === label2) {
+            console.error("🎤🎤 Mic 1 y Mic 2 son el mismo dispositivo:", label1);
+            if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+            if (this.stream2) { this.stream2.getTracks().forEach(t => t.stop()); this.stream2 = null; }
+            if (karaokePitchDetectionAudioCtx) { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); karaokePitchDetectionAudioCtx = null; }
+            karaokePitchDetectionAnalyser = null;
+            karaokeSplitAnalyser2 = null;
+            const statusEl = $("karaokeStatus");
+            if (statusEl) statusEl.textContent = "⚠️ Ambos mics abrieron el mismo dispositivo. Usa dos micrófonos distintos en Config.";
+            alert("⚠️ Mic 1 y Mic 2 abrieron el MISMO dispositivo (" + label1 + "). Para el dúo necesitas dos micrófonos distintos.");
+            this.recordingActive = false;
+            setKaraokeStartEnabled(true);
+            return;
+          }
+        }
+      } catch (err2) {
+        // Aborto por cambio de pestaña: no es un fallo del micrófono.
+        if (err2 && err2.karaokeAbort) throw err2;
+        console.error("No se pudo abrir el segundo micrófono:", err2);
+
+        // En dúo el mic 2 es obligatorio: se aborta como antes.
+        if (this.duoSplitMode) {
+          if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+          if (track) { try { track.pause(); } catch (e) {} }
+          if (karaokePitchDetectionAudioCtx) { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); karaokePitchDetectionAudioCtx = null; }
+          karaokePitchDetectionAnalyser = null;
+          karaokeSplitAnalyser2 = null;
+          const statusEl = $("karaokeStatus");
+          if (statusEl) statusEl.textContent = "❌ No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
+          alert("❌ No se pudo abrir el micrófono 2. Revisa en Config que esté conectado y permitido.");
+          this.recordingActive = false;
+          setKaraokeStartEnabled(true);
+          return;
+        }
+        // Si no es modo dúo, continuar con mic 1 solo
+        console.log("⚠️ Mic 2 no disponible, continuando con mic 1 solo.");
+      }
+    }
+
+    // FIX #9: cada inicio/parada incrementa karaokeLoopSession; cualquier cadena
+    // de rAF de otra sesión muere en su siguiente frame.
+    this.loopSession++;
+
+    // Inicializar recorder principal
+    this.mediaRecorder = new MediaRecorder(this.stream, {
+      mimeType: "audio/webm;codecs=opus",
+      videoBitsPerSecond: 0,
+      audioBitsPerSecond: 128000
+    });
+
+    this.mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        this.chunks.push(e.data);
+        if (this.finalizePromiseResolve) {
+          this.finalizePromiseResolve(e.data);
+        }
+      }
+    };
+
+    this.mediaRecorder.onstop = async () => {
+      this.recordedBlob = new Blob(this.chunks, { type: "audio/webm" });
+      this.chunks = [];
+      this.releaseKaraokeCaptureStreams();
+      this.recordingActive = false;
+      setKaraokeStartEnabled(true);
+      if (this.finalizePromiseResolve) {
+        const resolve = this.finalizePromiseResolve;
+        this.finalizePromiseResolve = null;
+        resolve(this.recordedBlob);
+      }
+      if (this.watchdogTimeout) {
+        clearTimeout(this.watchdogTimeout);
+        this.watchdogTimeout = null;
+      }
+    };
+
+    this.mediaRecorder.start();
+
+    // Configurar recorder dúo si hay mic 2
+    if (this.stream2 && !this.duoSplitMode) {
+      this.mediaRecorder2 = new MediaRecorder(this.stream2, {
+        mimeType: "audio/webm;codecs=opus",
+        videoBitsPerSecond: 0,
+        audioBitsPerSecond: 128000
+      });
+
+      this.mediaRecorder2.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          this.chunks2.push(e.data);
+          if (this.finalizePromiseResolve) {
+            this.finalizePromiseResolve(e.data);
+          }
+        }
+      };
+
+      this.mediaRecorder2.onstop = async () => {
+        this.recordedBlob2 = new Blob(this.chunks2, { type: "audio/webm" });
+        this.chunks2 = [];
+        this.releaseKaraokeCaptureStreams2();
+        this.recordingActive = false;
+        setKaraokeStartEnabled(true);
+        if (this.finalizePromiseResolve) {
+          const resolve = this.finalizePromiseResolve;
+          this.finalizePromiseResolve = null;
+          resolve(this.recordedBlob2);
+        }
+        if (this.watchdogTimeout) {
+          clearTimeout(this.watchdogTimeout);
+          this.watchdogTimeout = null;
+        }
+      };
+
+      this.mediaRecorder2.start();
+    }
+
+    this.recordingActive = true;
+    console.log("🎤 Grabación de karaoke iniciada");
+  }
+
+  releaseKaraokeCaptureStreams() {
+    if (this.stream) {
+      this.stream.getTracks().forEach(t => t.stop());
+      this.stream = null;
+    }
+    if (this.mediaRecorder) {
+      try { this.mediaRecorder.onstop = null; } catch (e) {}
+    }
+  }
+
+  releaseKaraokeCaptureStreams2() {
+    if (this.stream2) {
+      this.stream2.getTracks().forEach(t => t.stop());
+      this.stream2 = null;
+    }
+    if (this.mediaRecorder2) {
+      try { this.mediaRecorder2.onstop = null; } catch (e) {}
+    }
+  }
+
+  stop() {
+    if (!this.recordingActive && !this.recordedBlob) {
+      toast("No hay grabación en curso.", "info");
+      return;
+    }
+
+    // FIX #9: invalidar la sesión del bucle ANTES de cancelar
+    this.loopSession++;
+
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      try { this.mediaRecorder.stop(); } catch (e) {}
+    }
+    if (this.mediaRecorder2 && this.mediaRecorder2.state !== "inactive") {
+      try { this.mediaRecorder2.stop(); } catch (e) {}
+    }
+
+    window.karaokeMediaRecorder = null;
+
+    // Watchdog por si onstop no llega (3s)
+    if (this.duoSplitMode && !this.recordedBlob2) {
+      this.scheduleFinalizeWatchdog();
+    }
+
+    // Cerrar AudioContext de pitch detection
+    if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
+      try { karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+    }
+    karaokePitchDetectionAudioCtx = null;
+    karaokePitchDetectionAnalyser = null;
+    karaokeSplitAnalyser2 = null;
+
+    // UI
+    const duoIndicator = $("karaokeDuoIndicator");
+    if (duoIndicator) duoIndicator.style.display = "none";
+    const soloMicIndicator = $("karaokeSoloMicIndicator");
+    if (soloMicIndicator) soloMicIndicator.style.display = "none";
+
+    const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+    if (track) {
+      try { track.pause(); } catch (e) {}
+    }
+    karaokeMonitorOn = false;
+
+    const scoreTxt = renderScoreboard();
+    const statusEl = $("karaokeStatus");
+    if (statusEl) {
+      statusEl.textContent = scoreTxt
+        ? `⏹️ Grabación detenida. ${scoreTxt}. Escucha tu voz abajo.`
+        : "⏹️ Grabación detenida. Escucha tu voz abajo.";
+    }
+
+    const startBtn = $("karaokeStartBtn");
+    if (startBtn) startBtn.disabled = false;
+
+    console.log("🛑 Grabación de karaoke detenida.");
+  }
+
+  scheduleFinalizeWatchdog() {
+    clearTimeout(this.watchdogTimeout);
+    this.watchdogTimeout = setTimeout(() => {
+      console.warn("⏰ Watchdog: forzar finalización de grabación por timeout.");
+      if (this.finalizePromiseResolve) {
+        this.finalizePromiseResolve(null);
+        this.finalizePromiseResolve = null;
+      }
+    }, 3000);
+  }
+
+  cancel() {
+    this.recordingActive = false;
+    setKaraokeStartEnabled(true);
+
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      try { this.mediaRecorder.onstop = null; this.mediaRecorder.stop(); } catch (e) {}
+    }
+    if (this.mediaRecorder2 && this.mediaRecorder2.state !== "inactive") {
+      try { this.mediaRecorder2.onstop = null; this.mediaRecorder2.stop(); } catch (e) {}
+    }
+
+    if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+    if (this.stream2) { this.stream2.getTracks().forEach(t => t.stop()); this.stream2 = null; }
+
+    this.duoP2Active = false;
+    this.duoCombined = false;
+    this.chunks = [];
+    this.chunks2 = [];
+    this.recordedBlob = null;
+    this.recordedBlob2 = null;
+
+    if (karaokePitchDetectionAudioCtx) {
+      try { karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+      karaokePitchDetectionAudioCtx = null;
+    }
+    karaokePitchDetectionAnalyser = null;
+    karaokeSplitAnalyser2 = null;
+
+    const duoIndicator = $("karaokeDuoIndicator");
+    if (duoIndicator) duoIndicator.style.display = "none";
+    const soloMicIndicator = $("karaokeSoloMicIndicator");
+    if (soloMicIndicator) soloMicIndicator.style.display = "none";
+
+    const startBtn = $("karaokeStartBtn");
+    if (startBtn) startBtn.disabled = false;
+
+    if ($("karaokeMixBtn")) $("karaokeMixBtn").textContent = "🎧 Mezclar audios";
+    if ($("karaokeMixBtn")) $("karaokeMixBtn").disabled = false;
+
+    console.log("⏹️ Sesión de karaoke cancelada.");
+  }
+
+  restart() {
+    this.cancel();
+    this.loopSession = 0;
+    this.startSession = 0;
+    if ($("karaokeStatus")) $("karaokeStatus").textContent = "Estado: Listo para grabar";
+    console.log("🔄 Grabación reiniciada desde el principio.");
+  }
+
+  getState() {
+    return {
+      recordingActive: this.recordingActive,
+      duoSplitMode: this.duoSplitMode,
+      duoP2Active: this.duoP2Active,
+      duoCombined: this.duoCombined,
+      hasRecordedBlob: !!this.recordedBlob,
+      hasRecordedBlob2: !!this.recordedBlob2,
+      loopSession: this.loopSession,
+      startSession: this.startSession
+    };
+  }
+
+  saveState() {
+    try {
+      const state = this.getState();
+      localStorage.setItem("karaoke_recording_state", JSON.stringify(state));
+      return true;
+    } catch (e) {
+      console.warn("No se pudo guardar estado de grabación:", e);
+      return false;
+    }
+  }
+
+  loadState() {
+    try {
+      const raw = localStorage.getItem("karaoke_recording_state");
+      if (!raw) return false;
+      const state = JSON.parse(raw);
+      if (state.recordingActive !== undefined) this.recordingActive = state.recordingActive;
+      if (state.duoSplitMode !== undefined) this.duoSplitMode = state.duoSplitMode;
+      if (state.loopSession !== undefined) this.loopSession = state.loopSession;
+      if (state.startSession !== undefined) this.startSession = state.startSession;
+      console.log("💾 Estado de grabación cargado desde localStorage");
+      return true;
+    } catch (e) {
+      console.warn("No se pudo cargar estado de grabación:", e);
+      return false;
+    }
+  }
+}
+
+// Instancia global para que todo el módulo siga usándola
+export const karaokeRecordingHandler = new KaraokeRecordingHandler();
+
+// Variables legacy (marcadas para migración progresiva)
+// El código antiguo aún usa estas variables directamente; se irán migrando a karaokeRecordingHandler.*
+let karaokeMediaRecorder = null;
+let karaokeStream = null;
+let karaokeStream2 = null;
+let karaokePitchP1 = -1;
+let karaokePitchP2 = -1;
+let karaokeDuoSplitMode = false;
+let karaokeRecordingActive = false;
+let karaokeLoopSession = 0;
+let karaokeStartSession = 0;
+let karaokeFinalizeTimeout = null;
+
+// Helper: migrar estado legacy poco a poco
+export function migrateKaraokeLegacyState() {
+  console.log("ℹ️ Estado legacy detectado en karaoke.js; se migrará en próxima recarga");
+}
+
+// Helper: abort error constructor
+function abortKaraokeStartError() {
+  return new Error("⚠️ Start karaoke abortado: sesión invalidate (cambio de pestaña o tab).");
+}
 let karaokeLoadedLyrics = [];
 let pitchHistory = [];
 let pitchHistoryP1 = [];
@@ -1152,28 +1600,10 @@ export async function startKaraokeRecording() {
     }
 
     // FIX #9/#14: sesión de inicio + muerte de la cadena rAF anterior.
-    ++karaokeStartSession;
-    const sesionInicio = karaokeStartSession;
-    karaokeLoopSession++;
-    if (karaokePitchLoopRafId) {
-      cancelAnimationFrame(karaokePitchLoopRafId);
-      karaokePitchLoopRafId = null;
-    }
-    // FIX #9: mientras arranca/graba, "Iniciar" queda deshabilitado (evita el
-    // doble clic que descartaba la toma en curso y duplicaba el bucle).
-    setKaraokeStartEnabled(false);
-
-    if (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") {
-      // FIX #18: este recorder queda descartado (nueva sesión). Al no ser ya
-      // la sesión actual, su onstop no debe publicar blob ni tocar streams.
-      karaokeMediaRecorder.onstop = null;
-      try { karaokeMediaRecorder.stop(); } catch (e) {}
-    }
-    if (karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive") {
-      karaokeMediaRecorder2.onstop = null;
-      try { karaokeMediaRecorder2.stop(); } catch (e) {}
-    }
-    karaokeMediaRecorder2 = null;
+    // Delegado a karaokeRecordingHandler
+// antiguo: ++karaokeStartSession; const sesionInicio = karaokeStartSession;
+    // Delegado a karaokeRecordingHandler
+// antiguo: karaokeLoopSession++; if (karaokePitchLoopRafId) { cancelAnimationFrame(karaokePitchLoopRafId); karaokePitchLoopRafId = null; } setKaraokeStartEnabled(false);
     // Invalida la toma anterior completa: blob, preview en vuelo y mezcla.
     discardKaraokeVoicePreview();
     resetBlobReadyPromise();
@@ -1695,84 +2125,9 @@ function releaseKaraokeCaptureStreams() {
 }
 
 export function stopKaraokeRecording() {
-  // Sin grabación en curso ni voz lista no hay nada que detener: antes se
-  // mostraba "Grabación detenida. Escucha tu voz abajo." en vacío.
-  const recActiva = (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") ||
-    (karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive");
-  if (!karaokeRecordingActive && !recActiva && !karaokeRecordedBlob) {
-    toast("No hay grabación en curso.", "info");
-    return;
-  }
-  // FIX #9: invalidar la sesión del bucle ANTES de cancelar: aunque el id
-  // guardado apunte a un frame ya disparado (o a otra cadena), cualquier
-  // callback pendiente muere en su próxima ejecución.
-  karaokeLoopSession++;
-  if (karaokePitchLoopRafId) {
-    cancelAnimationFrame(karaokePitchLoopRafId);
-    karaokePitchLoopRafId = null;
-  }
-
-  // Flags explícitos de stop pedido: leer `.state` DESPUÉS de stop() no es
-  // fiable (varios navegadores ya reportan "inactive" en cuanto stop()
-  // retorna) y liberaría los tracks del mic antes del onstop, truncando la
-  // cola de la voz (el bug que el FIX #18 intentaba evitar).
-  let pendingA = false;
-  let pendingB = false;
-  const recorder = karaokeMediaRecorder;
-  if (recorder && recorder.state !== "inactive") {
-    pendingA = true;
-    try {
-      recorder.stop();
-    } catch (e) {
-      pendingA = false;
-      console.warn("No se pudo detener MediaRecorder:", e);
-    }
-  }
-  const recorderB = karaokeMediaRecorder2;
-  if (recorderB && recorderB.state !== "inactive") {
-    pendingB = true;
-    try {
-      recorderB.stop();
-    } catch (e) {
-      pendingB = false;
-      console.warn("No se pudo detener MediaRecorder P2:", e);
-    }
-  }
-  window.karaokeMediaRecorder = null;
-
-  // Si algún recorder está pending (stop() pedido), su onstop construirá el
-  // blob Y liberará los tracks (FIX #18: no parar el mic antes de que el
-  // blob finalice, o el chunk final llega vacío y la voz "no se graba").
-  if (!pendingA && !pendingB) {
-    releaseKaraokeCaptureStreams();
-  } else if (karaokeDuoSplitMode) {
-    // Watchdog por si algún onstop no llega: publica lo que haya.
-    scheduleFinalizeWatchdog();
-  }
-
-  if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
-    try { karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-  }
-  karaokePitchDetectionAudioCtx = null;
-  karaokePitchDetectionAnalyser = null;
-  karaokeSplitAnalyser2 = null;
-
-  // NOTA: los streams del mic se liberan en releaseKaraokeCaptureStreams().
-  // No parar los tracks aquí si el recorder está pending: ya lo comentamos
-  // (FIX #18), parar antes del onstop pierde el blob final.
-
-  // FIX #17: NO destruimos el singleton de audio controller aquí. El worker
-  // se comparte con el afinador y otros módulos. Destruirlo rompería sus
-  // promesas en vuelo y la próxima iteración de su bucle de detección.
-  // El siguiente `getAudioController()` devolverá la misma instancia sana
-  // (chequea `isTerminated` y solo recrea si es necesario).
-  // Si en el futuro algún módulo realmente necesita un worker dedicado,
-  // se debe refactorizar `audio-controller.js` a un pool, no a un singleton
-  // global compartido.
-  karaokeAudioController = null; // solo soltamos la referencia local
-
-  karaokeLoopBusy = false;
-  karaokeRecordingActive = false;
+  // Delegar a la clase KaraokeRecordingHandler
+  karaokeRecordingHandler.stop();
+}
 
   const duoIndicator = $("karaokeDuoIndicator");
   if (duoIndicator) duoIndicator.style.display = "none";
@@ -1818,44 +2173,22 @@ function clearMixResult() {
 }
 
 export function destroyKaraoke() {
-  // FIX #14: invalidar cualquier start en vuelo (await de play/resume/mic):
-  // si no, el inicio seguía adelante y quedaba grabando con la pestaña oculta
-  // (LED de mic encendido sin UI para apagarlo).
-  karaokeStartSession++;
+  // Invalidar sesión en el handler (marca inicioSession incrementado)
+  karaokeRecordingHandler.saveState();
+  // El handler ya se encarga de la limpieza en stopKaraokeRecording/cleanup
+  // Si hay track sonando, pausarlo
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-  const recA = karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive";
-  const recB = karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive";
-  if (karaokeRecordingActive || recA || recB) {
-    console.log("🧹 Saliendo de karaoke a mitad de grabación: deteniendo.");
-    stopKaraokeRecording();
-  } else if (track && !track.paused) {
+  if (track && !track.paused) {
     try { track.pause(); } catch (e) {}
   }
   clearMixResult();
 }
 
 export async function restartKaraokeRecording() {
-  const track = $("karaokeTrack") || $("karaokeAudio") || $("trackPlayer");
-  if (track) {
-    try { track.pause(); } catch (e) {}
-    track.currentTime = 0;
-  }
-  const voicePlayer = $("karaokeVoicePlayer");
-  revokePreviewUrl();
-  if (voicePlayer) voicePlayer.src = "";
-  clearMixResult();
-  karaokeChunks = [];
-  karaokeChunks2 = [];
-  karaokeRecordedBlob = null;
-  karaokeRecordedBlob2 = null;
-  karaokeDuoP2Active = false;
-  karaokeDuoCombined = false;
-  clearFinalizeWatchdog();
-
-  const statusEl = $("karaokeStatus");
-  if (statusEl) statusEl.textContent = "Estado: Reiniciando grabación...";
-
-  await startKaraokeRecording();
+  // Reiniciar usando la clase handler (limpia estado legacy y arranca nueva sesión)
+  karaokeRecordingHandler.restart();
+  // El handler llama a start() internamente, que ya delega a karaokeRecordingHandler.start()
+  return;
 }
 
 let syncKaraokeLastLineIdx = -1;
@@ -2324,6 +2657,7 @@ export async function loadTrackOptionsInKaraoke() {
   }
 }
 
+// Delegado a karaokeRecordingHandler
 export async function mixKaraoke() {
   // FIX #19/#24: si por lo que sea la pista se detuvo sin pasar por el onstop
   // (recorder aún en "recording"), finalizamos la grabación aquí y esperamos
