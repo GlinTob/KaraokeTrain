@@ -34,9 +34,6 @@ async function cleanupTab(tabId) {
     if (tabId === "karaoke") {
       const { destroyKaraoke } = await import("./modules/karaoke.js?v=18");
       if (typeof destroyKaraoke === "function") destroyKaraoke();
-    } else if (tabId === "karaoke-camara") {
-      const { destroyCamara } = await import("./modules/karaoke-camara.js?v=1");
-      if (typeof destroyCamara === "function") destroyCamara();
     } else if (tabId === "afinador") {
       const { destroyAfinador } = await import("./modules/afinador.js?v=1");
       if (typeof destroyAfinador === "function") destroyAfinador();
@@ -105,8 +102,7 @@ export async function showTab(tabId) {
     estudio: "btnEstudio",
     afinador: "btnAfinador",
     "cambiar-tono": "btnCambiarTono",
-    karaoke: "btnKaraoke",
-    "karaoke-camara": "btnKaraokeCamara"
+    karaoke: "btnKaraoke"
   };
 
   const activeBtn = document.getElementById(btnMap[normalizedTabId]);
@@ -185,13 +181,7 @@ export async function showTab(tabId) {
         if (navAhora !== navSeq) return;
         track.dataset.loadedId = kid;
       }
-    } else if (normalizedTabId === "karaoke-camara") {
-      console.log("🎥 [Lazy Load] Inicializando Karaoke + Cámara...");
-      const { loadTrackOptionsInCamara } = await import("./modules/karaoke-camara.js?v=1");
-      if (navAhora !== navSeq) return;
-      if (typeof loadTrackOptionsInCamara === "function") await loadTrackOptionsInCamara();
     }
-    console.log(`✅ [Navegación] Pestaña [${normalizedTabId.toUpperCase()}] cargada y visualizada.`);
   } catch (error) {
     console.error(`❌ [Lazy Load Error] Falló el módulo [${normalizedTabId}]:`, error);
   }
@@ -382,7 +372,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("btnBiblioteca", "click", () => showTab("biblioteca"));
   safeAdd("btnCambiarTono", "click", () => showTab("cambiar-tono"));
   safeAdd("btnKaraoke", "click", () => showTab("karaoke"));
-  safeAdd("btnKaraokeCamara", "click", () => showTab("karaoke-camara"));
   safeAdd("btnConfig", "click", () => showTab("Config"));
 
   // --- EVENTOS AFINADOR ---
@@ -553,31 +542,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof mixKaraoke === "function") mixKaraoke();
   });
 
-  // --- EVENTOS KARAOKE + CÁMARA ---
-  safeAdd("karaokeCamaraCargarBtn", "click", async () => {
-    const { loadKaraokeSongCam } = await import("./modules/karaoke-camara.js?v=1");
-    const select = $("karaokeTrackSelectCam");
-    const id = select ? select.value : "";
-    if (id && typeof loadKaraokeSongCam === "function") {
-      await loadKaraokeSongCam(id);
-      const status = $("karaokeCamaraStatus");
-      if (status) status.textContent = "✅ Karaoke cargado. Listo para grabar.";
-    }
-  });
-  safeAdd("karaokeCamaraStart", "click", async () => {
-    const { iniciarCamara } = await import("./modules/karaoke-camara.js?v=1");
-    if (typeof iniciarCamara === "function") iniciarCamara();
-  });
-  safeAdd("karaokeCamaraStop", "click", async () => {
-    const { detenerCamara } = await import("./modules/karaoke-camara.js?v=1");
-    if (typeof detenerCamara === "function") detenerCamara();
-  });
-  safeAdd("karaokeCamaraDescargar", "click", async () => {
-    const { descargarVideoCamara } = await import("./modules/karaoke-camara.js?v=1");
-    if (typeof descargarVideoCamara === "function") descargarVideoCamara();
-  });
-
-  safeAdd("convertirALineaAPalabraBtn", "click", async () => {
+  // --- EVENTOS AFINADOR ---
     const { convertirLineaAPalabra } = await import("./modules/estudio.js");
     if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
   });
@@ -664,4 +629,3 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   iniciarAplicacion();
-});
