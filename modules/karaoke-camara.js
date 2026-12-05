@@ -1,7 +1,7 @@
 import { $, toast } from "./utils.js";
 import { getAudioController } from "./audio-controller.js";
 import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=9";
-import { getLibraryItemsByIdFromSupabase } from "./biblioteca.js?v=4";
+import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase } from "./biblioteca.js?v=4";
 
 /**
  * MÓDULO KARAOKE CON CÁMARA
