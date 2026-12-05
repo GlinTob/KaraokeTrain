@@ -25,6 +25,8 @@ const micTestState = {
 
 let activeAvatarUser = "P1";
 let settingsInitialized = false;
+// Índice del mazo de avatares por usuario y categoría (clave "P1-superheroes", etc.)
+const deckIndex = {};
 
 // ====================================================================
 // BASE DE DATOS DE AVATARES
@@ -457,41 +459,104 @@ export function renderAvatarGrid(user, categoryKey) {
   if (!gridContainer) return;
 
   const category = AVATAR_CATEGORIES[categoryKey] || AVATAR_CATEGORIES.superheroes;
+  const characters = category.characters;
+  const deckKey = user + "-" + categoryKey;
+
+  let idx = 0;
+  const saved = loadAvatarFromStorage(user);
+  if (saved && saved.category === categoryKey) {
+    const found = characters.findIndex((c) => c.id === saved.id);
+    if (found !== -1) idx = found;
+  }
+  deckIndex[deckKey] = idx;
+
   gridContainer.innerHTML = "";
 
-  const saved = loadAvatarFromStorage(user);
+  const deck = document.createElement("div");
+  deck.className = "avatar-deck";
 
-  // Grid de avatares - tamaño mayor (100x100) y sin categoría escrita
-  // Los tabs de categoría ya están en avatarCategoryTabs{P1/P2} - NO duplicar aquí
-  category.characters.forEach((character) => {
+  const stack = document.createElement("div");
+  stack.className = "avatar-deck-stack";
+
+  const total = characters.length;
+
+  characters.forEach((character, i) => {
     const card = document.createElement("div");
-    const isSelected = saved && saved.id === character.id;
-    card.className = "avatar-card" + (isSelected ? " selected" : "");
+    const isActive = i === idx;
+    card.className = "avatar-deck-card" + (isActive ? " active" : "");
     card.dataset.avatarId = character.id;
-    card.onclick = () => selectAvatar(user, { ...character, category: categoryKey });
-    
-    // Usar imagen si está disponible, sino emoji
-    const avatarImg = character.img ? `<img src="${character.img}" alt="${character.name}" style="width:80px; height:80px; border-radius:8px; object-fit:contain; background:var(--bg-main);" />` : `<div style="width:80px; height:80px; background:var(--bg-main); border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--text-main); font-size:2em;">${(character.name || "?").charAt(0).toUpperCase()}</div>`;
-    
-    card.innerHTML = `
-      <div style="text-align:center; margin:4px 0;">
-        ${avatarImg}
-        <div style="font-size:0.75em; margin-top:4px; color:var(--text-muted);">${character.name}</div>
-      </div>
-    `;
-    gridContainer.appendChild(card);
+
+    if (!isActive) {
+      const distance = Math.abs(i - idx);
+      card.style.zIndex = Math.max(1, 10 - distance);
+      card.style.transform = "translateX(-50%) translateY(" + (10 + distance * 6) + "px) scale(" + (1 - distance * 0.06) + ")";
+      card.style.opacity = 0.5 - distance * 0.08;
+    }
+
+    card.onclick = () => {
+      if (i !== idx) {
+        deckIndex[deckKey] = i;
+        selectAvatar(user, { ...character, category: categoryKey });
+        renderAvatarGrid(user, categoryKey);
+      }
+    };
+
+    const avatarImg = character.img
+      ? "<img src=\"" + character.img + "\" alt=\"" + character.name + "\" style=\"width:72px; height:72px; border-radius:8px; object-fit:contain; background:var(--bg-main);\" />"
+      : "<div style=\"width:72px; height:72px; background:var(--bg-main); border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:2em;\">" + (character.name || "?").charAt(0).toUpperCase() + "</div>";
+
+    card.innerHTML = "<div style=\"text-align:center; margin:4px 0;\">" + avatarImg + "<div style=\"font-size:0.68em; margin-top:5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px;\">" + character.name + "</div></div>";
+    stack.appendChild(card);
   });
+
+  const arrowLeft = document.createElement("button");
+  arrowLeft.type = "button";
+  arrowLeft.className = "avatar-deck-arrow left";
+  arrowLeft.title = "Anterior";
+  arrowLeft.textContent = "\u2039";
+  arrowLeft.onclick = (e) => {
+    e.stopPropagation();
+    let n = deckIndex[deckKey] ?? 0;
+    n = n > 0 ? n - 1 : total - 1;
+    deckIndex[deckKey] = n;
+    selectAvatar(user, { ...characters[n], category: categoryKey });
+    renderAvatarGrid(user, categoryKey);
+  };
+
+  const arrowRight = document.createElement("button");
+  arrowRight.type = "button";
+  arrowRight.className = "avatar-deck-arrow right";
+  arrowRight.title = "Siguiente";
+  arrowRight.textContent = "\u203a";
+  arrowRight.onclick = (e) => {
+    e.stopPropagation();
+    let n = deckIndex[deckKey] ?? 0;
+    n = n < total - 1 ? n + 1 : 0;
+    deckIndex[deckKey] = n;
+    selectAvatar(user, { ...characters[n], category: categoryKey });
+    renderAvatarGrid(user, categoryKey);
+  };
+
+  const counter = document.createElement("div");
+  counter.className = "avatar-deck-counter";
+  counter.textContent = (idx + 1) + " / " + total;
+
+  deck.appendChild(stack);
+  deck.appendChild(arrowLeft);
+  deck.appendChild(arrowRight);
+  deck.appendChild(counter);
+
+  gridContainer.appendChild(deck);
 }
+
+
+
 
 export function selectAvatar(user, character) {
   if (!character || !character.id) return;
 
   const keys = storageKeysForUser(user);
   safeSetItem(keys.avatar, JSON.stringify(character));
-
-  document.querySelectorAll('#avatarGrid' + user + ' .avatar-card').forEach((card) => {
-    card.classList.toggle("selected", card.dataset.avatarId === character.id);
-  });
 
   notifyAvatarChange(user);
 }
