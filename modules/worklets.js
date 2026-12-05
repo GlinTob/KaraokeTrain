@@ -66,10 +66,9 @@ function resolveWorkletUrl(globalKey, relativePath) {
  * @param {BaseAudioContext} audioContext
  * @param {string} url - URL absoluta o relativa del worklet
  * @param {string} processorName - nombre del processor (para logging)
- * @param {number} [timeoutMs=15000] - margen para que addModule resuelva
  * @returns {Promise<void>}
  */
-async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000) {
+async function addModuleOnce(audioContext, url, processorName) {
   if (!audioContext) {
     throw new Error("addModuleOnce: audioContext es requerido.");
   }
@@ -91,8 +90,8 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
   console.log(`🔧 [worklets] Cargando ${processorName} desde ${url}`);
 
   // Timeout: en Safari con MIME/CORS malo addModule puede no resolverse nunca
-  // y bloquear karaoke/cambiar-tono sin mensaje. La vista previa usa un margen
-  // más corto para no dejar al usuario esperando; la mezcla final mantiene 15 s.
+  // y bloquear karaoke/cambiar-tono sin mensaje.
+  const timeoutMs = 15000;
   let timeoutId = null;
   const loadPromise = Promise.race([
     audioContext.audioWorklet.addModule(url),
@@ -138,13 +137,11 @@ export async function loadPitchShifterProcessor(audioContext) {
  * Carga el vocal-gate-processor (limpieza automática de voz del mix karaoke).
  * El `?v=3` hace cache-busting del módulo del worklet al cambiarlo.
  * @param {BaseAudioContext} audioContext
- * @param {number} [timeoutMs=15000] - margen para addModule (la vista previa
- *   usa menos: si el worklet no está listo, publica sin gate en vez de esperar).
  * @returns {Promise<void>}
  */
-export async function loadVocalGateProcessor(audioContext, timeoutMs = 15000) {
+export async function loadVocalGateProcessor(audioContext) {
   const url = new URL("./vocal-gate-processor.js?v=3", import.meta.url).href;
-  return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate, timeoutMs);
+  return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate);
 }
 
 /**
