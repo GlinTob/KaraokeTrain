@@ -549,7 +549,7 @@ function resetBlobReadyPromise() {
   karaokeBlobReadyPromise = new Promise((resolve) => { karaokeBlobReadyResolve = resolve; });
 }
 resetBlobReadyPromise();
-let karaokeMediaRecorder = null;
+//let karaokeMediaRecorder = null;
 // Dúo: segundo micrófono con recorder propio (agnóstico al hardware:
 // USB, 3.5mm o mixto; cada mic conserva su reloj y su encoding).
 let karaokePitchBuf1 = null;
