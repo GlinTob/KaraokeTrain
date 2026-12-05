@@ -564,7 +564,7 @@ let duoPitchTurn = 0;
 // verdad; combinado listo para Mezclar; watchdog por si un onstop no llega.
 let karaokeDuoP2Active = false;
 let karaokeDuoCombined = false;
-let karaokeFinalizeTimeout = null;
+//let karaokeFinalizeTimeout = null;
 let karaokePitchDetectionAudioCtx = null;
 let karaokePitchDetectionAnalyser = null;
 let karaokeSplitAnalyser2 = null;
