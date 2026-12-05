@@ -213,10 +213,13 @@ class TapSyncManager {
   }
 
   reattach() {
+    // Solo reanudar si hay una sesión de taps activa; de lo contrario no
+    // tocar el audio (evita que la voz o pista empiecen a sonar solas al entrar al tab).
+    if (!this.tapSyncMode) return;
     document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
     document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
     const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
-    if (player && player.src) {
+    if (player && player.src && player.paused) {
       try { const p = player.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (e) {}
     }
   }
@@ -3466,7 +3469,6 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
       `✅ ${conVoz} tienen una voz emparejada para analizar.\n` +
       `⚠️ ${sinVoz} no tienen voz emparejada.\n` +
       `✅ Ya están en modo Palabra: ${yaPalabra}.\n\n` +
-      `Se descargará una copia de seguridad antes de modificar.\n\n` +
       `¿Convertir los ${enModoLinea.length} karaokes de línea a palabra?`,
       { okText: "Sí, convertir", cancelText: "Cancelar" }
     );
@@ -3497,7 +3499,14 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
       return;
     }
 
-    descargarBackupKaraokes(aProcesar.map((p) => p.karaoke));
+    // Preguntar si quiere descargar copia de seguridad antes de modificar
+    const quiereBackup = await confirmDialog(
+      "¿Descargar copia de seguridad antes de modificar?",
+      { okText: "Sí, descargar backup", cancelText: "No, continuar sin backup" }
+    );
+    if (quiereBackup) {
+      descargarBackupKaraokes(aProcesar.map((p) => p.karaoke));
+    }
 
     let actualizados = 0;
     let omitidos = plan.length - aProcesar.length;
