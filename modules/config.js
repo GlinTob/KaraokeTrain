@@ -643,7 +643,9 @@ export function getSelectedMicId(micNumber) {
 }
 
 // Dificultad del pentagrama (karaoke): tolerancia en semitonos para que la
-// nota cuente como afinada. Siempre Fácil ±3 semitonos.
+// nota cuente como afinada. Siempre Fácil ±3 semitonos (única dificultad,
+// sin opciones de usuario; se usa internamente para el puntaje y la banda
+// de tolerancia del pentagrama).
 export function getPentagramTolerance() {
   try {
     const level = safeGetItem("karaokeTrain_pentagram") || "facil";
@@ -652,17 +654,6 @@ export function getPentagramTolerance() {
     return 3;
   } catch (e) {
     return 3;
-  }
-}
-
-export function getPentagramDifficultyLabel() {
-  try {
-    const level = safeGetItem("karaokeTrain_pentagram") || "facil";
-    if (level === "facil") return "Fácil";
-    safeSetItem("karaokeTrain_pentagram", "facil");
-    return "Fácil";
-  } catch (e) {
-    return "Fácil";
   }
 }
 
