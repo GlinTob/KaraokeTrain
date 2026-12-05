@@ -2214,7 +2214,14 @@ export async function reprocesarKaraokesExistentes() {
       return;
     }
 
-    descargarBackupKaraokes(aProcesar.map((p) => p.karaoke));
+    // Preguntar si quiere descargar copia de seguridad antes de reprocesar
+    const quiereBackup = await confirmDialog(
+      "¿Descargar copia de seguridad antes de reprocesar?",
+      { okText: "Sí, descargar backup", cancelText: "No, continuar sin backup" }
+    );
+    if (quiereBackup) {
+      descargarBackupKaraokes(aProcesar.map((p) => p.karaoke));
+    }
 
     const idsAProcesar = new Set(aProcesar.map((p) => p.karaoke.id));
     let actualizados = 0;
@@ -4115,7 +4122,6 @@ export async function auditarYCorregirKaraokesExistentes() {
       `✅ ${sinProblemas} están bien.\n` +
       `⚠️ ${conProblemas} tienen ${totalProblemas} problema(s) de tiempo en total.\n\n` +
       `Lista de problemas:\n${listaProblemas.slice(0, 500)}${listaProblemas.length > 500 ? "\n…" : ""}\n\n` +
-      `Se descargará una copia de seguridad antes de modificar.\n\n` +
       `¿Corregir y guardar los ${conProblemas} karaokes con problemas?`,
       { okText: "Sí, corregir y guardar", cancelText: "Cancelar" }
     );
@@ -4125,9 +4131,15 @@ export async function auditarYCorregirKaraokesExistentes() {
       return;
     }
 
-    // Backup antes de modificar
-    const aCorregir = resultados.filter((r) => r.tieneProblemas);
-    descargarBackupKaraokes(aCorregir.map((r) => r.karaoke));
+    // Preguntar si quiere descargar copia de seguridad antes de modificar
+    const quiereBackup = await confirmDialog(
+      "¿Descargar copia de seguridad antes de modificar?",
+      { okText: "Sí, descargar backup", cancelText: "No, continuar sin backup" }
+    );
+    if (quiereBackup) {
+      const aCorregir = resultados.filter((r) => r.tieneProblemas);
+      descargarBackupKaraokes(aCorregir.map((r) => r.karaoke));
+    }
 
     let corregidos = 0;
     let fallidos = 0;
