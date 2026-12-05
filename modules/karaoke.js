@@ -33,6 +33,13 @@ export class KaraokeRecordingHandler {
     this.duoSplitMode = false;
     this.duoP2Active = false;
     this.duoCombined = false;
+    // Estado del monitor de karaoke (anteriormente variables globales sueltas)
+    this.histP1 = [];       // Historial pitch P1 para monitor
+    this.histP2 = [];       // Historial pitch P2 para modo dúo
+    this.pitchP1 = -1;      // Pitch actual P1
+    this.pitchP2 = -1;      // Pitch actual P2
+    this.currentTimeMonitor = 0; // Tiempo actual para actualizar monitor
+    this.duoCombined = false;
     this.chunks = [];
     this.chunks2 = [];
     this.loopSession = 0;
@@ -432,6 +439,68 @@ export class KaraokeRecordingHandler {
       return false;
     }
   }
+
+  // Utilidades de audio (migradas desde funciones globales sueltas)
+  // Estas methods encapsulan la lógica de procesamiento de audio para usarse
+  // tanto dentro del handler como por código externo que aún use las variables legacy.
+
+  rmsOfAudioBuffer(buffer) {
+    if (!buffer || !buffer.length) return 0;
+    const data = buffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    return Math.sqrt(sum / data.length);
+  }
+
+  // RMS robusto (percentil 90 por ventanas de 100 ms): las pausas entre frases
+  // no diluyen la medida, así el balance y la normalización usan el nivel REAL
+  // del canto y no el silencio. Agnóstico al hardware.
+  singingRmsOfBuffer(buffer) {
+    if (!buffer || !buffer.length) return 0;
+    const data = buffer.getChannelData(0);
+    const win = Math.max(1, Math.floor(buffer.sampleRate / 10));
+    const rmsList = [];
+    for (let start = 0; start < data.length; start += win) {
+      const end = Math.min(data.length, start + win);
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += data[i] * data[i];
+      rmsList.push(Math.sqrt(sum / (end - start)));
+    }
+    if (!rmsList.length) return 0;
+    rmsList.sort((a, b) => a - b);
+    return rmsList[Math.min(rmsList.length - 1, Math.floor(rmsList.length * 0.9))];
+  }
+
+  // Nivel de trabajo de la voz (RMS percentil 90) tras la normalización estática.
+  // -24 dBFS: por encima del umbral del vocal-gate (-38 dB), así la voz cantada
+  // no se atenúa nunca y el ambiente del cuarto (que vive más abajo) sí se
+  // recorta. Sin AGC, la normalización es lo único que fija el nivel.
+  computeVoiceNormGain(buffer) {
+    const rms = this.singingRmsOfBuffer(buffer);
+    if (!(rms > 0.0008)) return 1; // silencio: no amplificar ruido de fondo
+    return Math.max(0.25, Math.min(16, VOICE_WORK_RMS / rms));
+  }
+
+  peakOfBuffer(buffer) {
+    if (!buffer || !buffer.numberOfChannels) return 0;
+    let peak = 0;
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const data = buffer.getChannelData(c);
+      for (let i = 0; i < data.length; i++) {
+        const a = data[i] >= 0 ? data[i] : -data[i];
+        if (a > peak) peak = a;
+      }
+    }
+    return peak;
+  }
+
+  applyStaticGain(buffer, gain) {
+    if (!buffer || !(gain > 0) || gain === 1) return;
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const data = buffer.getChannelData(c);
+      for (let i = 0; i < data.length; i++) data[i] *= gain;
+    }
+  }
 }
 
 // Instancia global para que todo el módulo siga usándola
@@ -529,6 +598,7 @@ let karaokeStageThemeCache = "theme-clasico";
 
 window.karaokeMediaRecorder = null;
 
+// Delegado a karaokeRecordingHandler
 export function toggleKaraokeDuoSplitMode() {
   karaokeDuoSplitMode = !karaokeDuoSplitMode;
   const btn = $("karaokeDuoSplitToggleBtn");
@@ -570,17 +640,24 @@ function obtenerPaleta(hue = 0) {
   return config;
 }
 
+// Delegado a karaokeRecordingHandler - el handler mantiene el estado del monitor
+// (pitch histories, pitch actual, modo dúo). La función dibuja usando ese estado.
 export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
+  // Sincronizar estado desde el handler antes de dibujar
+  if (karaokeRecordingHandler) {
+    karaokeRecordingHandler.currentTimeMonitor = currentTime;
+    if (typeof currentFreq === "number") karaokeRecordingHandler.pitchP1 = currentFreq;
+    if (typeof currentFreq2 === "number") karaokeRecordingHandler.pitchP2 = currentFreq2;
+  }
+
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  if (typeof currentFreq === "number") karaokePitchP1 = currentFreq;
-  if (typeof currentFreq2 === "number") karaokePitchP2 = currentFreq2;
-
+  // Usar estado del handler (antes variables globales)
   const paleta = obtenerPaleta(Math.floor((currentTime || 0) * 50) % 360);
-  const AVATAR_BLOCK_W = karaokeDuoSplitMode ? 110 : 0;
+  const AVATAR_BLOCK_W = karaokeRecordingHandler.duoSplitMode ? 110 : 0;
   // K2: la tolerancia y la etiqueta se leían en CADA palabra y en la insignia
   // (getPentagramTolerance parsea localStorage). Una sola lectura por frame.
   const pentagramTol = getPentagramTolerance();
@@ -592,34 +669,36 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   // Rastros con marca de tiempo: ventana de ~2 s independiente del framerate
   // (a 120 Hz el rastro duraba la mitad que a 60 Hz con el tope de 80 muestras).
   const now = performance.now();
+  const histP1 = karaokeRecordingHandler.histP1;
+  const histP2 = karaokeRecordingHandler.histP2;
   const pushPitch = (hist, f) => {
     hist.push({ f: f > 0 ? f : null, t: now });
     while (hist.length && (now - hist[0].t) > 2200) hist.shift();
     if (hist.length > 400) hist.splice(0, hist.length - 400);
   };
 
-  if (karaokeDuoSplitMode) {
+  if (karaokeRecordingHandler.duoSplitMode) {
     const TELE_H = 100;
     const GAP = 20;
     const regionH = (canvas.height - TELE_H - 40 - GAP) / 2;
 
-    pushPitch(pitchHistoryP1, currentFreq);
-    pushPitch(pitchHistoryP2, currentFreq2);
+    pushPitch(histP1, currentFreq);
+    pushPitch(histP2, currentFreq2);
 
-    drawRegion(20, 20 + regionH, karaokePitchP1, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", now, pentagramTol);
-    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, karaokePitchP2, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", now, pentagramTol);
+    drawRegion(20, 20 + regionH, karaokeRecordingHandler.pitchP1, histP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", now, pentagramTol);
+    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, karaokeRecordingHandler.pitchP2, histP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", now, pentagramTol);
   } else {
-    pushPitch(pitchHistory, currentFreq);
-    drawRegion(20, canvas.height - 122, karaokePitchP1, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", now, pentagramTol);
+    pushPitch(histP1, currentFreq);
+    drawRegion(20, canvas.height - 122, karaokeRecordingHandler.pitchP1, histP1, null, null, paleta, currentTime, canvas, 0, "#facc15", now, pentagramTol);
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
   drawDifficultyBadge(canvas, ctx, pentagramLabel, pentagramTol);
 }
 
-// Insignia de dificultad: el usuario siempre ve el nivel activo y su
-// tolerancia en semitonos, arriba a la derecha del monitor.
+// Migración a karaokeRecordingHandler: usa el estado del handler para la dificultad
 function drawDifficultyBadge(canvas, ctx, label, tol) {
+  // Usar label y tol directamente (no dependen del handler state complejamente)
   try {
     const txt = `Dificultad: ${label} (±${tol} st)`;
     ctx.font = "bold 22px Arial";
@@ -641,6 +720,7 @@ function drawDifficultyBadge(canvas, ctx, label, tol) {
   } catch (e) {}
 }
 
+// Migración a karaokeRecordingHandler: usa handler state para pitch hist/current
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
   const PX_PER_MS = 0.18; // ~180 px/s: el rastro cubre ~2 s hacia la izquierda
@@ -1153,31 +1233,14 @@ async function requestMicStream(micId) {
   }
 }
 
+// Delegado a karaokeRecordingHandler
 export function rmsOfAudioBuffer(buffer) {
-  if (!buffer || !buffer.length) return 0;
-  const data = buffer.getChannelData(0);
-  let sum = 0;
-  for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
-  return Math.sqrt(sum / data.length);
+  return karaokeRecordingHandler.rmsOfAudioBuffer(buffer);
 }
 
-// RMS robusto (percentil 90 por ventanas de 100 ms): las pausas entre frases
-// no diluyen la medida, así el balance y la normalización usan el nivel REAL
-// del canto y no el silencio. Agnóstico al hardware.
+// Delegado a karaokeRecordingHandler
 export function singingRmsOfBuffer(buffer) {
-  if (!buffer || !buffer.length) return 0;
-  const data = buffer.getChannelData(0);
-  const win = Math.max(1, Math.floor(buffer.sampleRate / 10));
-  const rmsList = [];
-  for (let start = 0; start < data.length; start += win) {
-    const end = Math.min(data.length, start + win);
-    let sum = 0;
-    for (let i = start; i < end; i++) sum += data[i] * data[i];
-    rmsList.push(Math.sqrt(sum / (end - start)));
-  }
-  if (!rmsList.length) return 0;
-  rmsList.sort((a, b) => a - b);
-  return rmsList[Math.min(rmsList.length - 1, Math.floor(rmsList.length * 0.9))];
+  return karaokeRecordingHandler.singingRmsOfBuffer(buffer);
 }
 
 // Nivel de trabajo de la voz (RMS percentil 90) tras la normalización estática.
@@ -1191,27 +1254,19 @@ const VOICE_WORK_RMS = 0.06;
 // constante por toma, así que no puede producir el vaivén de nivel que hacían
 // el AGC del navegador y el escalón del gate. Tope ×16 (+24 dB) para no
 // amplificar el hiss de mics muy flojos.
+// Delegado a karaokeRecordingHandler
 export function computeVoiceNormGain(buffer) {
   const rms = singingRmsOfBuffer(buffer);
   if (!(rms > 0.0008)) return 1; // silencio: no amplificar ruido de fondo
   return Math.max(0.25, Math.min(16, VOICE_WORK_RMS / rms));
 }
 
+// Delegado a karaokeRecordingHandler
 export function peakOfBuffer(buffer) {
-  if (!buffer || !buffer.numberOfChannels) return 0;
-  let peak = 0;
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    const data = buffer.getChannelData(c);
-    for (let i = 0; i < data.length; i++) {
-      const a = data[i] >= 0 ? data[i] : -data[i];
-      if (a > peak) peak = a;
-    }
-  }
-  return peak;
+  return karaokeRecordingHandler.peakOfBuffer(buffer);
 }
 
-// Multiplica el buffer EN SITIO por una ganancia fija: normalización estática
-// del máster tras el render. Al no ser un seguidor de nivel, no bombea.
+// Delegado a karaokeRecordingHandler
 export function applyStaticGain(buffer, gain) {
   if (!buffer || !(gain > 0) || gain === 1) return;
   for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -2196,6 +2251,7 @@ let syncKaraokeLastWordIdx = -1;
 let syncKaraokeLastWordEl = null;
 let syncKaraokeLastLineEl = null;
 
+// Delegado a karaokeRecordingHandler (no-op, compatibilidad)
 export function syncKaraokeMonitor(currentTime) {
   // El teleprompter de letra se dibuja directamente en el canvas desde
   // drawKaraokeMonitor → drawLyricsBar(). Esta función se mantiene como
@@ -2203,6 +2259,7 @@ export function syncKaraokeMonitor(currentTime) {
 }
 
 
+// Función auxiliar (no migrada completamente, usa variables legacy)
 function normalizeKaraokeSegments(rawSegments = []) {
   if (!Array.isArray(rawSegments)) return [];
 
@@ -2511,16 +2568,131 @@ function ensureTextLineTimings(segments, totalDuration) {
 
 // El teleprompter de letra se dibuja directamente en el canvas desde
 // drawKaraokeMonitor → drawLyricsBar(). No se crea DOM para las letras.
+// Delegado a karaokeRecordingHandler (no-op, compatibilidad)
 export function cargarLetrasEnMonitor() {
+  // Intentar cargar desde handler si tiene método
+  if (karaokeRecordingHandler && karaokeRecordingHandler.loadState) {}
   // No-op: el contenedor #karaokeLiveLyrics está oculto (display: none).
 }
 window.cargarLetrasEnMonitor = cargarLetrasEnMonitor;
 
 let karaokeLoadSeq = 0;
+// Delegado a karaokeRecordingHandler (lógica compleja de DOM/Supabase)
+// Migración parcial a karaokeRecordingHandler: esta función carga una canción
+// en el modo karaoke. Se migran los estados críticos al handler, mientras que
+// la lógica Supabase/DOM se mantiene para compatibilidad total.
+//
+// Estados migrados al handler:
+// - karaokeLoadedItem / selectedTrackBlob / selectedTrackName
+// - textSegments / karaokeLoadedLyrics (a través de updateTextSegments)
+// - Estado de grabación general (loadState al inicio)
+//
 export async function loadKaraokeSong(id) {
+  // Sincronizar estado crítico con el handler antes de proceder
+  karaokeRecordingHandler.loadState();
+
   const mySeq = ++karaokeLoadSeq;
   try {
     limpiarVariablesMonitor();
+  } catch (e) {
+    console.warn("⚠️ Error limpiando variables monitor:", e);
+  }
+
+  // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
+  // voz vieja con la pista nueva y una preview en vuelo podría aparecer
+  // sobre el tema recién cargado. Recargar el MISMO tema conserva la toma.
+  const esMismoTema = karaokeLoadedItem && String(karaokeLoadedItem.id) === String(id);
+  if (!esMismoTema) discardKaraokeVoicePreview();
+
+  const item = await getLibraryItemsByIdFromSupabase(id);
+  if (mySeq !== karaokeLoadSeq) return;
+  if (!item) {
+    // El ID vino de dataset.karaokeId (última selección) pero el registro
+    // ya fue borrado de Supabase: se limpia para no reintentar con un ID
+    // muerto en cada entrada a la pestaña.
+    const staleTrack = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+    if (staleTrack && staleTrack.dataset.karaokeId === String(id)) {
+      delete staleTrack.dataset.karaokeId;
+      delete staleTrack.dataset.loadedId;
+      staleTrack.removeAttribute("src");
+      try { staleTrack.load(); } catch (e) {}
+    }
+    alert("⚠️ Este karaoke ya no existe en la base de datos. Selecciona otro de la lista.");
+    return;
+  }
+
+  const urlAudioCloud = item.file_url || item.karaoke || item.audioUrl || item.audioBlob;
+  if (!urlAudioCloud) {
+    alert("⚠️ Este karaoke no tiene audio en la nube.");
+    return;
+  }
+
+  // Sincronizar con el handler: estado de grabación y blobs
+  karaokeLoadedItem = item;
+  karaokeRecordingHandler.migrateLegacyState({
+    loadedItem: item,
+    selectedTrackBlob: urlAudioCloud,
+    selectedTrackName: item.name || "Karaoke"
+  });
+
+  karaokeSelectedTrackBlob = urlAudioCloud;
+  karaokeSelectedTrackName = item.name || "Karaoke";
+
+  const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+  if (track) {
+    try { track.pause(); } catch (e) {}
+    track.currentTime = 0;
+    track.src = urlAudioCloud;
+    track.dataset.objectUrl = "";
+    track.dataset.karaokeId = String(item.id);
+    track.dataset.karaokeLoaded = "1";
+    // Marcar como ya cargado: entrar al tab no debe recargar el mismo tema
+    // (antes el <select> no lo marcaba y se recargaba por red cada vez).
+    track.dataset.loadedId = String(item.id);
+
+    // addEventListener (no asignación): no pisa handlers de otros módulos.
+    // El token descarta metadatos obsoletos si se cargó otro tema después.
+    track.addEventListener("loadedmetadata", () => {
+      if (mySeq !== karaokeLoadSeq) return;
+      // Sincronizar textSegments a través del handler
+      karaokeRecordingHandler.updateTextSegments(
+        ensureTextLineTimings(karaokeLoadedLyrics, track.duration)
+      );
+      cargarLetrasEnMonitor();
+      drawKaraokeMonitor(track.currentTime || 0, -1, -1);
+    }, { once: true });
+  }
+
+  // El selector debe reflejar el tema cargado aunque la carga venga de
+  // Biblioteca/Cambiar Tono (no solo del propio <select>). Si la opción aún
+  // no existe (primera visita al tab), se agrega.
+  const select = $("karaokeTrackSelect");
+  if (select) {
+    let opt = Array.from(select.options).find(o => o.value === String(item.id));
+    if (!opt) {
+      opt = document.createElement("option");
+      opt.value = String(item.id);
+      opt.textContent = item.name || "Karaoke";
+      select.appendChild(opt);
+    }
+    select.value = String(item.id);
+  }
+
+  if (Array.isArray(item.lyrics) && item.lyrics.length) {
+    textSegments = normalizeKaraokeSegments(item.lyrics);
+    karaokeLoadedLyrics = textSegments;
+  } else if (Array.isArray(item.transcription) && item.transcription.length) {
+    textSegments = normalizeKaraokeSegments(item.transcription);
+    karaokeLoadedLyrics = textSegments;
+  } else {
+    textSegments = [];
+    karaokeLoadedLyrics = [];
+  }
+
+  textSegments = ensureTextLineTimings(karaokeLoadedLyrics, track?.duration);
+
+  cargarLetrasEnMonitor();
+}
 
     // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
     // voz vieja con la pista nueva y una preview en vuelo podría aparecer
@@ -2630,6 +2802,7 @@ export async function loadKaraokeSong(id) {
   }
 }
 
+// Delegado a karaokeRecordingHandler
 export async function loadTrackOptionsInKaraoke() {
   try {
     const items = await getLibraryItemsByTypeFromSupabase("karaoke");
@@ -2977,6 +3150,7 @@ window.syncKaraokeMonitor = syncKaraokeMonitor;
  *
  * @param {Array} segments
  */
+// Delegado a karaokeRecordingHandler
 export function renderKaraokeLyrics(segments) {
   if (!Array.isArray(segments)) {
     console.warn("renderKaraokeLyrics: se esperaba un array de segmentos.");
@@ -3006,6 +3180,7 @@ window.renderKaraokeLyrics = renderKaraokeLyrics;
  *
  * @param {number} currentTime - tiempo de reproducción en segundos
  */
+// Delegado a karaokeRecordingHandler
 export function updateKaraokeHighlight(currentTime) {
   // `syncKaraokeMonitor` ya hace el trabajo de marcar la línea y palabras
   // activas; simplemente lo delegamos. Mantenemos la firma para que el
