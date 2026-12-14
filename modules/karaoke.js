@@ -310,11 +310,9 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.fillStyle = "white";
         ctx.font = `bold ${paleta.tamanoTexto || "15px"} Arial`;
         ctx.textAlign = "center";
-        ctx.textBaseline = "alphabetic";
-        // Offset dinámico: centrar el texto dentro de la barra y evitar que se
-        // recorte en los bordes del staff cuando la nota está muy alta o baja.
-        const textY = y + Math.min(h / 2 + 2, pHeight / 2 - 2);
-        ctx.fillText(w.word || w.text || "", x + width / 2, textY);
+        // "middle": el texto queda exactamente centrado verticalmente en la barra
+        ctx.textBaseline = "middle";
+        ctx.fillText(w.word || w.text || "", x + width / 2, y);
       });
     });
   }
@@ -1938,31 +1936,52 @@ function normalizeKaraokeSegments(rawSegments = []) {
   return rawSegments.map((seg) => {
     const rawWords = Array.isArray(seg.words) ? seg.words : [];
 
-    const words = rawWords.map((w, wordIndex) => {
-      const start = Number.isFinite(w.start)
-        ? w.start
-        : (Number.isFinite(w.startTime) ? w.startTime : 0);
+    // Si el segmento no tiene palabras individuales, dividir el texto en
+    // palabras para que se dibujen barras palabra por palabra en el pentagrama.
+    let words;
+    if (rawWords.length > 0) {
+      words = rawWords.map((w, wordIndex) => {
+        const start = Number.isFinite(w.start)
+          ? w.start
+          : (Number.isFinite(w.startTime) ? w.startTime : 0);
 
-      const nextWord = rawWords[wordIndex + 1];
-      const end = Number.isFinite(w.end)
-        ? w.end
-        : (
-            Number.isFinite(nextWord?.start)
-              ? nextWord.start
-              : Number.isFinite(nextWord?.startTime)
-                ? nextWord.startTime
-                : start + 0.35
-          );
+        const nextWord = rawWords[wordIndex + 1];
+        const end = Number.isFinite(w.end)
+          ? w.end
+          : (
+              Number.isFinite(nextWord?.start)
+                ? nextWord.start
+                : Number.isFinite(nextWord?.startTime)
+                  ? nextWord.startTime
+                  : start + 0.35
+            );
 
-      return {
-        word: w.word || w.text || "",
-        text: w.text || w.word || "",
-        start,
-        end,
-        midi: Number.isFinite(w.midi) ? w.midi : null,
-        parte: w.parte || seg.parte || "P1"
-      };
-    });
+        return {
+          word: w.word || w.text || "",
+          text: w.text || w.word || "",
+          start,
+          end,
+          midi: Number.isFinite(w.midi) ? w.midi : null,
+          parte: w.parte || seg.parte || "P1"
+        };
+      });
+    } else {
+      // Segmento sin palabras: dividir el texto en palabras individuales
+      const txt = (seg.text || "").trim();
+      const palabraTxt = txt.split(/\s+/).filter(Boolean);
+      const segStart = Number.isFinite(seg.start) ? seg.start : 0;
+      const segEnd = Number.isFinite(seg.end) ? seg.end : segStart + 0.5;
+      const dur = Math.max(0.15, segEnd - segStart);
+      const step = dur / Math.max(1, palabraTxt.length);
+      words = palabraTxt.map((t, i) => ({
+        word: t,
+        text: t,
+        start: Math.round((segStart + i * step) * 1000) / 1000,
+        end: Math.round(Math.min(segEnd, segStart + (i + 1) * step) * 1000) / 1000,
+        midi: null,
+        parte: seg.parte || "P1"
+      }));
+    }
 
     const segStart = Number.isFinite(seg.start)
       ? seg.start
@@ -2172,7 +2191,19 @@ function ensureTextLineTimings(segments, totalDuration) {
   const starts = segments.map((s, i) => Number.isFinite(s.start) ? s.start : 0);
   const ends = segments.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
   const span = Math.max(...ends) - Math.min(...starts);
-  if (span >= 0.8) return segments; // ya tienen tiempos reales
+
+  // Verificar si las palabras individuales ya tienen tiempos distintos
+  // (evita destruir tiempos reales de karaokes ya hechos aunque el span de
+  // segmentos sea pequeño). Si al menos una palabra tiene start > 0 y hay
+  // variación entre los starts de las palabras, se consideran tiempos reales.
+  const allWords = segments.flatMap(s => (Array.isArray(s.words) ? s.words : []));
+  const wordStarts = allWords
+    .map(w => Number.isFinite(w.start) ? w.start : null)
+    .filter(s => s !== null && s > 0);
+  const hasVariedWordTimes = wordStarts.length > 1 &&
+    (Math.max(...wordStarts) - Math.min(...wordStarts)) > 0.1;
+
+  if (span >= 0.8 || hasVariedWordTimes) return segments; // ya tienen tiempos reales
 
   const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
     ? totalDuration
