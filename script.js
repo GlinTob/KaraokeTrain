@@ -531,9 +531,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof mixKaraoke === "function") mixKaraoke();
   });
 
-  // --- EVENTOS AFINADOR ---
+  // --- EVENTOS ESTUDIO (tap-sync) ---
+  safeAdd("convertirALineaAPalabraBtn", "click", async () => {
     const { convertirLineaAPalabra } = await import("./modules/estudio.js");
     if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
+  });
   });
 
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
