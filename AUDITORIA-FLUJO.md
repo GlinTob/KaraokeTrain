@@ -149,7 +149,7 @@
 
 **H24 — `AGENTS.md` desactualizado (documentación, no código)**
 - **Causa:** (1) describe `vocal-gate-processor.js?v=2` — el código usa **`?v=3`** (`worklets.js:143`, verificado); (2) dice que `config.js` tiene `EMOJI_OPTIONS` (96 emojis) — **no existe en ningún archivo** (grep = 0) y `window.getAvatarForUser` (`config.js:600–608`) no devuelve `emoji1/emoji2`, campos que `karaoke.js:393–394` lee → el monitor karaoke **siempre usa los emojis por defecto** (P1 `⚛️/🤖`, P2 `🐱/🤔`); (3) la cadena de `mixKaraoke` documentada ya no existe (la real está en `karaoke.js:2457–2534` y en `ARQUITECTURA.md` §5.2). Sin riesgo funcional, pero conviene alinear para no "corregir" código bueno por error.
-- **Estado:** los 3 puntos **corregidos en `AGENTS.md` el 2026-12-14** (reescritura en UTF-8 correcto); el gap de `emoji1/emoji2` sigue pendiente de decisión (§4).
+- **Estado:** los 3 puntos **corregidos en `AGENTS.md` el 2026-12-14** (reescritura en UTF-8 correcto); el gap de `emoji1/emoji2` **cerrado el mismo día** (decisión: emojis fijos, ver §4).
 
 **H25 — `karaokeLiveLyrics`: DOM faltante (feature muerta)** *(detectado en la auditoría cruzada; **opción b aplicada**)*
 - **Ubicación:** referencias en `script.js` (`applyKaraokeTheme`, antes 323–335), `config.js` → `inicializarEscenarioDesdeMemoria()` (antes 284–286 y 293–296), `karaoke.js:2169` (comentario falso) y listener `karaokeThemeChanged` de `karaoke.js` (antes 2682–2686); listado como ID existente del tab Karaoke en `ARQUITECTURA.md` §4.2.
@@ -185,7 +185,7 @@
 13. **`karaoke.js:1740` (H19):** mover el `close()` del contexto de captura al `onstop` cuando no haya pendientes (opcional/posible).
 14. **`karaoke.js:103/26` (H17, H18):** reset de `smoothedPitch*` en el toggle y borrar `smoothedPitchSolo`.
 15. **Limpieza:** `script.js:625–626` (H20), `estudio.js:427–429` (H13), código muerto de tap-sync (H22), `alert()` → `toast()` por lotes (H23), `libraryStoppingIntencionalmente` (H21, opcional).
-16. **Documentación (H24):** corregir `AGENTS.md` (borrar `EMOJI_OPTIONS`; reconciliar `vocal-gate ?v=2` vs `?v=3`; actualizar la cadena de `mixKaraoke`) — solo si el usuario lo pide; decidir si el gap `emoji1/emoji2` del monitor se implementa o se documenta como fuera de alcance.
+16. **Documentación (H24):** ~~corregir `AGENTS.md`~~ **hecho 2026-12-14** (reescritura UTF-8 + `EMOJI_OPTIONS` borrado + `vocal-gate ?v=3` + cadena `mixKaraoke` real). Gap `emoji1/emoji2`: **decidido = emojis fijos** y aplicado en `karaoke.js` (ver §4).
 17. **Verificación final:** `node --check` en cada archivo modificado; smoke test en navegador (carga sin toast fantasma, botón "Convertir a palabras (voz)" operativo, tab Afinador responde al cambiar nota tras "Detener", reinicio sin LED de mic huérfano).
 18. **Deploy:** entregar los archivos al usuario para que los suba él mismo a GitHub/Vercel (no commitear ni pushear desde aquí).
 
@@ -193,7 +193,7 @@
 
 ## 4. Pendientes por profundizar
 
-- **Emoji1/emoji2 del monitor karaoke:** `window.getAvatarForUser` no devuelve esos campos y `EMOJI_OPTIONS` no existe. Falta decidir: ¿implementar la selección de emojis (con las 96 opciones documentadas) o documentarlo como fuera de alcance? Requiere diseño de UI en el tab Config.
+- **Emoji1/emoji2 del monitor karaoke — RESUELTO (2026-12-14):** decisión del usuario = **emoticonos fijos** (P1 `⚛️/🤖`, P2 `🐱/🤔`). `drawAvatarBlock()` de `karaoke.js` ahora los tiene hardcodeados (se eliminó la lectura muerta `info.emoji1/emoji2`); `EMOJI_OPTIONS` nunca existió (grep = 0) y `getAvatarForUser` no devuelve esos campos. No hay selector de UI; si en el futuro se quiere personalización, requiere diseño en el tab Config.
 - **Proxy `/api/db/*` en Vercel:** opción elegida para el warning CORS de `Authorization`, **no implementada**. Todas las llamadas pasan por `db` de `biblioteca.js`/`cloudflare-storage.js` (mismo cliente), así que el cambio se centraliza, pero toca `vercel.json` + un endpoint nuevo — fuera del alcance de esta auditoría (solo lectura).
 - **Tests auditivos de micrófono:** los criterios del harness (`npm.cmd test`) cubren el pitch-shifter sin browser; el comportamiento auditivo real (gate, cadena de limpieza, latencia) solo se puede validar con el usuario en el navegador. Conviene una prueba manual con el checklist del §3 paso 17.
 - **`alert()` → `toast()`:** inventario completo en **H23** (26 usos en 5 archivos); migración pendiente por lotes (bajo riesgo, no bloquea nada).
