@@ -13,7 +13,6 @@ export const state = {
 // `estudio.js`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
 // (que retorna el valor actualizado) para evitar desincronización en hot-reload
 // o reimportaciones del módulo.
-const allKaraokeThemes = ["theme-clasico", "theme-moderno", "theme-disco", "theme-acustico", "theme-fiesta", "theme-retrowave"];
 
 // ============================================
 // 🚀 ENRUTADOR DINÁMICO Y DESCARGA BAJO DEMANDA (LAZY IMPORT)
@@ -320,19 +319,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.documentElement.setAttribute("data-theme", temaGuardado);
   document.body.setAttribute("data-theme", temaGuardado);
 
-  function applyKaraokeTheme() {
-    let theme = "theme-clasico";
-    try {
-      theme = localStorage.getItem("karaokeTrain_stage") || "theme-clasico";
-    } catch (e) {}
-    const monitor = $("karaokeLiveLyrics");
-    if (monitor) {
-      monitor.classList.remove(...allKaraokeThemes);
-      monitor.classList.add(theme);
-    }
-  }
-
-  applyKaraokeTheme();
+  // El tema/escenario del karaoke no aplica clases a un teleprompter DOM:
+  // el escenario se refleja en el canvas (paleta por frame) vía
+  // karaokeStageThemeCache y en el evento "karaokeThemeChanged".
 
   const karaokePlayer = $("karaokeTrack") || $("trackPlayer");
   if (karaokePlayer) {
