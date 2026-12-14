@@ -281,19 +281,11 @@ function selectKaraokeStage(stageId) {
 }
 
 export function inicializarEscenarioDesdeMemoria() {
-  const contenedorKaraoke =
-    document.getElementById("karaokeLiveLyrics") ||
-    document.querySelector(".karaoke-lyrics");
-
-  let temaGuardado = safeGetItem("karaokeTrain_stage") || "theme-clasico";
-  if (temaGuardado === "undefined" || !temaGuardado) temaGuardado = "theme-clasico";
-
   renderKaraokeThemeGrid();
-
-  if (contenedorKaraoke) {
-    KARAOKE_STAGES.forEach((tema) => contenedorKaraoke.classList.remove(tema.id));
-    contenedorKaraoke.classList.add(temaGuardado);
-  }
+  // El escenario no se aplica a un contenedor DOM (#karaokeLiveLyrics ya no
+  // existe): el tema se refleja en el canvas del monitor (paleta por frame) y
+  // en las cards del grid, que leen "karaokeTrain_stage" por su cuenta. La
+  // clase al contenedor era un no-op con selectores siempre nulos (H25).
 }
 
 // ====================================================================

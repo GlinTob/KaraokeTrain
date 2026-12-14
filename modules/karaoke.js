@@ -2166,7 +2166,7 @@ function ensureTextLineTimings(segments, totalDuration) {
 // El teleprompter de letra se dibuja directamente en el canvas desde
 // drawKaraokeMonitor → drawLyricsBar(). No se crea DOM para las letras.
 export function cargarLetrasEnMonitor() {
-  // No-op: el contenedor #karaokeLiveLyrics está oculto (display: none).
+  // No-op deliberado: no se crea DOM para las letras (ver comentario arriba).
 }
 window.cargarLetrasEnMonitor = cargarLetrasEnMonitor;
 
@@ -2671,19 +2671,13 @@ export function updateKaraokeHighlight(currentTime) {
 }
 window.updateKaraokeHighlight = updateKaraokeHighlight;
 
-// El escenario elegido en Config se aplica en vivo: actualiza la clase del
-// teleprompter y repinta el canvas (que lee la paleta por frame).
+// El escenario elegido en Config se aplica en vivo: actualiza la caché del
+// tema y repinta el canvas (que lee la paleta por frame).
 window.addEventListener("karaokeThemeChanged", () => {
   try {
-    const temas = ["theme-clasico", "theme-moderno", "theme-disco", "theme-acustico", "theme-fiesta", "theme-retrowave"];
     const tema = localStorage.getItem("karaokeTrain_stage") || "theme-clasico";
     // FIX #22: actualizar la caché para que el siguiente frame use el tema nuevo.
     karaokeStageThemeCache = tema;
-    const live = document.getElementById("karaokeLiveLyrics");
-    if (live) {
-      temas.forEach((t) => live.classList.remove(t));
-      live.classList.add(tema);
-    }
     const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
     drawKaraokeMonitor(track ? track.currentTime || 0 : 0, karaokePitchP1, karaokePitchP2);
   } catch (e) {}
