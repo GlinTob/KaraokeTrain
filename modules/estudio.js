@@ -107,7 +107,6 @@ class TapSyncManager {
 
   saveToStorage() {
     try {
-      this.syncFromLegacy();
       const payload = {
         tapSyncMode: this.tapSyncMode,
         tapSyncLines: this.tapSyncLines,
@@ -251,6 +250,9 @@ class TapSyncManager {
       "🎵 [estudio.js] TAP REGISTRADO -> Línea " + (this.tapSyncCurrentIndex) + ": \"" + (this.tapSyncLines[this.tapSyncCurrentIndex - 1] || "") + "\" a los " + now.toFixed(2) + "s [" + this.currentTapPart + "]"
     );
 
+    // Sincronizar legacy ANTES de persistir para que tapSyncParts quede correcto
+    this.syncToLegacy();
+
     // Si se completaron todas las líneas, detener automáticamente
     if (this.tapSyncCurrentIndex >= this.tapSyncLines.length) {
       this.finish();
@@ -300,6 +302,8 @@ class TapSyncManager {
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
     updateTapSyncDisplay();
+    // Sincronizar legacy al terminar para que finishTapSync lea tapSyncParts correcto
+    this.syncToLegacy();
     return true;
   }
 
