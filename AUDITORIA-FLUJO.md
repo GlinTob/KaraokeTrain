@@ -1,9 +1,11 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B5, M1, M2 aplicados** en `karaoke.js`, `worklets.js`, `afinador.js` y `config.js` (2026-12-14). Pendientes: H1, H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B5, M1, M2 aplicados** en `karaoke.js`, `worklets.js`, `afinador.js` y `config.js` (2026-12-14). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
+>
+> **Estado H1 (2026-12-14):** ✅ **APLICADO** en `script.js` — se restauró el `safeAdd("convertirALineaAPalabraBtn", "click", …)` y el `convertirLineaAPalabra()` ya no se ejecuta automáticamente en cada carga; solo se lanza al hacer clic en el botón. Verificado con `node --check script.js` (exit code 0).
 
 ---
 
@@ -35,6 +37,8 @@
   });   // ← 548 sigue cerrando el DOMContentLoaded
   ```
   **Cuidado:** si solo se envuelve 546-547 sin añadir el `});` extra, el archivo no compila. Verificar con `node --check script.js`.
+
+  **✅ APLICADO (2026-12-14):** el `safeAdd` fue restaurado en `script.js` (líneas 534-538). El botón `convertirALineaAPalabraBtn` ahora responde al clic y `convertirLineaAPalabra()` ya no se ejecuta automáticamente al cargar. `node --check script.js` pasa sin errores.
 
 **H2 — Falta re-validación de sesión tras el último `await` de arranque de grabación**
 - **Ubicación:** `modules/karaoke.js` → `startKaraokeRecording()` — líneas **1484–1523**.
@@ -170,7 +174,7 @@
 
 ## 3. Plan de Acción Sugerido (del más crítico al más simple)
 
-1. **`script.js` 545–548 (H1):** añadir la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {` antes de la 546 y su cierre `});` antes del `});` actual de 548. **No tocar** el resto de la estructura (550–631 puede quedarse a nivel de módulo: funciona). → `node --check script.js`. (pendiente)
+1. **`script.js` 545–548 (H1):** añadir la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {` antes de la 546 y su cierre `});` antes del `});` actual de 548. **No tocar** el resto de la estructura (550–631 puede quedarse a nivel de módulo: funciona). → `node --check script.js`. ✅ **APLICADO** (2026-12-14).
 2. **`karaoke.js:1496` (H2):** re-check `sesionInicio !== karaokeStartSession` tras el `await track.play()`. ✅ **APLICADO**
 3. **`karaoke.js` (H3):** flag `karaokeStartInFlight` con `try/finally` en `startKaraokeRecording()`. ✅ **APLICADO**
 4. **`estudio.js:3466` (H4):** aplicar `escapeHTML()` a los nombres del `sinVozListEl.innerHTML`. (pendiente)
