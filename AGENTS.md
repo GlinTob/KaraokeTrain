@@ -30,3 +30,10 @@
 - `npm` desde PowerShell falla con `npm.ps1` (policy de ejecución): usar **`npm.cmd`**.
 - `separador/` contiene un `.venv` Python (torch/einops) de una herramienta previa: no escanear, no commitear; ignorarlo.
 - `.env` guarda secretos (Supabase URL/key): nunca loguearlos ni incluirlos; `.gitignore` ya los cubre.
+
+## Cambios aplicados (2026-12-14)
+- `modules/karaoke.js`: guard de reentrada `karaokeStartInFlight` en `startKaraokeRecording()` (H3); re-check de sesión tras `await track.play()` (H2); `mixKaraoke()` con guard de reentrada + `btn.disabled` inmediato + `try/finally` + `voiceBlob` local (H5, H16, B2); `loadKaraokeSong()` para toma activa antes de cargar tema (H6); watchdog dúo extendido a no-dúo y no degrada a P1 si `karaokeDuoP2Active` (H8/H9); `onstop` de P1 cierra `karaokePitchDetectionAudioCtx` (H19); borrado `smoothedPitchSolo` (B4); reset `smoothedPitchP1/P2` en toggle Dúo Split y rastro del pentagrama usa el mismo `smoothPitch()` que el punto (B3 + recomendación de smooth); `alert()` → `toast()` (B5); borrada llamada muerta `tryFinalizeDuoVoice()` en onstop P1 (B1); clonar buffer de pitch antes de `detectPitch` (M1); re-check de sesión en `loop()` + `finally` con guard (H10); indentación corregida bloque mic 2 (M2).
+- `modules/worklets.js`: `loadVocalGateProcessor(ctx, timeoutMs = 15000)` y `addModuleOnce(..., timeoutMs)` parametrizables (H7).
+- `modules/afinador.js`: eliminado nullear de `onchange` en `AfinadorVisual.destroy()` (H11).
+- `modules/config.js`: `micTestSession` token por micrófono en `testMicrophone()` con validación tras cada `await` (H12).
+- Verificación: `node --check` pasa en los 4 archivos modificados.

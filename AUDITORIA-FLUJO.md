@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H1–H24 siguen pendientes de aplicación** (plan §3).
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B5, M1, M2 aplicados** en `karaoke.js`, `worklets.js`, `afinador.js` y `config.js` (2026-12-14). Pendientes: H1, H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 
@@ -170,20 +170,20 @@
 
 ## 3. Plan de Acción Sugerido (del más crítico al más simple)
 
-1. **`script.js` 545–548 (H1):** añadir la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {` antes de la 546 y su cierre `});` antes del `});` actual de 548. **No tocar** el resto de la estructura (550–631 puede quedarse a nivel de módulo: funciona). → `node --check script.js`.
-2. **`karaoke.js:1496` (H2):** re-check `sesionInicio !== karaokeStartSession` tras el `await track.play()`.
-3. **`karaoke.js` (H3):** flag `karaokeStartInFlight` con `try/finally` en `startKaraokeRecording()`.
-4. **`estudio.js:3466` (H4):** aplicar `escapeHTML()` a los nombres del `sinVozListEl.innerHTML`.
-5. **`karaoke.js:2174` (H6):** `loadKaraokeSong()`: parar toma activa (+esperar blob con timeout de 2 s) e incrementar `karaokeStartSession` al inicio.
-6. **`karaoke.js:2319` (H5):** `mixKaraoke()`: guard de reentrada + `btn.disabled` al inicio con `try/finally`; de paso capturar `voiceBlob` local (H16) y limpiar `resultDiv` en el return de silencio (H15).
-7. **`worklets.js` (H7):** `timeoutMs` paramétrico en `addModuleOnce`/`loadVocalGateProcessor`. → `node --check modules/worklets.js`.
-8. **`karaoke.js:1083/1733` (H8, H9):** watchdog dúo: rama para ambos-blobs, no degradar a P1 si `karaokeDuoP2Active`, y extender el watchdog al modo no-dúo.
-9. **`karaoke.js:1574` (H10):** `loop()`: re-check de `sesion` tras cada await + `finally` con guard de sesión.
-10. **`afinador.js:853–856` (H11):** eliminar el nullear de `onchange` en `destroy()`.
-11. **`config.js:764+` (H12):** token de sesión por micrófono en `testMicrophone` + `toast` en el `alert` de la 776.
-12. **`karaoke.js:1420` (H14):** borrar la llamada muerta a `tryFinalizeDuoVoice()`.
-13. **`karaoke.js:1740` (H19):** mover el `close()` del contexto de captura al `onstop` cuando no haya pendientes (opcional/posible).
-14. **`karaoke.js:103/26` (H17, H18):** reset de `smoothedPitch*` en el toggle y borrar `smoothedPitchSolo`.
+1. **`script.js` 545–548 (H1):** añadir la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {` antes de la 546 y su cierre `});` antes del `});` actual de 548. **No tocar** el resto de la estructura (550–631 puede quedarse a nivel de módulo: funciona). → `node --check script.js`. (pendiente)
+2. **`karaoke.js:1496` (H2):** re-check `sesionInicio !== karaokeStartSession` tras el `await track.play()`. ✅ **APLICADO**
+3. **`karaoke.js` (H3):** flag `karaokeStartInFlight` con `try/finally` en `startKaraokeRecording()`. ✅ **APLICADO**
+4. **`estudio.js:3466` (H4):** aplicar `escapeHTML()` a los nombres del `sinVozListEl.innerHTML`. (pendiente)
+5. **`karaoke.js:2174` (H6):** `loadKaraokeSong()`: parar toma activa (+esperar blob con timeout de 2 s) e incrementar `karaokeStartSession` al inicio. ✅ **APLICADO**
+6. **`karaoke.js:2319` (H5):** `mixKaraoke()`: guard de reentrada + `btn.disabled` al inicio con `try/finally`; de paso capturar `voiceBlob` local (H16) y limpiar `resultDiv` en el return de silencio (B2). ✅ **APLICADO**
+7. **`worklets.js` (H7):** `timeoutMs` paramétrico en `addModuleOnce`/`loadVocalGateProcessor`. → `node --check modules/worklets.js`. ✅ **APLICADO**
+8. **`karaoke.js:1083/1733` (H8, H9):** watchdog dúo: rama para ambos-blobs, no degradar a P1 si `karaokeDuoP2Active`, y extender el watchdog al modo no-dúo. ✅ **APLICADO**
+9. **`karaoke.js:1574` (H10):** `loop()`: re-check de `sesion` tras cada await + `finally` con guard de sesión. ✅ **APLICADO**
+10. **`afinador.js:853–856` (H11):** eliminar el nullear de `onchange` en `destroy()`. ✅ **APLICADO**
+11. **`config.js:764+` (H12):** token de sesión por micrófono en `testMicrophone` + `toast` en el `alert` de la 776. ✅ **APLICADO**
+12. **`karaoke.js:1420` (H14):** borrar la llamada muerta a `tryFinalizeDuoVoice()` (B1). ✅ **APLICADO**
+13. **`karaoke.js:1740` (H19):** mover el `close()` del contexto de captura al `onstop` cuando no haya pendientes. ✅ **APLICADO**
+14. **`karaoke.js:103/26` (B3, B4):** reset de `smoothedPitchP1/P2` en el toggle Dúo Split y borrar `smoothedPitchSolo`; rastro del pentagrama usa el mismo `smoothPitch()` que el punto (M2/B3). ✅ **APLICADO**
 15. **Limpieza:** `script.js:625–626` (H20), `estudio.js:427–429` (H13), código muerto de tap-sync (H22), `alert()` → `toast()` por lotes (H23), `libraryStoppingIntencionalmente` (H21, opcional).
 16. **Documentación (H24):** ~~corregir `AGENTS.md`~~ **hecho 2026-12-14** (reescritura UTF-8 + `EMOJI_OPTIONS` borrado + `vocal-gate ?v=3` + cadena `mixKaraoke` real). Gap `emoji1/emoji2`: **decidido = emojis fijos** y aplicado en `karaoke.js` (ver §4).
 17. **Verificación final:** `node --check` en cada archivo modificado; smoke test en navegador (carga sin toast fantasma, botón "Convertir a palabras (voz)" operativo, tab Afinador responde al cambiar nota tras "Detener", reinicio sin LED de mic huérfano).

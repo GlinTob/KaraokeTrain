@@ -331,7 +331,7 @@ Singleton con Worker (`audio-processor-worker.js?v=2`), promesas pendientes con 
 | 50 | `resolveWorkletUrl(globalKey, relativePath)` | prioriza `window.__PITCH_WORKLET_URL__` |
 | 71 | `addModuleOnce(audioContext, url, processorName)` | `addModule` **idempotente** por (ctx, url) vía WeakMap + timeout 15 s + tolerancia a "name already used" |
 | 128 | `export async function loadPitchShifterProcessor(ctx)` | pitch-shifter (`?v=11`) |
-| 142 | `export async function loadVocalGateProcessor(ctx)` | vocal-gate (`?v=3`) |
+| 142 | `export async function loadVocalGateProcessor(ctx, timeoutMs = 15000)` | vocal-gate (`?v=3`); `timeoutMs` parametrizable (karaoke.js pasa 4000 para la vista previa interactiva) |
 | 154 | `export function createVocalGateNode(ctx, channels)` | `AudioWorkletNode` del gate |
 
 ### 3.12 Worklets (corren en hilo de audio)
@@ -392,7 +392,7 @@ Singleton con Worker (`audio-processor-worker.js?v=2`), promesas pendientes con 
 
 ```
 click "Iniciar" → startKaraokeRecording()  [karaoke.js:1130]
- 1. ++karaokeStartSession / ++karaokeLoopSession  (mata rAF anterior, cierra ctx previo)
+ 1. `karaokeStartInFlight` guard + `++karaokeStartSession / ++karaokeLoopSession`  (mata rAF anterior, cierra ctx previo; bloquea arranques concurrentes Iniciar/Reiniciar)
  2. Priming de la pista (FIX K1): volume=0 → play() → pause() → currentTime=0 → volume=0.5
  3. getUserMedia por mic (requestMicStream con buildMicConstraints(getSelectedMicId(n)))
  4. MediaRecorder(s): P1 (+P2 si dúo) → chunks; window.karaokeMediaRecorder expuesto
@@ -403,6 +403,8 @@ Destrucción: releaseKaraokeCaptureStreams() (track.stop + close), destroyKaraok
 ```
 
 ### 5.2 Mezcla offline (`mixKaraoke`, karaoke.js:2314)
+
+`mixKaraoke()` lleva guard de reentrada (`if (btn?.disabled) return;`) y `btn.disabled = true` inmediato al inicio, con `try/finally` que re-habilita el botón también en retornos tempranos (validaciones).
 
 ```
 OfflineAudioContext (decode) → buildMixRender(ctx, withGate):
