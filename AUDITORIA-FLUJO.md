@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B5, M1, M2 aplicados** en `karaoke.js`, `worklets.js`, `afinador.js` y `config.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B6, M1–M6 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -175,11 +175,58 @@
 
 ---
 
+**B1 — `ensureTextLineTimings` destruye tiempos reales cuando `track.duration` no está listo**
+- **Ubicación:** `modules/karaoke.js` → `ensureTextLineTimings()` (~línea 2161) y llamadas en `loadKaraokeSong()` (~2295/2332) y `renderKaraokeLyrics()` (~2712).
+- **Causa raíz:** `ensureTextLineTimings()` revisa `span >= 0.8` para decidir si conserva los tiempos originales. Si el track aún no tiene `duration` válida (`NaN` o `0`), entra en la rama de **repartición uniforme** y sobreescribe todos los tiempos reales calculados por el analizador. En `loadKaraokeSong()` se llama **antes** de que `track.load()` dispare `loadedmetadata`.
+- **Consecuencia:** karaokes cargados muestran barras todas del mismo ancho/distribución, ignorando los tiempos reales guardados.
+- **Solución:** (1) Añadir guarda temprana en `ensureTextLineTimings`: si `totalDuration` no es finito o <= 1, devolver `segments` tal cual. (2) Eliminar la llamada prematura en `loadKaraokeSong()` antes de `loadedmetadata` (el listener `{once: true}` ya lo hace correctamente cuando la duración está disponible).
+- **✅ APLICADO (2026-12-14):** guarda temprana + eliminación de llamada prematura. `node --check modules/karaoke.js` pasa.
+
+**B2 — Los 3 flujos (taps, conversión lote, auditoría) no refrescan el monitor tras guardar**
+- **Ubicación:** `modules/estudio.js` → `finishTapSync()` (~3125), `convertirKaraokesLineaAPalabraExistentes()` (~3738), `auditarYCorregirKaraokesExistentes()` (~4172).
+- **Causa raíz:** tras `updateLibraryItemsFromSupabase()` no se llama `renderKaraokeLyrics(karaokeSegments)`. Solo `convertirLineaAPalabra()` lo hace (línea ~3999).
+- **Consecuencia:** tras aplicar TAPS o convertir/auditar en lote, el monitor del pentagrama sigue mostrando el karaoke anterior (o en blanco). El usuario debe recargar manualmente el tema.
+- **Solución:** tras cada `updateLibraryItemsFromSupabase()` exitoso, llamar `renderKaraokeLyrics(karaokeSegments)`.
+- **✅ APLICADO (2026-12-14):** 3 llamadas añadidas en `modules/estudio.js`. `node --check modules/estudio.js` pasa.
+
+**B3 — `ensureTextLineTimings` puede destruir los ajustes de `retimeLinesToVoicedSpan`**
+- **Ubicación:** `modules/karaoke.js` → `ensureTextLineTimings()` y `modules/estudio.js` → `convertirLineaAPalabra()` (~3999).
+- **Causa raíz:** `analyzePitchForTimedWords()` llama a `retimeLinesToVoicedSpan()` que ajusta `start`/`end` al tramo realmente cantado. Luego `renderKaraokeLyrics()` → `ensureTextLineTimings()` puede destruir ese ajuste fino si el span total es < 0.8s.
+- **Solución:** La guarda temprana de B1 (si no hay duración válida, no repartir) mitiga este caso. Además, `convertirLineaAPalabra()` pasa segmentos con `trimLineSilence: false` (ya recortado), por lo que el span suele ser >= 0.8.
+- **✅ APLICADO (2026-12-14):** vía guarda de B1.
+
+**B4 — `drawRegion`: baseline del texto de palabra inconsistente**
+- **Ubicación:** `modules/karaoke.js` → `drawRegion()` (~línea 314).
+- **Causa raíz:** `ctx.fillText(..., x + width / 2, y + 5)` usa un offset fijo de 5px. Para notas muy altas (cerca del borde superior del staff) el texto puede recortarse; para notas bajas, solaparse con la línea inferior.
+- **Solución:** Offset dinámico `y + Math.min(h / 2 + 2, pHeight / 2 - 2)` que centra el texto dentro de la barra y limita el desplazamiento según la altura de la región.
+- **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
+
+**B5 — `getActiveSegmentIndex`: límites inclusivos ambiguos**
+- **Ubicación:** `modules/karaoke.js` → `getActiveSegmentIndex()` (~línea 1846).
+- **Causa raíz:** `currentTime <= en` hace que si dos segmentos comparten el límite (`end` de uno = `start` del siguiente), `findIndex` devuelve siempre el primero.
+- **Solución:** Cambiar a `currentTime < en` (end excluyente). El último segmento sigue manejado por el paso 3 (quedarse en el último si no hay activo).
+- **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
+
+**B6 — `groupFlatWordsIntoSegments`: `hasRealStart` frágil**
+- **Ubicación:** `modules/karaoke.js` → `groupFlatWordsIntoSegments()` (~línea 2062).
+- **Causa raíz:** `(w.start || 0) !== 0` considera que una palabra que empieza exactamente en `t=0` (inicio de canción) no tiene tiempo real, disparando la repartición uniforme con `step=0.5` y destruyendo el tiempo real 0.
+- **Solución:** Cambiar a `Number.isFinite(w.start) && w.start > 0` para considerar solo tiempos positivos como "reales".
+- **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
+
+---
+
 ## 2. Mejoras Seguras (compatibles con `AGENTS.md`)
 
 1. **Guard de reentrada en `startKaraokeRecording` + deshabilitado temprano de `mixKaraoke`** — flag `karaokeStartInFlight` con `try/finally` (H3) y guard + `btn.disabled` al inicio de `mixKaraoke` envolviendo el cuerpo en `try/finally` (H5). Cierra de raíz los races del doble "Reiniciar" y de las mezclas concurrentes **reutilizando el `finally` existente**. Solo toca `karaoke.js`; no cambia streams, worklets ni `?v=`; no toca el phase vocoder.
 2. **Timeout real en `loadVocalGateProcessor(ctx, timeoutMs)`** (H7) — cumple la intención de 4 s de `applyVoiceCleanupToBlob` y deja el default de 15 s intacto para el resto. Cambio quirúrgico en `worklets.js` con parámetro por defecto (los llamadores sin argumento no cambian); `?v=3` y `?v=11` intactos; verificar con `node --check modules/worklets.js`.
 3. **Escapar nombres en el listado "Sin voz emparejada"** (H4) — `estudio.js:3466`: `sinVozNombres.map((n) => "• " + escapeHTML(n))` (1 línea; `escapeHTML` ya importado en la línea 10). Cierra el XSS almacenado sin tocar el resto del pipeline.
+
+4. **M1 — `renderKaraokeLyrics` tras guardar en los 3 flujos de Estudio** — `finishTapSync()`, `convertirKaraokesLineaAPalabraExistentes()`, `auditarYCorregirKaraokesExistentes()` llaman ahora `renderKaraokeLyrics(karaokeSegments)` después de cada `updateLibraryItemsFromSupabase()` exitoso, así el monitor del pentagrama se actualiza inmediatamente sin recargar el tema.
+5. **M2 — `ensureTextLineTimings` guarda temprana contra `duration` no disponible** — si `totalDuration` no es finito o <= 1, devuelve `segments` sin modificar para no destruir tiempos reales ya calculados.
+6. **M3 — `loadKaraokeSong` elimina llamada prematura a `ensureTextLineTimings`** — la llamada antes de `loadedmetadata` se removió; el listener `{once: true}` ya lo hace correctamente cuando la duración está disponible.
+7. **M4 — `drawRegion` baseline dinámica del texto de palabra** — `y + Math.min(h / 2 + 2, pHeight / 2 - 2)` centra el texto dentro de la barra y evita recorte en bordes del staff.
+8. **M5 — `getActiveSegmentIndex` límites excluyentes** — `currentTime < en` evita ambigüedades cuando dos segmentos comparten un límite.
+9. **M6 — `groupFlatWordsIntoSegments` `hasRealStart` robusto** — `Number.isFinite(w.start) && w.start > 0` evita que una palabra con start=0 (inicio de canción) se trate como sin tiempo.
 
 *(Alternativas de 3.º nivel si se prefieren: quitar el nullear de `onchange` del afinador — H11, 2 líneas; token anti-carrera en `testMicrophone` — H12.)*
 

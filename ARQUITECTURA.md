@@ -230,7 +230,7 @@ Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `l
 | 2828 | `updateTapSyncDisplay()` | progreso visual |
 | 2856 | `export function toggleAutoScrollEstudio()` | toggle ON/OFF (retorna estado; lo consulta `script.js` — FIX #6) |
 | 2871 | `setBotonesAplicarTaps(trabajando)` | bloqueo de botones |
-| 2887 | `export async function finishTapSync()` | aplica taps → lyrics con tiempos |
+| 2887 | `export async function finishTapSync()` | aplica taps → lyrics con tiempos + `renderKaraokeLyrics(karaokeSegments)` tras guardar (M1) |
 | 3218 | `export function obtenerEstadoTap()` | estado `{index, lines…}` para edición externa |
 | 3243/3288 | `validateStateLegacy()` / `finishLegacy()` | caminos legacy |
 | 3357 | `export async function autoLoadSelectedInEstudio(type, id)` | auto-carga desde otras vistas |
@@ -275,6 +275,7 @@ Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `l
 | **2314** | **`export async function mixKaraoke()`** | **mezcla offline** — ver §5 |
 | 2608 | `limpiarVariablesMonitor()` | reset de variables |
 | 2636/2665 | `renderKaraokeLyrics(segments)` / `updateKaraokeHighlight(currentTime)` | pinta/resalta letras (expuestos en `window`) |
+| | **Fix dibujo B1–B6 / M2–M6 (2026-12-14):** `ensureTextLineTimings` guarda temprana contra `duration` no válida; `groupFlatWordsIntoSegments` `hasRealStart` robusto (`w.start > 0`); `getActiveSegmentIndex` límites excluyentes (`currentTime < en`); `drawRegion` baseline dinámica del texto (`y + Math.min(h/2+2, pHeight/2-2)`); removida llamada prematura a `ensureTextLineTimings` en `loadKaraokeSong` antes de `loadedmetadata`. |
 
 ### 3.7 `modules/afinador.js` (1261 líneas)
 
@@ -478,6 +479,7 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 8. **Verificación local**: `node --check` pasa en los 15 `.js` de la raíz/`modules` (2026-12-05) — recuerda que `node --check` valida sintaxis, no este tipo de errores estructurales (el punto 7 pasa `node --check`).
 9. **Worklets sin browser**: `npm.cmd test` → `scripts/pitch-harness.cjs`. Criterios sano: pitch ≈ `f0·ratio` (± ~4 Hz), ripple < ~2 %, sin NaN. Tests auditivos (micrófono) los hace el usuario.
 10. **`tapSyncParts` no se guardaba (H26, 2026-12-14)**: `TapSyncManager.recordTap()` actualizaba su estado interno pero no sincronizaba a legacy `tapSyncParts`; `saveToStorage()` llamaba `syncFromLegacy()` antes de guardar (sobrescribiendo estado correcto con legacy vacío); `finish()` no sincronizaba al terminar. Resultado: `finishTapSync()` leía `tapSyncParts` legacy y todos los taps caían en "P1". Fix: 3 cambios quirúrgicos (ver `AUDITORIA-FLUJO.md` H26).
+11. **Dibujo de barras/letras en pentagrama (B1–B6, M2–M6, 2026-12-14):** (B1) `ensureTextLineTimings` repartía uniformemente si `track.duration` no estaba listo → guarda temprana si `totalDuration` no es finito/>1; llamada prematura en `loadKaraokeSong` eliminada. (B3) `ensureTextLineTimings` podía destruir ajustes de `retimeLinesToVoicedSpan` → mitigado por B1. (B4) `drawRegion` texto con offset fijo `y+5` → baseline dinámica `y + Math.min(h/2+2, pHeight/2-2)`. (B5) `getActiveSegmentIndex` límites inclusivos → excluyentes (`currentTime < en`). (B6) `groupFlatWordsIntoSegments` `hasRealStart` con `(w.start||0)!==0` → `Number.isFinite(w.start) && w.start > 0`. (M1) `finishTapSync()`, `convertirKaraokesLineaAPalabraExistentes()`, `auditarYCorregirKaraokesExistentes()` llaman `renderKaraokeLyrics(karaokeSegments)` tras `updateLibraryItemsFromSupabase()`.
 
 ---
 
