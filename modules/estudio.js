@@ -178,7 +178,10 @@ class TapSyncManager {
   }
 
   validateState() {
-    return this.tapSyncMode && this.tapSyncTimestamps.length > 0;
+    // No requerimos tapSyncMode === true porque finish() (llamado automáticamente
+    // al completar el último tap en recordTap) lo pone en false. Lo que importa
+    // es que haya timestamps registrados para aplicar.
+    return this.tapSyncTimestamps.length > 0;
   }
 
   cancel() {
