@@ -390,8 +390,11 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
     : (info && info.avatar && info.avatar.name
         ? info.avatar.name
         : (isP1 ? "Usuario 1" : "Usuario 2"));
-  const emoji1 = info && info.emoji1 ? info.emoji1 : (isP1 ? "⚛️" : "🐱");
-  const emoji2 = info && info.emoji2 ? info.emoji2 : (isP1 ? "🤖" : "🤔");
+  // Emojis fijos por decisión (2026-12-14): no existe selector
+  // (EMOJI_OPTIONS nunca existió) y getAvatarForUser no devuelve
+  // emoji1/emoji2 — la lectura condicional siempre caía al fallback.
+  const emoji1 = isP1 ? "⚛️" : "🐱";
+  const emoji2 = isP1 ? "🤖" : "🤔";
 
   const cx = 5 + avatarBlockW / 2;
   const blockTop = pTop + 10;
