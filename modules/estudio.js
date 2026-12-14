@@ -2894,9 +2894,10 @@ export async function finishTapSync() {
     return;
   }
   finishTapEnCurso = true;
-  tapSyncMode = false;
 
   // VALIDACIÓN CENTRALIZADA usando TapSyncManager
+  // NOTA: no poner tapSyncMode = false aquí porque validateState() lo necesita
+  // en true para confirmar que hay una sesión activa con timestamps.
   const valido = tapSyncManager && typeof tapSyncManager.validateState === "function"
     ? tapSyncManager.validateState()
     : validateStateLegacy();
@@ -2905,6 +2906,9 @@ export async function finishTapSync() {
     finishTapEnCurso = false;
     return;
   }
+
+  // Ya validado: marcar que la sesión terminó
+  tapSyncMode = false;
 
   // Usar el finish del manager (guardará en localStorage, limpiará UI, etc.)
   const finishResult = tapSyncManager && typeof tapSyncManager.finish === "function"
