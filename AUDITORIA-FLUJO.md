@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B5, M1, M2 aplicados** en `karaoke.js`, `worklets.js`, `afinador.js` y `config.js` (2026-12-14). Pendientes: H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B5, M1, M2 aplicados** en `karaoke.js`, `worklets.js`, `afinador.js` y `config.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -160,6 +160,19 @@
 - **Causa raíz:** el contenedor teleprompter **no existe en `index.html`** (grep 0 en HTML; el fallback `.karaoke-lyrics` solo existía en `style.css`). Las referencias estaban guardadas con `if (…)` → nunca crasheaban, pero `applyKaraokeTheme()` era un no-op silencioso, el tema del escenario no se aplicaba a ningún contenedor DOM y el comentario de `karaoke.js:2169` («el contenedor está oculto (display: none)») era falso: no estaba oculto, **no existía**.
 - **Solución exacta (opción b, aplicada 2026-12-14):** borrar `allKaraokeThemes` + `applyKaraokeTheme()` (`script.js`), el lookup del contenedor y el bloque `if (contenedorKaraoke)` (`config.js`), el comentario falso (`karaoke.js:2169`) y el bloque `live` del listener (`karaoke.js`); quitar `karaokeLiveLyrics` de `ARQUITECTURA.md` §4.2; borrar el CSS muerto `.karaoke-lyrics` / `.karaoke-live-line` / `.karaoke-palabra-*` (`style.css`, antiguo bloque 1663–1728). Se **conserva** la función no-op `cargarLetrasEnMonitor()` (5 call sites + import en `estudio.js`). Verificado con `node --check` tras los cambios.
 
+**H26 — `tapSyncParts` no se guardan correctamente (P1/P2/DUO se pierden al aplicar TAPS)**
+- **Ubicación:** `modules/estudio.js` → clase `TapSyncManager` — métodos `recordTap()` (~227), `saveToStorage()` (~108), `finish()` (~288).
+- **Causa raíz:** tres desincronizaciones entre el estado del Manager (`this.tapSyncParts`) y las variables legacy (`tapSyncParts`):
+  1. `recordTap()` actualiza `this.tapSyncParts` pero **no llama a `syncToLegacy()`** → legacy queda vacío.
+  2. `saveToStorage()` llama a `syncFromLegacy()` **antes de guardar** → sobrescribe el estado correcto del Manager con el legacy incorrecto.
+  3. `finish()` no sincroniza legacy al terminar → `finishTapSync()` lee `tapSyncParts` (legacy) y encuentra valores por defecto "P1".
+- **Consecuencia:** al pulsar "Aplicar TAPS", `finishTapSync()` (líneas 2986, 3009, 3031) lee `tapSyncParts[lineIndex] || "P1"` → **todos los taps se guardan como P1**, ignorando los cambios a P2/DUO hechos con teclas 1/2/3.
+- **Solución exacta (3 cambios quirúrgicos):**
+  1. `recordTap()`: añadir `this.syncToLegacy();` tras actualizar `this.tapSyncParts` y antes de `saveToStorage()`.
+  2. `saveToStorage()`: **eliminar** la llamada a `this.syncFromLegacy();` (usar estado del Manager directamente).
+  3. `finish()`: añadir `this.syncToLegacy();` al final, antes de `return true;`.
+- **✅ APLICADO (2026-12-14):** los 3 cambios en `modules/estudio.js`. Verificado con `node --check modules/estudio.js` (exit code 0).
+
 ---
 
 ## 2. Mejoras Seguras (compatibles con `AGENTS.md`)
@@ -188,7 +201,8 @@
 12. **`karaoke.js:1420` (H14):** borrar la llamada muerta a `tryFinalizeDuoVoice()` (B1). ✅ **APLICADO**
 13. **`karaoke.js:1740` (H19):** mover el `close()` del contexto de captura al `onstop` cuando no haya pendientes. ✅ **APLICADO**
 14. **`karaoke.js:103/26` (B3, B4):** reset de `smoothedPitchP1/P2` en el toggle Dúo Split y borrar `smoothedPitchSolo`; rastro del pentagrama usa el mismo `smoothPitch()` que el punto (M2/B3). ✅ **APLICADO**
-15. **Limpieza:** `script.js:625–626` (H20), `estudio.js:427–429` (H13), código muerto de tap-sync (H22), `alert()` → `toast()` por lotes (H23), `libraryStoppingIntencionalmente` (H21, opcional).
+15. **`estudio.js` (H26):** `TapSyncManager.recordTap()` + `syncToLegacy()`, `saveToStorage()` sin `syncFromLegacy()`, `finish()` + `syncToLegacy()` → `node --check modules/estudio.js`. ✅ **APLICADO** (2026-12-14).
+16. **Limpieza:** `script.js:625–626` (H20), `estudio.js:427–429` (H13), código muerto de tap-sync (H22), `alert()` → `toast()` por lotes (H23), `libraryStoppingIntencionalmente` (H21, opcional).
 16. **Documentación (H24):** ~~corregir `AGENTS.md`~~ **hecho 2026-12-14** (reescritura UTF-8 + `EMOJI_OPTIONS` borrado + `vocal-gate ?v=3` + cadena `mixKaraoke` real). Gap `emoji1/emoji2`: **decidido = emojis fijos** y aplicado en `karaoke.js` (ver §4).
 17. **Verificación final:** `node --check` en cada archivo modificado; smoke test en navegador (carga sin toast fantasma, botón "Convertir a palabras (voz)" operativo, tab Afinador responde al cambiar nota tras "Detener", reinicio sin LED de mic huérfano).
 18. **Deploy:** entregar los archivos al usuario para que los suba él mismo a GitHub/Vercel (no commitear ni pushear desde aquí).

@@ -193,7 +193,7 @@ Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `l
 
 ### 3.5 `modules/estudio.js` (4232 líneas — el más grande)
 
-**Estado de Tap-Sync:** `tapSyncLines` (45), `tapSyncTimestamps`, `tapSyncModeType` (`"linea"`/`"palabra"`), manager legacy (`tapSyncManager`, línea 3349 expuesto en `window`), persistencia en `sessionStorage` (`persistirTapSync` 327 / `restaurarTapSyncDesdeSession` 348 / `limpiarTapSyncSessionStorage` 375).
+**Estado de Tap-Sync:** `tapSyncLines` (45), `tapSyncTimestamps`, `tapSyncModeType` (`"linea"`/`"palabra"`), manager legacy (`tapSyncManager`, línea 3349 expuesto en `window`), persistencia en `sessionStorage` (`persistirTapSync` 327 / `restaurarTapSyncDesdeSession` 348 / `limpiarTapSyncSessionStorage` 375). **Fix H26 (2026-12-14):** 3 cambios en `TapSyncManager` para sincronizar `tapSyncParts` (P1/P2/DUO) entre Manager y legacy: `recordTap()` → `syncToLegacy()`, `saveToStorage()` sin `syncFromLegacy()`, `finish()` → `syncToLegacy()`.
 
 | Línea | Función | C |
 |---|---|---|
@@ -477,6 +477,7 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 7. **Estructura rota en `script.js`** (líneas 545–548): el handler `DOMContentClosed` cierra antes de tiempo y `convertirLineaAPalabra()` se ejecuta en cada carga; el botón `convertirALineaAPalabraBtn` quedó sin listener. **Fix aplicado** (2026-12-14, ver `AUDITORIA-FLUJO.md` H1).
 8. **Verificación local**: `node --check` pasa en los 15 `.js` de la raíz/`modules` (2026-12-05) — recuerda que `node --check` valida sintaxis, no este tipo de errores estructurales (el punto 7 pasa `node --check`).
 9. **Worklets sin browser**: `npm.cmd test` → `scripts/pitch-harness.cjs`. Criterios sano: pitch ≈ `f0·ratio` (± ~4 Hz), ripple < ~2 %, sin NaN. Tests auditivos (micrófono) los hace el usuario.
+10. **`tapSyncParts` no se guardaba (H26, 2026-12-14)**: `TapSyncManager.recordTap()` actualizaba su estado interno pero no sincronizaba a legacy `tapSyncParts`; `saveToStorage()` llamaba `syncFromLegacy()` antes de guardar (sobrescribiendo estado correcto con legacy vacío); `finish()` no sincronizaba al terminar. Resultado: `finishTapSync()` leía `tapSyncParts` legacy y todos los taps caían en "P1". Fix: 3 cambios quirúrgicos (ver `AUDITORIA-FLUJO.md` H26).
 
 ---
 
