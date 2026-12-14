@@ -22,6 +22,8 @@ const micTestState = {
   1: { audioContext: null, stream: null, analyser: null, animationId: null, timeoutId: null },
   2: { audioContext: null, stream: null, analyser: null, animationId: null, timeoutId: null }
 };
+// Token de sesión por micrófono: invalida pruebas previas si hay doble clic.
+const micTestSession = { 1: 0, 2: 0 };
 
 let activeAvatarUser = "P1";
 let settingsInitialized = false;
@@ -756,6 +758,7 @@ export function saveMicSelection(micNumber) {
 export async function testMicrophone(micNumber) {
   // 1. Detener prueba previa SOLO de este micrófono
   stopMicTest(micNumber);
+  const sesion = ++micTestSession[micNumber];
 
   const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
   const fillId = micNumber === 1 ? "mic1LevelFill" : "mic2LevelFill";
@@ -775,15 +778,18 @@ export async function testMicrophone(micNumber) {
     state.stream = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: { exact: select.value }, echoCancellation: false, noiseSuppression: false, autoGainControl: true }
     });
+    if (sesion !== micTestSession[micNumber]) return;
 
     // Ya hay permiso: re-enumerar para mostrar los nombres reales.
     try { await loadAvailableMics(); } catch (e) {}
+    if (sesion !== micTestSession[micNumber]) return;
 
     const CtxCtor = window.AudioContext || window.webkitAudioContext;
     state.audioContext = new CtxCtor();
     if (state.audioContext.state === "suspended") {
       await state.audioContext.resume();
     }
+    if (sesion !== micTestSession[micNumber]) return;
     const source = state.audioContext.createMediaStreamSource(state.stream);
     state.analyser = state.audioContext.createAnalyser();
     state.analyser.fftSize = 512;

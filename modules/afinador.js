@@ -846,14 +846,6 @@ export class AfinadorVisual {
       this._themeObserver.disconnect();
       this._themeObserver = null;
     }
-    // FIX #15: limpiar los handlers onchange que el constructor asignó a
-    // los selectores de target note / difficulty, para que el siguiente
-    // AfinadorVisual no termine con handlers apilados apuntando a
-    // instancias ya destruidas.
-    const targetNoteEl = document.getElementById('targetNote');
-    if (targetNoteEl) targetNoteEl.onchange = null;
-    const difficultyEl = document.getElementById('afinadorDifficulty');
-    if (difficultyEl) difficultyEl.onchange = null;
     this.ctx.clearRect(0, 0, this.width, this.height);
   }
 }

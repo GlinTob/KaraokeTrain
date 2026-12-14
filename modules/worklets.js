@@ -68,7 +68,7 @@ function resolveWorkletUrl(globalKey, relativePath) {
  * @param {string} processorName - nombre del processor (para logging)
  * @returns {Promise<void>}
  */
-async function addModuleOnce(audioContext, url, processorName) {
+async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000) {
   if (!audioContext) {
     throw new Error("addModuleOnce: audioContext es requerido.");
   }
@@ -91,7 +91,6 @@ async function addModuleOnce(audioContext, url, processorName) {
 
   // Timeout: en Safari con MIME/CORS malo addModule puede no resolverse nunca
   // y bloquear karaoke/cambiar-tono sin mensaje.
-  const timeoutMs = 15000;
   let timeoutId = null;
   const loadPromise = Promise.race([
     audioContext.audioWorklet.addModule(url),
@@ -139,9 +138,9 @@ export async function loadPitchShifterProcessor(audioContext) {
  * @param {BaseAudioContext} audioContext
  * @returns {Promise<void>}
  */
-export async function loadVocalGateProcessor(audioContext) {
+export async function loadVocalGateProcessor(audioContext, timeoutMs = 15000) {
   const url = new URL("./vocal-gate-processor.js?v=3", import.meta.url).href;
-  return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate);
+  return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate, timeoutMs);
 }
 
 /**

@@ -23,7 +23,6 @@ let karaokePitchP2 = -1;
 const PITCH_SMOOTH = 0.35;
 let smoothedPitchP1 = -1;
 let smoothedPitchP2 = -1;
-let smoothedPitchSolo = -1;
 let karaokeDuoSplitMode = false;
 
 let karaokeAudioController = null;
@@ -70,6 +69,7 @@ let karaokeLoopSession = 0;
 // que un start en vuelo (await de play/resume/getUserMedia) no abra el micrófono
 // y quede grabando con la pestaña oculta.
 let karaokeStartSession = 0;
+let karaokeStartInFlight = false;
 let loopTick = 0;
 let karaokeSelectedTrackBlob = null;
 let karaokeSelectedTrackName = "";
@@ -105,6 +105,8 @@ export function toggleKaraokeDuoSplitMode() {
   pitchHistoryP2 = [];
   karaokePitchP1 = -1;
   karaokePitchP2 = -1;
+  smoothedPitchP1 = -1;
+  smoothedPitchP2 = -1;
 
   drawKaraokeMonitor(0, -1, -1);
 
@@ -173,13 +175,13 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
     const GAP = 20;
     const regionH = (canvas.height - TELE_H - 40 - GAP) / 2;
 
-    pushPitch(pitchHistoryP1, currentFreq);
-    pushPitch(pitchHistoryP2, currentFreq2);
+    pushPitch(pitchHistoryP1, p1Smoothed);
+    pushPitch(pitchHistoryP2, p2Smoothed);
 
     drawRegion(20, 20 + regionH, p1Smoothed, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", now, pentagramTol);
     drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, p2Smoothed, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", now, pentagramTol);
   } else {
-    pushPitch(pitchHistory, currentFreq);
+    pushPitch(pitchHistory, p1Smoothed);
     drawRegion(20, canvas.height - 122, p1Smoothed, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", now, pentagramTol);
   }
 
@@ -1079,29 +1081,52 @@ async function tryFinalizeDuoVoice() {
     publishVoicePreview(karaokeRecordedBlob);
   }
   releaseKaraokeCaptureStreams();
+  // H19: cerrar el contexto de captura al finalizar el dúo.
+  if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
+    try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+    karaokePitchDetectionAudioCtx = null;
+    karaokePitchDetectionAnalyser = null;
+    karaokeSplitAnalyser2 = null;
+  }
 }
 
 // Watchdog: si tras Detener un onstop no llega (navegador/timing), publicar
 // lo que haya en vez de dejar al usuario sin voz y sin mensaje.
 function scheduleFinalizeWatchdog() {
   clearFinalizeWatchdog();
-  if (!karaokeDuoSplitMode) return;
   karaokeFinalizeTimeout = setTimeout(() => {
     karaokeFinalizeTimeout = null;
     if (karaokeDuoCombined) return;
     if (karaokeMediaRecorder || karaokeMediaRecorder2) return;
-    if (karaokeRecordedBlob && !karaokeRecordedBlob2) {
+    // H8: si P2 sigue activo y puede llegar, no degradar a P1; reprogramar.
+    if (karaokeDuoP2Active && !karaokeRecordedBlob2) {
+      karaokeFinalizeTimeout = setTimeout(scheduleFinalizeWatchdog, 8000);
+      return;
+    }
+    // H8: si ambos blobs llegaron pero no se combinaron, intentar combinar.
+    if (karaokeRecordedBlob && karaokeRecordedBlob2 && !karaokeDuoCombined) {
+      tryFinalizeDuoVoice();
+      return;
+    }
+    // Dúo parcial: solo P1 y P2 no está activo.
+    if (karaokeRecordedBlob && !karaokeRecordedBlob2 && !karaokeDuoP2Active) {
       karaokeDuoCombined = true;
       duoStatus(`⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Escúchala abajo; revisa el mic 2.`);
       publishVoicePreview(karaokeRecordedBlob);
       releaseKaraokeCaptureStreams();
-    } else if (!karaokeRecordedBlob && karaokeRecordedBlob2) {
+      return;
+    }
+    // Dúo parcial: solo P2.
+    if (!karaokeRecordedBlob && karaokeRecordedBlob2) {
       karaokeDuoCombined = true;
       karaokeRecordedBlob = karaokeRecordedBlob2;
       duoStatus(`⚠️ Solo llegó la voz P2 (${karaokeRecordedBlob2.size} bytes). Escúchala abajo; revisa el mic 1.`);
       publishVoicePreview(karaokeRecordedBlob2);
       releaseKaraokeCaptureStreams();
-    } else if (!karaokeRecordedBlob) {
+      return;
+    }
+    // No llegó nada: liberar streams y avisar (modo dúo y no-dúo).
+    if (!karaokeRecordedBlob) {
       duoStatus("❌ No llegó ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y envíame lo que salga.");
       releaseKaraokeCaptureStreams();
     }
@@ -1131,6 +1156,8 @@ function abortKaraokeStartError() {
 }
 
 export async function startKaraokeRecording() {
+  if (karaokeStartInFlight) return;
+  karaokeStartInFlight = true;
   // FIX: declarado FUERA del try para que el catch pueda usarlo sin
   // ReferenceError (rompía la limpieza cuando getUserMedia fallaba).
   let track = null;
@@ -1224,7 +1251,7 @@ export async function startKaraokeRecording() {
       karaokePitchDetectionAudioCtx = null;
       const statusEl = $("karaokeStatus");
       if (statusEl) statusEl.textContent = "⚠️ Elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2) para el dúo.";
-      alert("⚠️ Para el dúo elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2).");
+      toast("⚠️ Para el dúo elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2).");
       karaokeRecordingActive = false;
       setKaraokeStartEnabled(true);
       return;
@@ -1266,7 +1293,7 @@ export async function startKaraokeRecording() {
             karaokeSplitAnalyser2 = null;
             const statusEl = $("karaokeStatus");
             if (statusEl) statusEl.textContent = "⚠️ Ambos mics abrieron el mismo dispositivo. Usa dos micrófonos distintos en Config.";
-            alert("⚠️ Mic 1 y Mic 2 abrieron el MISMO dispositivo (" + label1 + "). Para el dúo necesitas dos micrófonos distintos.");
+            toast("⚠️ Mic 1 y Mic 2 abrieron el MISMO dispositivo (" + label1 + "). Para el dúo necesitas dos micrófonos distintos.");
             karaokeRecordingActive = false;
             setKaraokeStartEnabled(true);
             return;
@@ -1285,7 +1312,7 @@ export async function startKaraokeRecording() {
           karaokePitchDetectionAudioCtx = null;
           const statusEl = $("karaokeStatus");
           if (statusEl) statusEl.textContent = "❌ No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
-          alert("❌ No se pudo abrir el micrófono 2. Revisa en Config que esté conectado y permitido.");
+          toast("❌ No se pudo abrir el micrófono 2. Revisa en Config que esté conectado y permitido.");
           karaokeRecordingActive = false;
           setKaraokeStartEnabled(true);
           return;
@@ -1335,10 +1362,10 @@ export async function startKaraokeRecording() {
       const source2 = karaokePitchDetectionAudioCtx.createMediaStreamSource(karaokeStream2);
       karaokeSplitAnalyser2 = karaokePitchDetectionAudioCtx.createAnalyser();
       karaokeSplitAnalyser2.fftSize = 2048;
-const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
-    pitchInputGain2.gain.value = 3;
-    source2.connect(pitchInputGain2);
-    pitchInputGain2.connect(karaokeSplitAnalyser2);
+      const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
+      pitchInputGain2.gain.value = 3;
+      source2.connect(pitchInputGain2);
+      pitchInputGain2.connect(karaokeSplitAnalyser2);
     }
 
     // Monitoreo opcional (apagado por defecto): escucharse mientras se canta.
@@ -1398,7 +1425,7 @@ const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
       karaokeMediaRecorder.onerror = (e) => {
         console.error("🎤 Error en MediaRecorder P1:", e?.error || e);
       };
-      karaokeMediaRecorder.onstop = () => {
+      karaokeMediaRecorder.onstop = async () => {
         // FIX #18: el blob de la voz solo está completo AQUÍ (evento async
         // tras stop()). Por eso liberamos los tracks del micrófono en este
         // punto y NO en stopKaraokeRecording(): si se paran antes, Chrome
@@ -1414,21 +1441,37 @@ const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
           if (!karaokeDuoSplitMode) {
             publishVoicePreview(karaokeRecordedBlob);
             releaseKaraokeCaptureStreams();
+            // H19: cerrar el contexto de captura ahora que el blob P1 está finalizado.
+            if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
+              try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+              karaokePitchDetectionAudioCtx = null;
+              karaokePitchDetectionAnalyser = null;
+              karaokeSplitAnalyser2 = null;
+            }
           } else {
             // Vista previa temporal de P1 (sin habilitar Mezclar): si P2
             // falla, el usuario al menos escucha esta voz con su aviso.
             publishVoicePreview(karaokeRecordedBlob, false);
             const statusEl = $("karaokeStatus");
             if (statusEl) statusEl.textContent = "🎤 Voz P1 lista… esperando la voz P2 para combinar.";
-            tryFinalizeDuoVoice();
+            // B1: llamada muerta eliminada. tryFinalizeDuoVoice() se ejecuta
+            // realmente tras karaokeMediaRecorder = null (línea posterior).
           }
         } else {
           console.warn("🎤 No se capturaron chunks de voz P1 (grabación muy corta o chunk final vacío).");
         }
         karaokeMediaRecorder = null;
         window.karaokeMediaRecorder = null;
-        if (!karaokeDuoSplitMode) releaseKaraokeCaptureStreams();
-        else tryFinalizeDuoVoice();
+        if (!karaokeDuoSplitMode) {
+          releaseKaraokeCaptureStreams();
+          // H19: cerrar el contexto de captura cuando no hay chunks P1.
+          if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
+            try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+            karaokePitchDetectionAudioCtx = null;
+            karaokePitchDetectionAnalyser = null;
+            karaokeSplitAnalyser2 = null;
+          }
+        } else tryFinalizeDuoVoice();
       };
       // timeslice: entrega los chunks en intervalos; si el chunk final se
       // perdiera por cualquier razón, la grabación conserva los anteriores.
@@ -1497,6 +1540,7 @@ const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
       trackPlaybackFailed = true;
       console.warn("No se pudo reproducir la pista tras el inicio:", e);
     }
+    if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
 
     if (trackPlaybackFailed) {
       const warnEl = $("karaokeStatus");
@@ -1550,7 +1594,9 @@ const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
       console.log("🧹 Inicio de grabación abortado: se salió de la pestaña Karaoke.");
       return;
     }
-    alert("❌ No se pudo iniciar la grabación. Revisa que el micrófono esté permitido.");
+    toast("❌ No se pudo iniciar la grabación. Revisa que el micrófono esté permitido.");
+  } finally {
+    karaokeStartInFlight = false;
   }
 }
 
@@ -1625,11 +1671,15 @@ async function loop(sesion = karaokeLoopSession) {
         const size = karaokePitchDetectionAnalyser.fftSize;
         if (!karaokePitchBuf1 || karaokePitchBuf1.length !== size) karaokePitchBuf1 = new Float32Array(size);
         karaokePitchDetectionAnalyser.getFloatTimeDomainData(karaokePitchBuf1);
-        karaokePitchP1 = await karaokeAudioController.detectPitch(karaokePitchBuf1, karaokePitchDetectionAudioCtx.sampleRate);
+        // M1: clonar antes de transferir al worker para que el siguiente frame
+        // no sobrescriba las muestras mientras el worker las lee (patrón FIX #10 del afinador).
+        const frameBuf1 = new Float32Array(karaokePitchBuf1);
+        karaokePitchP1 = await karaokeAudioController.detectPitch(frameBuf1, karaokePitchDetectionAudioCtx.sampleRate);
       } catch (error) {
         console.error("Error detectando pitch P1 en karaoke:", error);
         karaokePitchP1 = -1;
       }
+      if (sesion !== karaokeLoopSession) return;
     }
 
     if (heavyFrame && detectP2ThisFrame && karaokeSplitAnalyser2 && karaokePitchDetectionAudioCtx && karaokeAudioController) {
@@ -1637,10 +1687,12 @@ async function loop(sesion = karaokeLoopSession) {
         const size2 = karaokeSplitAnalyser2.fftSize;
         if (!karaokePitchBuf2 || karaokePitchBuf2.length !== size2) karaokePitchBuf2 = new Float32Array(size2);
         karaokeSplitAnalyser2.getFloatTimeDomainData(karaokePitchBuf2);
-        karaokePitchP2 = await karaokeAudioController.detectPitch(karaokePitchBuf2, karaokePitchDetectionAudioCtx.sampleRate);
+        const frameBuf2 = new Float32Array(karaokePitchBuf2);
+        karaokePitchP2 = await karaokeAudioController.detectPitch(frameBuf2, karaokePitchDetectionAudioCtx.sampleRate);
       } catch (error) {
         karaokePitchP2 = -1;
       }
+      if (sesion !== karaokeLoopSession) return;
     }
 
     if (heavyFrame) {
@@ -1666,7 +1718,7 @@ async function loop(sesion = karaokeLoopSession) {
 
     programarLoop(sesion);
   } finally {
-    karaokeLoopBusy = false;
+    if (sesion === karaokeLoopSession) karaokeLoopBusy = false;
   }
 }
 
@@ -2177,6 +2229,13 @@ let karaokeLoadSeq = 0;
 export async function loadKaraokeSong(id) {
   const mySeq = ++karaokeLoadSeq;
   try {
+    // H6: no cambiar de tema con una toma grabando; parar y esperar su blob
+    // para no mezclar voz vieja con pista nueva. Invalida arranques en vuelo.
+    if (karaokeRecordingActive || (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive")) {
+      stopKaraokeRecording();
+      await Promise.race([karaokeBlobReadyPromise, new Promise(r => setTimeout(r, 2000))]);
+    }
+    karaokeStartSession++;
     limpiarVariablesMonitor();
 
     // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
@@ -2198,13 +2257,13 @@ export async function loadKaraokeSong(id) {
         staleTrack.removeAttribute("src");
         try { staleTrack.load(); } catch (e) {}
       }
-      alert("⚠️ Este karaoke ya no existe en la base de datos. Selecciona otro de la lista.");
+      toast("⚠️ Este karaoke ya no existe en la base de datos. Selecciona otro de la lista.");
       return;
     }
 
     const urlAudioCloud = item.file_url || item.karaoke || item.audioUrl || item.audioBlob;
     if (!urlAudioCloud) {
-      alert("⚠️ Este karaoke no tiene audio en la nube.");
+      toast("⚠️ Este karaoke no tiene audio en la nube.");
       return;
     }
 
@@ -2283,7 +2342,7 @@ export async function loadKaraokeSong(id) {
     });
   } catch (error) {
     console.error("Error cargando karaoke:", error);
-    alert("❌ Error al cargar el karaoke.");
+    toast("❌ Error al cargar el karaoke.");
   }
 }
 
@@ -2315,67 +2374,72 @@ export async function loadTrackOptionsInKaraoke() {
 }
 
 export async function mixKaraoke() {
-  // FIX #19/#24: si por lo que sea la pista se detuvo sin pasar por el onstop
-  // (recorder aún en "recording"), finalizamos la grabación aquí y esperamos
-  // el blob VÍA PROMESA (sin polling). Así "Mezclar" funciona aunque el
-  // usuario haya "detenido la pista" de cualquier forma.
-  if (!karaokeRecordedBlob && karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") {
-    console.log("🎤 Mezclar detectó recorder activo; finalizando grabación...");
-    stopKaraokeRecording();
-    // FIX #24: en vez de un loop de setTimeout, esperamos la promesa que se
-    // resuelve en el onstop del recorder (con timeout de seguridad).
-    await Promise.race([
-      karaokeBlobReadyPromise,
-      new Promise(r => setTimeout(r, 2000)) // máximo 2 s por si el onstop no llega
-    ]);
-  }
-
-  // Dúo: esperar a que P1+P2 se combinen antes de mezclar. Sin esta espera,
-  // "Mezclar" podía usar la vista previa temporal de P1 y dejar fuera a P2.
-  if (karaokeDuoSplitMode && karaokeDuoP2Active && !karaokeDuoCombined) {
-    for (let i = 0; i < 40 && !karaokeDuoCombined; i++) {
-      await new Promise(r => setTimeout(r, 250));
-    }
-    if (!karaokeDuoCombined) {
-      alert("⚠️ Aún se están combinando las voces del dúo. Espera unos segundos y vuelve a pulsar Mezclar.");
-      return;
-    }
-  }
-
-  if (!karaokeRecordedBlob) {
-    toast("Tu voz no se grabó. Inicia grabación, canta y detén antes de mezclar.", "warn", 5000);
-    return;
-  }
-  if (!karaokeSelectedTrackBlob) {
-    toast("No hay pista seleccionada. Elige un karaoke desde la Biblioteca.", "warn");
-    return;
-  }
-
-  // FIX #7: validar que los Blobs no estén vacíos antes de intentar decodificar.
-  // Sin esta guarda, un Blob de 0 bytes produce un EncodingError genérico
-  // dentro de decodeAudioData(), que el catch de abajo muestra como
-  // "Hubo un error al mezclar" sin contexto útil para el usuario.
-  const isBlob = (v) => v instanceof Blob;
-  if (
-    (isBlob(karaokeSelectedTrackBlob) && karaokeSelectedTrackBlob.size === 0) ||
-    (isBlob(karaokeRecordedBlob) && karaokeRecordedBlob.size === 0)
-  ) {
-    alert("⚠️ La pista o la grabación están vacías. Vuelve a grabar tu voz y/o selecciona otra pista.");
-    return;
-  }
-
-  const trackFile = karaokeSelectedTrackBlob;
   const btn = $("karaokeMixBtn");
   const resultDiv = $("karaokeMixResult");
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
 
-  if (btn) {
-    btn.textContent = "🎧 Mezclando audios... ⏳";
-    btn.disabled = true;
-  }
+  try {
+    // FIX #19/#24: si por lo que sea la pista se detuvo sin pasar por el onstop
+    // (recorder aún en "recording"), finalizamos la grabación aquí y esperamos
+    // el blob VÍA PROMESA (sin polling). Así "Mezclar" funciona aunque el
+    // usuario haya "detenido la pista" de cualquier forma.
+    if (!karaokeRecordedBlob && karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") {
+      console.log("🎤 Mezclar detectó recorder activo; finalizando grabación...");
+      stopKaraokeRecording();
+      // FIX #24: en vez de un loop de setTimeout, esperamos la promesa que se
+      // resuelve en el onstop del recorder (con timeout de seguridad).
+      await Promise.race([
+        karaokeBlobReadyPromise,
+        new Promise(r => setTimeout(r, 2000)) // máximo 2 s por si el onstop no llega
+      ]);
+    }
 
-  if (resultDiv) {
-    resultDiv.innerHTML = "<p style='color: var(--text-muted);'>Uniendo la pista y tu voz. Esto puede tardar unos segundos...</p>";
-  }
+    // Dúo: esperar a que P1+P2 se combinen antes de mezclar. Sin esta espera,
+    // "Mezclar" podía usar la vista previa temporal de P1 y dejar fuera a P2.
+    if (karaokeDuoSplitMode && karaokeDuoP2Active && !karaokeDuoCombined) {
+      for (let i = 0; i < 40 && !karaokeDuoCombined; i++) {
+        await new Promise(r => setTimeout(r, 250));
+      }
+      if (!karaokeDuoCombined) {
+        toast("⚠️ Aún se están combinando las voces del dúo. Espera unos segundos y vuelve a pulsar Mezclar.", "warn");
+        return;
+      }
+    }
+
+    if (!karaokeRecordedBlob) {
+      toast("Tu voz no se grabó. Inicia grabación, canta y detén antes de mezclar.", "warn", 5000);
+      return;
+    }
+    if (!karaokeSelectedTrackBlob) {
+      toast("No hay pista seleccionada. Elige un karaoke desde la Biblioteca.", "warn");
+      return;
+    }
+
+    // FIX #7: validar que los Blobs no estén vacíos antes de intentar decodificar.
+    // Sin esta guarda, un Blob de 0 bytes produce un EncodingError genérico
+    // dentro de decodeAudioData(), que el catch de abajo muestra como
+    // "Hubo un error al mezclar" sin contexto útil para el usuario.
+    const isBlob = (v) => v instanceof Blob;
+    if (
+      (isBlob(karaokeSelectedTrackBlob) && karaokeSelectedTrackBlob.size === 0) ||
+      (isBlob(karaokeRecordedBlob) && karaokeRecordedBlob.size === 0)
+    ) {
+      toast("⚠️ La pista o la grabación están vacías. Vuelve a grabar tu voz y/o selecciona otra pista.", "warn");
+      return;
+    }
+
+    const trackFile = karaokeSelectedTrackBlob;
+    const voiceBlob = karaokeRecordedBlob; // H16: referencia local para evitar anulación a mitad de mezcla
+
+    if (btn) {
+      btn.textContent = "🎧 Mezclando audios... ⏳";
+      btn.disabled = true;
+    }
+
+    if (resultDiv) {
+      resultDiv.innerHTML = "<p style='color: var(--text-muted);'>Uniendo la pista y tu voz. Esto puede tardar unos segundos...</p>";
+    }
 
   let audioCtx = null;
   try {
@@ -2402,7 +2466,7 @@ export async function mixKaraoke() {
       throw new Error("Tipo de track no soportado: se esperaba URL (string) o Blob.");
     }
 
-    const voiceArrayBuffer = await karaokeRecordedBlob.arrayBuffer();
+    const voiceArrayBuffer = await voiceBlob.arrayBuffer();
 
     const trackBuffer = await audioCtx.decodeAudioData(trackArrayBuffer.slice(0));
     const voiceBuffer = await audioCtx.decodeAudioData(voiceArrayBuffer.slice(0));
@@ -2410,6 +2474,7 @@ export async function mixKaraoke() {
     // Si la voz es puro silencio/hiss, no entregar "mezcla de ruido".
     const preVoiceRms = singingRmsOfBuffer(voiceBuffer);
     if (!(preVoiceRms > 0.0008)) {
+      if (resultDiv) resultDiv.innerHTML = ""; // B2: no dejar mensaje de progreso huérfano
       toast("Tu voz quedó en silencio. Vuelve a grabar acercándote al mic.", "warn", 5000);
       return;
     }
@@ -2594,18 +2659,19 @@ export async function mixKaraoke() {
     if (resultDiv) {
       resultDiv.innerHTML = "<p style='color: #ef4444;'>❌ Hubo un error al mezclar los audios.</p>";
     }
-  } finally {
-    // El contexto de mezcla se cierra siempre, también en error: antes quedaba
-    // corriendo en segundo plano por cada mezcla fallida. (OfflineAudioContext
-    // no tiene close(): guarda por si vuelve a ser un contexto realtime.)
-    if (audioCtx && typeof audioCtx.close === "function") {
-      try { await audioCtx.close(); } catch (e) {}
-    }
-    if (btn) {
-      btn.textContent = "🎧 Mezclar Pista + Voz";
-      btn.disabled = false;
-    }
   }
+} finally {
+  // El contexto de mezcla se cierra siempre, también en error: antes quedaba
+  // corriendo en segundo plano por cada mezcla fallida. (OfflineAudioContext
+  // no tiene close(): guarda por si vuelve a ser un contexto realtime.)
+  if (audioCtx && typeof audioCtx.close === "function") {
+    try { await audioCtx.close(); } catch (e) {}
+  }
+  if (btn) {
+    btn.textContent = "🎧 Mezclar Pista + Voz";
+    btn.disabled = false;
+  }
+}
 }
 
 function limpiarVariablesMonitor() {
@@ -2617,7 +2683,6 @@ function limpiarVariablesMonitor() {
   karaokePitchP2 = -1;
   smoothedPitchP1 = -1;
   smoothedPitchP2 = -1;
-  smoothedPitchSolo = -1;
   karaokeLoadedLyrics = [];
 }
 
