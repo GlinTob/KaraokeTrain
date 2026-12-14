@@ -3191,6 +3191,12 @@ export async function finishTapSync() {
       await insertLibraryItemInSupabase({ ...karaokePayload, date: new Date().toISOString() });
     }
 
+    // M1: refrescar el monitor de karaoke para que las barras se vean
+    // inmediatamente tras aplicar los TAPS (sin tener que recargar el tema).
+    if (typeof renderKaraokeLyrics === "function") {
+      renderKaraokeLyrics(karaokeSegments);
+    }
+
     if (status) {
       status.textContent = "Estado: ¡Karaoke generado con tiempos y notas automáticas! ✅";
     }
@@ -3743,6 +3749,11 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
           tapModeStyle: "palabra"
         });
 
+        // M1: refrescar el monitor de karaoke tras convertir cada karaoke.
+        if (typeof renderKaraokeLyrics === "function") {
+          renderKaraokeLyrics(karaokeSegments);
+        }
+
         actualizados++;
       } catch (err) {
         fallidos++;
@@ -4175,6 +4186,11 @@ export async function auditarYCorregirKaraokesExistentes() {
             isSincronizada: true,
             isReadyKaraoke: true
           });
+
+          // M1: refrescar el monitor de karaoke tras corregir cada karaoke.
+          if (typeof renderKaraokeLyrics === "function") {
+            renderKaraokeLyrics(karaokeSegments);
+          }
 
           exito = true;
           break;

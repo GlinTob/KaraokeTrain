@@ -311,7 +311,10 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.font = `bold ${paleta.tamanoTexto || "15px"} Arial`;
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
-        ctx.fillText(w.word || w.text || "", x + width / 2, y + 5);
+        // Offset dinámico: centrar el texto dentro de la barra y evitar que se
+        // recorte en los bordes del staff cuando la nota está muy alta o baja.
+        const textY = y + Math.min(h / 2 + 2, pHeight / 2 - 2);
+        ctx.fillText(w.word || w.text || "", x + width / 2, textY);
       });
     });
   }
@@ -482,11 +485,12 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
 function getActiveSegmentIndex(segments, currentTime) {
   if (!Array.isArray(segments) || !segments.length) return -1;
 
-  // 1. Segmento activo dentro de su ventana [start, end]
+  // 1. Segmento activo dentro de su ventana [start, end)
+  // (end excluyente para no resaltar dos segmentos que comparten un límite)
   let idx = segments.findIndex(s => {
     const st = Number.isFinite(s.start) ? s.start : 0;
     const en = Number.isFinite(s.end) ? s.end : st;
-    return currentTime >= st && currentTime <= en;
+    return currentTime >= st && currentTime < en;
   });
 
   // 2. Si ninguno está activo, mostrar el próximo que empiece después
@@ -2073,9 +2077,9 @@ function groupFlatWordsIntoSegments(flatWords) {
     }
   }
   
-  // FIX: si ninguna palabra trae tiempo (start=0), repartirlas uniformemente
+  // FIX: si ninguna palabra trae tiempo real (todas start=0), repartirlas uniformemente
   // para que las barras no se amontonen en una línea continua.
-  const hasRealStart = normalizedWords.some(w => (w.start || 0) !== 0);
+  const hasRealStart = normalizedWords.some(w => Number.isFinite(w.start) && w.start > 0);
   if (!hasRealStart && normalizedWords.length > 1) {
     const step = 0.5;
     normalizedWords.forEach((w, i) => {
@@ -2160,6 +2164,10 @@ function createSegmentFromWords(words) {
  */
 function ensureTextLineTimings(segments, totalDuration) {
   if (!Array.isArray(segments) || !segments.length) return segments;
+
+  // Si no hay duración válida del track, no repartir: devolver tal cual para
+  // no destruir los tiempos reales ya calculados por el analizador (B1/M2).
+  if (!(Number.isFinite(totalDuration) && totalDuration > 1)) return segments;
 
   const starts = segments.map((s, i) => Number.isFinite(s.start) ? s.start : 0);
   const ends = segments.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
@@ -2323,8 +2331,6 @@ export async function loadKaraokeSong(id) {
       textSegments = [];
       karaokeLoadedLyrics = [];
     }
-
-    textSegments = ensureTextLineTimings(karaokeLoadedLyrics, track?.duration);
 
     cargarLetrasEnMonitor();
 
