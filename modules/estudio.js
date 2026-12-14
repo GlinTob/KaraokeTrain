@@ -3193,8 +3193,14 @@ export async function finishTapSync() {
 
     // M1: refrescar el monitor de karaoke para que las barras se vean
     // inmediatamente tras aplicar los TAPS (sin tener que recargar el tema).
-    if (typeof renderKaraokeLyrics === "function") {
-      renderKaraokeLyrics(karaokeSegments);
+    // Se envuelve en try/catch para que un error de dibujo no rompa el flujo
+    // de guardado (toast de éxito, renderLibrary, limpieza de sesión, etc.).
+    if (typeof renderKaraokeLyrics === "function" && Array.isArray(karaokeSegments) && karaokeSegments.length) {
+      try {
+        renderKaraokeLyrics(karaokeSegments);
+      } catch (renderErr) {
+        console.warn("⚠️ No se pudo refrescar el monitor de karaoke tras aplicar TAPS:", renderErr);
+      }
     }
 
     if (status) {
@@ -3750,8 +3756,12 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
         });
 
         // M1: refrescar el monitor de karaoke tras convertir cada karaoke.
-        if (typeof renderKaraokeLyrics === "function") {
-          renderKaraokeLyrics(karaokeSegments);
+        if (typeof renderKaraokeLyrics === "function" && Array.isArray(karaokeSegments) && karaokeSegments.length) {
+          try {
+            renderKaraokeLyrics(karaokeSegments);
+          } catch (renderErr) {
+            console.warn(`⚠️ No se pudo refrescar el monitor al convertir "${karaoke.name}":`, renderErr);
+          }
         }
 
         actualizados++;
@@ -4188,8 +4198,12 @@ export async function auditarYCorregirKaraokesExistentes() {
           });
 
           // M1: refrescar el monitor de karaoke tras corregir cada karaoke.
-          if (typeof renderKaraokeLyrics === "function") {
-            renderKaraokeLyrics(karaokeSegments);
+          if (typeof renderKaraokeLyrics === "function" && Array.isArray(karaokeSegments) && karaokeSegments.length) {
+            try {
+              renderKaraokeLyrics(karaokeSegments);
+            } catch (renderErr) {
+              console.warn(`⚠️ No se pudo refrescar el monitor al corregir "${r.karaoke.name}":`, renderErr);
+            }
           }
 
           exito = true;
