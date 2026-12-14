@@ -1543,9 +1543,13 @@ function groupWordsToKaraokeSegments(words) {
       // Respeta el end original si existe. Si no existe, usa una duración fija
       // corta (0.3 s) en lugar del start de la siguiente palabra, para dejar
       // silencio entre palabras cuando corresponda.
-      const end = Number(
+      let end = Number(
         w.end ?? (start + 0.3)
       );
+      // Saneamiento: asegurar end > start para evitar barras con duración negativa
+      if (!Number.isFinite(end) || end <= start) {
+        end = start + 0.3;
+      }
 
       return {
         word: w.word || w.text || "",
@@ -1743,6 +1747,20 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
       }
     }
   }
+
+  // 9. Saneamiento final: asegurar end > start para todas las palabras
+  corregidas.forEach((w, i) => {
+    const start = Number(w.start ?? w.startTime ?? 0);
+    const end = Number(w.end ?? start + 0.3);
+    if (!Number.isFinite(end) || end <= start) {
+      problemas.push({
+        palabra: w.text || w.word || `(${i + 1})`,
+        problema: "end <= start tras corrección",
+        sugerencia: `end = start + ${MIN_DUR}`
+      });
+      w.end = start + MIN_DUR;
+    }
+  });
 
   return { words: corregidas, problemas };
 }
@@ -2030,6 +2048,20 @@ function flattenKaraokeWords(lyrics) {
         prevEnd = w.end;
         prevParte = w.parte;
       });
+    } else {
+      // Todas tienen renglón declarado, pero puede haber null entre medias.
+      // Asignar renglones basados en gaps temporales para las que no lo tengan.
+      let lineaActual = 1;
+      let prevEnd = null;
+      words.forEach((w) => {
+        if (w.renglon === null || w.renglon === undefined) {
+          if (prevEnd !== null && w.start - prevEnd > 1.5) lineaActual++;
+          w.renglon = lineaActual;
+        } else {
+          lineaActual = w.renglon;
+        }
+        prevEnd = w.end;
+      });
     }
 
     words.forEach((w, index) => { w.id = index + 1; });
@@ -2083,11 +2115,16 @@ function descargarBackupKaraokes(karaokes) {
       karaokes: karaokes.map((k) => ({
         id: k.id,
         name: k.name,
+        type: k.type,
+        date: k.date,
         lyrics: k.lyrics,
         transcription: k.transcription,
         isSincronizada: k.isSincronizada,
         isReadyKaraoke: k.isReadyKaraoke,
-        tapModeStyle: k.tapModeStyle
+        tapModeStyle: k.tapModeStyle,
+        file_url: k.file_url,
+        file_path: k.file_path,
+        metadata: k.metadata
       }))
     };
 
@@ -4201,7 +4238,9 @@ export async function auditarYCorregirKaraokesExistentes() {
             lyrics: karaokeSegments,
             transcription: karaokeSegments,
             isSincronizada: true,
-            isReadyKaraoke: true
+            isReadyKaraoke: true,
+            // Tras corregir tiempos válidos por palabra, el modo deja de ser "línea"
+            tapModeStyle: r.karaoke.tapModeStyle === "linea" ? "palabra" : (r.karaoke.tapModeStyle || "palabra")
           });
 
           // M1: refrescar el monitor de karaoke tras corregir cada karaoke.
