@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B6, M1–M6 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B6, M1–M6, A1–A5 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -212,6 +212,43 @@
 - **Causa raíz:** `(w.start || 0) !== 0` considera que una palabra que empieza exactamente en `t=0` (inicio de canción) no tiene tiempo real, disparando la repartición uniforme con `step=0.5` y destruyendo el tiempo real 0.
 - **Solución:** Cambiar a `Number.isFinite(w.start) && w.start > 0` para considerar solo tiempos positivos como "reales".
 - **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
+
+---
+
+**A1 — `flattenKaraokeWords` deja `renglon: null` en palabras sin renglón declarado**
+- **Ubicación:** `modules/estudio.js` → `flattenKaraokeWords()` (~línea 2002-2008).
+- **Causa raíz:** Cuando `todasConRenglon` es true (todas las palabras tienen campo renglon), las palabras que tienen `renglon: null` no se reasignan. En `groupWordsToKaraokeSegments`, `w.renglon || 1` convierte `null` en `1`, mezclando palabras de distintas líneas en el segmento 1.
+- **Consecuencia:** karaokes con letras planas (sin renglón explícito en todas las palabras) se agrupan incorrectamente, mezclando líneas distintas en un mismo segmento.
+- **Solución:** Añadir rama `else` que asigne renglones basados en gaps temporales (>1.5s) para palabras sin renglón, incluso cuando `todasConRenglon` es true.
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
+
+**A2 — `validarYCorregirTiempos` no garantiza `end > start` al final**
+- **Ubicación:** `modules/estudio.js` → `validarYCorregirTiempos()` (~línea 1747).
+- **Causa raíz:** Los ajustes independientes de `start` (paso 5) y `end` (paso 6) pueden dejar una palabra con `end <= start` tras las correcciones.
+- **Consecuencia:** palabras con duración negativa o cero, barras invisibles o invertidas en el pentagrama.
+- **Solución:** Añadir paso 9 de saneamiento final que verifique `end > start` para todas las palabras y corrija con `end = start + MIN_DUR` si es necesario.
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
+
+**A3 — `groupWordsToKaraokeSegments` no valida `end > start` en palabras normalizadas**
+- **Ubicación:** `modules/estudio.js` → `groupWordsToKaraokeSegments()` (~línea 1546).
+- **Causa raíz:** Si `w.end` existe pero es menor o igual que `w.start`, se usa tal cual sin validación.
+- **Consecuencia:** segmentos con palabras de duración negativa o cero.
+- **Solución:** Añadir saneamiento en el mapeo de palabras normalizadas: si `end <= start`, forzar `end = start + 0.3`.
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
+
+**A4 — `auditarYCorregirKaraokesExistentes` no actualiza `tapModeStyle` tras corregir**
+- **Ubicación:** `modules/estudio.js` → `auditarYCorregirKaraokesExistentes()` (~línea 4200).
+- **Causa raíz:** Al guardar los tiempos corregidos, no se actualiza `tapModeStyle`. Un karaoke en modo "línea" con tiempos corregidos por palabra sigue marcado como "línea".
+- **Consecuencia:** el karaoke sigue siendo tratado como modo línea en flujos futuros, aunque ya tenga tiempos precisos por palabra.
+- **Solución:** Al guardar, establecer `tapModeStyle: "palabra"` si el valor anterior era "línea".
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
+
+**A5 — `descargarBackupKaraokes` omite campos críticos**
+- **Ubicación:** `modules/estudio.js` → `descargarBackupKaraokes()` (~línea 2078).
+- **Causa raíz:** El payload de backup solo incluye `id, name, lyrics, transcription, isSincronizada, isReadyKaraoke, tapModeStyle`. Omite `type, date, file_url, file_path, metadata`.
+- **Consecuencia:** al restaurar desde backup se pierden la URL de archivo, el path, los metadatos (incluyendo `sourceTrackId`, `voiceRef`), etc.
+- **Solución:** Añadir `type, date, file_url, file_path, metadata` al payload de backup.
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
 
 ---
 
