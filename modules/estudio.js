@@ -3459,8 +3459,8 @@ function hasOptionValue(select, id) {
  * analizando la voz para detectar dónde empieza cada palabra.
  * No requiere hacer taps manuales. Descarga un backup antes de modificar.
  */
-export async function convertirKaraokesLineaAPalabraExistentes() {
-  console.log("🎼 [estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado");
+export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = false) {
+  console.log("🎼 [estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado", { repetirTodos });
   const btn = $("convertirKaraokesLineaAPalabraBtn");
   const textoOriginal = btn?.textContent || "Convertir karaokes existentes";
 
@@ -3484,13 +3484,16 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
     const enModoLinea = karaokes.filter((k) =>
       String(k.tapModeStyle || "").toLowerCase() === "linea" || !k.tapModeStyle
     );
+
+    // Si se repite a todos, procesar todos los karaokes, no solo los de modo línea
+    const karaokesAProcesar = repetirTodos ? karaokes : enModoLinea;
     const yaPalabra = karaokes.length - enModoLinea.length;
 
     const voces = (todos || []).filter((it) =>
       it && it.type === "voz" && (it.file_url || it.audioBlob)
     );
 
-    const plan = enModoLinea.map((karaoke) => ({
+    const plan = karaokesAProcesar.map((karaoke) => ({
       karaoke,
       voz: encontrarVozParaKaraoke(karaoke, voces)
     }));
@@ -3530,13 +3533,18 @@ export async function convertirKaraokesLineaAPalabraExistentes() {
       }
     }
 
+    const mensajeRepetir = repetirTodos
+      ? `🔄 ${karaokesAProcesar.length} karaokes se reprocesarán (todos los que tienen letras).\n`
+      : `🔄 ${enModoLinea.length} están en modo Línea (o sin modo definido).\n`;
+
     const continuar = await confirmDialog(
       `Se encontraron ${karaokes.length} karaokes guardados.\n\n` +
-      `🔄 ${enModoLinea.length} están en modo Línea (o sin modo definido).\n` +
+      `${repetirTodos ? "Repitiendo proceso en todos los karaokes.\n\n" : ""}` +
+      `${mensajeRepetir}` +
       `✅ ${conVoz} tienen una voz emparejada para analizar.\n` +
       `⚠️ ${sinVoz} no tienen voz emparejada.\n` +
       `✅ Ya están en modo Palabra: ${yaPalabra}.\n\n` +
-      `¿Convertir los ${enModoLinea.length} karaokes de línea a palabra?`,
+      `¿Convertir los ${karaokesAProcesar.length} karaokes a modo Palabra?`,
       { okText: "Sí, convertir", cancelText: "Cancelar" }
     );
 
