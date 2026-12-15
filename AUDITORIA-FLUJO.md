@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B8, M1–M6, A1–A5 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B8, M1–M6, A1–A5, A6 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -262,6 +262,13 @@
 - **Causa raíz:** El payload de backup solo incluye `id, name, lyrics, transcription, isSincronizada, isReadyKaraoke, tapModeStyle`. Omite `type, date, file_url, file_path, metadata`.
 - **Consecuencia:** al restaurar desde backup se pierden la URL de archivo, el path, los metadatos (incluyendo `sourceTrackId`, `voiceRef`), etc.
 - **Solución:** Añadir `type, date, file_url, file_path, metadata` al payload de backup.
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
+
+**A6 — `auditarYCorregirKaraokesExistentes` no convierte karaokes en modo "línea" a "palabra"**
+- **Ubicación:** `modules/estudio.js` → `auditarYCorregirKaraokesExistentes()` (~línea 4108).
+- **Causa raíz:** Solo procesaba karaokes con problemas de tiempo detectados por `validarYCorregirTiempos`. Un karaoke en modo "línea" con tiempos "válidos" para línea (start=0 en palabras, orden correcto, etc.) no se detectaba como problema y no se convertía a modo "palabra". El pentagrama seguía dibujando línea por línea en lugar de palabra por palabra.
+- **Consecuencia:** tras pulsar "Auditar y corregir", el usuario veía "todos tienen tiempos correctos" pero los karaokes en modo línea seguían apareciendo mal en el pentagrama.
+- **Solución:** `auditarYCorregirKaraokesExistentes` ahora detecta karaokes en modo "línea" (`tapModeStyle === "linea"` o sin definir) y los incluye en el flujo de corrección, cambiando su `tapModeStyle` a `"palabra"` al guardar. El diálogo de confirmación muestra cuántos se convertirán a modo Palabra.
 - **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
 
 ---
