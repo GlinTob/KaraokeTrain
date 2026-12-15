@@ -1538,6 +1538,11 @@ function groupWordsToKaraokeSegments(words) {
       return sa - sb;
     });
 
+    // Tope de duración máxima por palabra: evita que una palabra mal analizada
+    // (p. ej. límites RMS fallidos al convertir karaoke viejo) cree una barra
+    // gigante en el pentagrama. Ninguna palabra dura más de 2 segundos.
+    const MAX_WORD_DURATION = 2.0;
+
     const normalizedWords = ordered.map((w, idx) => {
       const start = Number(w.start ?? w.startTime ?? 0);
       // Respeta el end original si existe. Si no existe, usa una duración fija
@@ -1549,6 +1554,11 @@ function groupWordsToKaraokeSegments(words) {
       // Saneamiento: asegurar end > start para evitar barras con duración negativa
       if (!Number.isFinite(end) || end <= start) {
         end = start + 0.3;
+      }
+      // Tope de duración máxima: si el end está muy lejos del start (más de 2 s),
+      // recortar para no crear barras gigantes en el pentagrama.
+      if (end - start > MAX_WORD_DURATION) {
+        end = start + MAX_WORD_DURATION;
       }
 
       return {
