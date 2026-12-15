@@ -272,7 +272,11 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
         const y = midiToY(w.midi || seg.midi || 60);
-        const width = Math.max(25, (w.end - w.start) * pixelsPerSecond);
+        // Ancho de la barra respetando start-end reales, con tope máximo para
+        // evitar barras gigantes si algún dato tiene duraciones desproporcionadas.
+        const maxBarSecs = 4; // ninguna barra ocupa más de 4 s del pentagrama
+        const rawWidth = (w.end - w.start) * pixelsPerSecond;
+        const width = Math.max(25, Math.min(rawWidth, maxBarSecs * pixelsPerSecond));
         const h = Math.max(10, pHeight / 14);
         const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
@@ -2247,17 +2251,21 @@ function ensureTextLineTimings(segments, totalDuration) {
   const ends = segments.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
   const span = Math.max(...ends) - Math.min(...starts);
 
-  // Verificar si las palabras individuales tienen tiempos reales asignados.
-  // Si al menos una palabra tiene start > 0, respetar esos start-end tal cual
-  // y NO repartir uniformemente (el usuario quiere start-end reales, no
-  // distribución proporcional).
+  // Verificar si las palabras individuales tienen start-end reales asignados.
+  // Si al menos una palabra tiene start y end finitos con end > start, respetar
+  // esos tiempos tal cual y NO repartir uniformemente (el usuario quiere
+  // start-end reales con silencios entre palabras, no distribución proporcional).
   const allWords = segments.flatMap(s => (Array.isArray(s.words) ? s.words : []));
-  const wordStarts = allWords
-    .map(w => Number.isFinite(w.start) ? w.start : null)
-    .filter(s => s !== null && s > 0);
-  const hasAnyRealWordTime = wordStarts.length > 0;
+  const wordsWithRealTimes = allWords.filter(
+    w => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start
+  );
+  const hasAnyRealWordTime = wordsWithRealTimes.length > 0;
 
-  if (span >= 0.8 || hasAnyRealWordTime) return segments; // ya tienen tiempos reales
+  // Si todas las palabras tienen start-end reales, respetar tal cual (no tocar silencios).
+  const allWordsHaveRealTimes = allWords.length > 0 && wordsWithRealTimes.length === allWords.length;
+
+  if (allWordsHaveRealTimes) return segments; // start-end reales por palabra, respetar silencios
+  if (span >= 0.8 || hasAnyRealWordTime) return segments; // ya tienen tiempos reales parciales
 
   const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
     ? totalDuration
