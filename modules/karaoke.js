@@ -2192,18 +2192,17 @@ function ensureTextLineTimings(segments, totalDuration) {
   const ends = segments.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
   const span = Math.max(...ends) - Math.min(...starts);
 
-  // Verificar si las palabras individuales ya tienen tiempos distintos
-  // (evita destruir tiempos reales de karaokes ya hechos aunque el span de
-  // segmentos sea pequeño). Si al menos una palabra tiene start > 0 y hay
-  // variación entre los starts de las palabras, se consideran tiempos reales.
+  // Verificar si las palabras individuales tienen tiempos reales asignados.
+  // Si al menos una palabra tiene start > 0, respetar esos start-end tal cual
+  // y NO repartir uniformemente (el usuario quiere start-end reales, no
+  // distribución proporcional).
   const allWords = segments.flatMap(s => (Array.isArray(s.words) ? s.words : []));
   const wordStarts = allWords
     .map(w => Number.isFinite(w.start) ? w.start : null)
     .filter(s => s !== null && s > 0);
-  const hasVariedWordTimes = wordStarts.length > 1 &&
-    (Math.max(...wordStarts) - Math.min(...wordStarts)) > 0.1;
+  const hasAnyRealWordTime = wordStarts.length > 0;
 
-  if (span >= 0.8 || hasVariedWordTimes) return segments; // ya tienen tiempos reales
+  if (span >= 0.8 || hasAnyRealWordTime) return segments; // ya tienen tiempos reales
 
   const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
     ? totalDuration

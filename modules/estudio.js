@@ -4148,15 +4148,23 @@ export async function auditarYCorregirKaraokesExistentes() {
       const palabrasSegmentadas = segments.flatMap(s => s.words || []);
       const validacionPost = validarYCorregirTiempos(palabrasSegmentadas, 0.01) || { words: [], problemas: [] };
 
+      // Detectar karaokes en modo "línea" aunque no tengan problemas de tiempo.
+      // Necesitan conversión a modo "palabra" para que el pentagrama dibuje
+      // palabra por palabra en lugar de línea por línea.
+      const esModoLinea = karaoke.tapModeStyle === "linea" || !karaoke.tapModeStyle;
+
       resultados.push({
         karaoke,
         palabras: validacionPost.words, // usar palabras ya validadas tras segmentación
         problemas: validacionPost.problemas,
-        tieneProblemas: validacionPost.problemas.length > 0,
+        tieneProblemas: validacionPost.problemas.length > 0 || esModoLinea,
+        esModoLinea,
         segmentoCount: segments.length
       });
     }
 
+    const conProblemasTiempo = resultados.filter((r) => r.problemas.length > 0).length;
+    const enModoLinea = resultados.filter((r) => r.esModoLinea).length;
     const conProblemas = resultados.filter((r) => r.tieneProblemas).length;
     const sinProblemas = resultados.length - conProblemas;
     const totalProblemas = resultados.reduce((sum, r) => sum + r.problemas.length, 0);
@@ -4167,13 +4175,14 @@ export async function auditarYCorregirKaraokesExistentes() {
         <strong>🔍 Auditoría completada:</strong><br>
         Total karaokes: ${resultados.length}<br>
         ✅ Sin problemas: ${sinProblemas}<br>
-        ⚠️ Con problemas de tiempo: ${conProblemas}<br>
-        🔧 Problemas detectados en total: ${totalProblemas}
+        ⚠️ Con problemas de tiempo: ${conProblemasTiempo}<br>
+        🔄 En modo Línea (a convertir a Palabra): ${enModoLinea}<br>
+        🔧 Problemas de tiempo detectados en total: ${totalProblemas}
       `;
     }
 
     if (conProblemas === 0) {
-      toast("✅ Todos los karaokes tienen tiempos correctos. No hay nada que corregir.", "ok", 5000);
+      toast("✅ Todos los karaokes están en modo Palabra y tienen tiempos correctos. No hay nada que corregir.", "ok", 5000);
       return;
     }
 
@@ -4186,12 +4195,19 @@ export async function auditarYCorregirKaraokesExistentes() {
       })
       .join("\n\n");
 
+    const listaModoLinea = resultados
+      .filter((r) => r.esModoLinea)
+      .map((r) => `🎵 ${r.karaoke.name} (modo Línea → se convertirá a Palabra)`)
+      .join("\n");
+
     const continuar = await confirmDialog(
       `Se auditaron ${resultados.length} karaokes.\n\n` +
       `✅ ${sinProblemas} están bien.\n` +
-      `⚠️ ${conProblemas} tienen ${totalProblemas} problema(s) de tiempo en total.\n\n` +
-      `Lista de problemas:\n${listaProblemas.slice(0, 500)}${listaProblemas.length > 500 ? "\n…" : ""}\n\n` +
-      `¿Corregir y guardar los ${conProblemas} karaokes con problemas?`,
+      `⚠️ ${conProblemasTiempo} tienen ${totalProblemas} problema(s) de tiempo.\n` +
+      `🔄 ${enModoLinea} están en modo Línea y se convertirán a modo Palabra.\n\n` +
+      `Lista de problemas de tiempo:\n${listaProblemas.slice(0, 500)}${listaProblemas.length > 500 ? "\n…" : ""}\n` +
+      (listaModoLinea ? `\nKaraokes a convertir a Palabra:\n${listaModoLinea.slice(0, 500)}${listaModoLinea.length > 500 ? "\n…" : ""}\n` : "") +
+      `\n¿Corregir y guardar los ${conProblemas} karaokes?`,
       { okText: "Sí, corregir y guardar", cancelText: "Cancelar" }
     );
 
