@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B8, M1–M6, A1–A6, A7 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B9, M1–M6, A1–A7 aplicados** en `karaoke.js`, `estudio.js` y `vocal-gate-processor.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -226,6 +226,28 @@
 - **Consecuencia:** karaokes ya hechos muestran barras incorrectas o una sola barra por segmento en lugar de barras individuales por palabra.
 - **Solución (B8a):** `ensureTextLineTimings` ahora también verifica si las palabras individuales tienen starts variados (`hasVariedWordTimes`) antes de decidir repartir uniformemente. (B8b) `normalizeKaraokeSegments` ahora divide el texto del segmento en palabras individuales cuando `seg.words` está vacío, asignando tiempos proporcionales dentro del rango del segmento.
 - **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
+
+**B9 — Punto de voz sin feedback de afinación en karaokes palabra por palabra**
+- **Ubicación:** `modules/karaoke.js` → `drawRegion()` (~línea 349).
+- **Causa raíz:** El punto de voz siempre se dibujaba con el color del rastro (trail color), sin indicar si el usuario está afinado con la palabra activa. El usuario no tenía feedback visual inmediato de si su nota coincidía con la nota objetivo.
+- **Consecuencia:** En karaokes convertidos a modo palabra por palabra, el punto de voz aparecía siempre del mismo color, sin diferenciar entre nota correcta e incorrecta.
+- **Solución:** Durante el loop de palabras, se rastrea la palabra activa y su estado `isCorrect`. El punto de voz ahora se colorea: verde (`#22c55e`) si está afinado, naranja (`#f59e0b`) si está desafinado, color del trail si no hay palabra activa de referencia. Además, se dibuja un pequeño indicador debajo del punto mostrando la nota objetivo.
+- **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
+
+**B10 — Los micrófonos captan mucho ruido ambiente**
+- **Ubicación:** `modules/karaoke.js` (MIC_SILENCE_THRESHOLD, pitchInputGain, loop de pitch) y `modules/vocal-gate-processor.js` (UMBRAL_DB).
+- **Causa raíz:** cuatro factores hacían que el ruido ambiente se captara como si fuera voz:
+  1. `MIC_SILENCE_THRESHOLD = 0.005` era demasiado bajo: las barras de nivel mostraban ruido como sonido.
+  2. `pitchInputGain.gain.value = 3` amplificaba 3x el ruido ambiente en el análisis de pitch, provocando notas fantasma en silencio.
+  3. No había umbral de RMS antes de llamar a `detectPitch`: se intentaba detectar pitch incluso con solo ruido de fondo.
+  4. `UMBRAL_DB = -38` en el vocal-gate era bajo: el ruido ambiente apenas se atenuaba en el mix final.
+- **Consecuencia:** el usuario oía y veía ruido ambiente constante, y el analizador de pitch mostraba notas incluso sin cantar.
+- **Solución:**
+  1. `MIC_SILENCE_THRESHOLD` subido de 0.005 a 0.015.
+  2. `pitchInputGain` bajado de 3 a 2 (P1 y P2).
+  3. Añadido `PITCH_RMS_THRESHOLD = 0.01` y función `quickRms()`: si el RMS del mic está por debajo, no se llama a `detectPitch` (se asigna -1 directamente).
+  4. `UMBRAL_DB` del vocal-gate subido de -38 dB a -32 dB: el ruido ambiente se atenúa más en el mix.
+- **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` y `node --check modules/vocal-gate-processor.js` pasan.
 
 ---
 
