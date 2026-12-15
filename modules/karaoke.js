@@ -2025,21 +2025,25 @@ function normalizeKaraokeSegments(rawSegments = []) {
         };
       });
     } else {
-      // Segmento sin palabras: dividir el texto en palabras individuales
+      // Segmento sin palabras: dividir el texto en palabras individuales.
+      // Usar duración fija por palabra (0.3 s) en vez de repartir proporcionalmente
+      // todo segEnd - segStart, que creaba barras gigantes cuando el segmento
+      // abarcaba toda la línea. Los silencios entre palabras se respetan así.
       const txt = (seg.text || "").trim();
       const palabraTxt = txt.split(/\s+/).filter(Boolean);
       const segStart = Number.isFinite(seg.start) ? seg.start : 0;
-      const segEnd = Number.isFinite(seg.end) ? seg.end : segStart + 0.5;
-      const dur = Math.max(0.15, segEnd - segStart);
-      const step = dur / Math.max(1, palabraTxt.length);
-      words = palabraTxt.map((t, i) => ({
-        word: t,
-        text: t,
-        start: Math.round((segStart + i * step) * 1000) / 1000,
-        end: Math.round(Math.min(segEnd, segStart + (i + 1) * step) * 1000) / 1000,
-        midi: null,
-        parte: seg.parte || "P1"
-      }));
+      const WORD_DUR = 0.3;
+      words = palabraTxt.map((t, i) => {
+        const start = segStart + i * WORD_DUR;
+        return {
+          word: t,
+          text: t,
+          start: Math.round(start * 1000) / 1000,
+          end: Math.round((start + WORD_DUR) * 1000) / 1000,
+          midi: null,
+          parte: seg.parte || "P1"
+        };
+      });
     }
 
     const segStart = Number.isFinite(seg.start)
@@ -2251,34 +2255,39 @@ function ensureTextLineTimings(segments, totalDuration) {
   const ends = segments.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
   const span = Math.max(...ends) - Math.min(...starts);
 
-  // Verificar si las palabras individuales tienen start-end reales asignados.
-  // Si al menos una palabra tiene start y end finitos con end > start, respetar
-  // esos tiempos tal cual y NO repartir uniformemente (el usuario quiere
-  // start-end reales con silencios entre palabras, no distribución proporcional).
-  const allWords = segments.flatMap(s => (Array.isArray(s.words) ? s.words : []));
-  const wordsWithRealTimes = allWords.filter(
-    w => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start
-  );
-  const hasAnyRealWordTime = wordsWithRealTimes.length > 0;
-
-  // Si todas las palabras tienen start-end reales, respetar tal cual (no tocar silencios).
-  const allWordsHaveRealTimes = allWords.length > 0 && wordsWithRealTimes.length === allWords.length;
-
-  if (allWordsHaveRealTimes) return segments; // start-end reales por palabra, respetar silencios
-  if (span >= 0.8 || hasAnyRealWordTime) return segments; // ya tienen tiempos reales parciales
-
-  const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
-    ? totalDuration
-    : Math.max(3, segments.length * 2.4);
-  const usable = Math.max(2, dur - 1.0);
-  const step = usable / segments.length;
-
+  // Respetar start-end reales segmento por segmento. Si un segmento tiene
+  // words[] con start y end finitos (end > start) en todas sus palabras, se
+  // deja tal cual (no tocar silencios). Solo los segmentos que carecen de
+  // tiempos reales se reparten uniformemente.
   return segments.map((seg, i) => {
-    const lineStart = 0.5 + i * step;
-    const lineEnd = 0.5 + (i + 1) * step;
     const rawWords = (Array.isArray(seg.words) && seg.words.length)
       ? seg.words
       : null;
+
+    const wordsHaveRealTimes = rawWords
+      ? rawWords.every(
+          w => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start
+        )
+      : false;
+
+    if (wordsHaveRealTimes) {
+      // Este segmento ya tiene start-end reales por palabra: respetar silencios.
+      return seg;
+    }
+
+    // Sin tiempos reales por palabra: repartir este segmento uniformemente.
+    const starts = segments.map((s, ii) => Number.isFinite(s.start) ? s.start : 0);
+    const ends = segments.map((s, ii) => Number.isFinite(s.end) ? s.end : starts[ii]);
+    const span = Math.max(...ends) - Math.min(...starts);
+
+    const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
+      ? totalDuration
+      : Math.max(3, segments.length * 2.4);
+    const usable = Math.max(2, dur - 1.0);
+    const step = usable / segments.length;
+
+    const lineStart = 0.5 + i * step;
+    const lineEnd = 0.5 + (i + 1) * step;
 
     let words = [];
     if (rawWords) {
