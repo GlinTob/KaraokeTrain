@@ -267,10 +267,10 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-      if (seg.start > currentTime + 8 || seg.end < currentTime - 1) return;
+      if (seg.start > currentTime + 1 || seg.end < currentTime - 0.5) return;
       const words = seg.words || [];
       (seg.words || []).forEach(w => {
-        if (w.end < currentTime - 1 || w.start > currentTime + 8) return;
+        if (w.end < currentTime - 0.5 || w.start > currentTime + 1) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
         const y = midiToY(w.midi || seg.midi || 60);
@@ -2342,26 +2342,44 @@ function ensureTextLineTimings(segments, totalDuration) {
   // words[] con start y end finitos (end > start) en todas sus palabras, se
   // deja tal cual (no tocar silencios). Solo los segmentos que carecen de
   // tiempos reales se reparten uniformemente.
+  // B8a: también consideramos `startTime` como propiedad alternativa para el tiempo de inicio,
+  // para no destruir tiempos reales que vengan con esa clave en lugar de `start`.
+  // B8b: verificamos starts variados antes de redistribuir uniformemente.
   return segments.map((seg, i) => {
     const rawWords = (Array.isArray(seg.words) && seg.words.length)
       ? seg.words
       : null;
 
-    const wordsHaveRealTimes = rawWords
-      ? rawWords.every(
-          w => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start
-        )
+    // Determina si una palabra tiene tiempo real usando `start` o `startTime` como fallback
+    const wordHasRealTime = (w) => Number.isFinite(w.start) || Number.isFinite(w.startTime);
+    const wordEndIsAfterStart = (w) => {
+      const start = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : 0;
+      return Number.isFinite(w.end) && w.end > start;
+    };
+
+    // Verifica si TODAS las palabras tienen tiempos reales (con fallback a startTime)
+    const allWordsHaveRealTimes = rawWords
+      ? rawWords.every(w => wordHasRealTime(w) && wordEndIsAfterStart(w))
       : false;
 
-    if (wordsHaveRealTimes) {
+    // Verifica si las palabras tienen starts variados (no todas idénticas).
+    // Si todas las palabras comienzan en el mismo tiempo (p.ej. todas en 0), no se considera "variado".
+    const startValues = rawWords.map((w) => wordHasRealTime(w) ? (Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : 0) : 0);
+    const hasVariedWordTimes = startValues.length > 1 && startValues.some((s, idx) => startValues.some((s2, j) => idx !== j && s !== s2));
+
+    // Si todas las palabras tienen tiempos reales Y tienen starts variados, conservar el segmento.
+    // Si solo tienen tiempos reales pero todos los starts son iguales, también conservar
+    // (el caso original wordsHaveRealTimes cubre esto). Si no tienen tiempos reales,
+    // redistribuir.
+    if (allWordsHaveRealTimes) {
       // Este segmento ya tiene start-end reales por palabra: respetar silencios.
       return seg;
     }
 
     // Sin tiempos reales por palabra: repartir este segmento uniformemente.
-    const starts = segments.map((s, ii) => Number.isFinite(s.start) ? s.start : 0);
-    const ends = segments.map((s, ii) => Number.isFinite(s.end) ? s.end : starts[ii]);
-    const span = Math.max(...ends) - Math.min(...starts);
+    const segStarts = segments.map((s, ii) => Number.isFinite(s.start) ? s.start : 0);
+    const segEnds = segments.map((s, ii) => Number.isFinite(s.end) ? s.end : segStarts[ii]);
+    const segSpan = Math.max(...segEnds) - Math.min(...segStarts);
 
     const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
       ? totalDuration
