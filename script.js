@@ -543,8 +543,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js");
       if (typeof convertirKaraokesLineaAPalabraExistentes === "function") {
-        console.log("🎼 [script.js] ejecutando convertirKaraokesLineaAPalabraExistentes");
-        convertirKaraokesLineaAPalabraExistentes();
+        const repetirTodos = $("convertirKaraokesRepetirTodos")?.checked || false;
+        console.log(`🎼 [script.js] ejecutando convertirKaraokesLineaAPalabraExistentes (repetirTodos=${repetirTodos})`);
+        convertirKaraokesLineaAPalabraExistentes(repetirTodos);
       } else {
         console.error("❌ [script.js] convertirKaraokesLineaAPalabraExistentes no es función");
       }

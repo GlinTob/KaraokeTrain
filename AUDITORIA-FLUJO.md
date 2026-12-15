@@ -1,7 +1,7 @@
 # AUDITORIA-FLUJO.md — Auditoría profunda de flujo y ciclo de vida
 
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
-> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B8, M1–M6, A1–A5, A6 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
+> **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B8, M1–M6, A1–A6, A7 aplicados** en `karaoke.js` y `estudio.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`). Pendientes: H4, H13–H18, H20–H23.
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -270,6 +270,13 @@
 - **Consecuencia:** tras pulsar "Auditar y corregir", el usuario veía "todos tienen tiempos correctos" pero los karaokes en modo línea seguían apareciendo mal en el pentagrama.
 - **Solución:** `auditarYCorregirKaraokesExistentes` ahora detecta karaokes en modo "línea" (`tapModeStyle === "linea"` o sin definir) y los incluye en el flujo de corrección, cambiando su `tapModeStyle` a `"palabra"` al guardar. El diálogo de confirmación muestra cuántos se convertirán a modo Palabra.
 - **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` pasa.
+
+**A7 — Checkbox "Repetir proceso a todos los karaokes" en "Convertir karaokes existentes"**
+- **Ubicación:** `index.html` (checkbox `convertirKaraokesRepetirTodos`), `modules/estudio.js` → `convertirKaraokesLineaAPalabraExistentes()`, `script.js` (handler del botón).
+- **Causa raíz:** El botón "Convertir karaokes existentes" solo procesaba karaokes en modo "línea" o sin modo definido. Los karaokes ya en modo "palabra" (pero con tiempos potencialmente incorrectos) no se reprocesaban.
+- **Consecuencia:** no había forma de forzar una reconversión completa de todos los karaokes guardados sin tener que usar "Auditar y corregir" por separado.
+- **Solución:** Se agregó un checkbox "Repetir proceso a todos los karaokes" debajo del botón. Cuando está marcado, `convertirKaraokesLineaAPalabraExistentes(true)` procesa todos los karaokes que tengan letras, no solo los de modo línea. El mensaje del confirm dialog se ajusta para mostrar cuántos se reprocesarán.
+- **✅ APLICADO (2026-12-14):** `node --check modules/estudio.js` y `node --check script.js` pasan.
 
 ---
 
