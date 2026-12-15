@@ -2005,14 +2005,16 @@ function normalizeKaraokeSegments(rawSegments = []) {
           : (Number.isFinite(w.startTime) ? w.startTime : 0);
 
         const nextWord = rawWords[wordIndex + 1];
-        const end = Number.isFinite(w.end)
+        // Si la palabra no trae end real, usar start + 0.35 (duración fija corta)
+        // en vez del start de la siguiente palabra, que podría estar a varios
+        // segundos y crear una barra gigante en el pentagrama.
+        const end = Number.isFinite(w.end) && w.end > start
           ? w.end
-          : (
-              Number.isFinite(nextWord?.start)
-                ? nextWord.start
-                : Number.isFinite(nextWord?.startTime)
-                  ? nextWord.startTime
-                  : start + 0.35
+          : Math.min(
+              Number.isFinite(nextWord?.start) && nextWord.start > start + 0.05
+                ? Math.min(nextWord.start, start + 0.5) // tope 0.5s si la siguiente está muy lejos
+                : start + 0.35,
+              start + 2.0 // tope absoluto de 2 s por palabra
             );
 
         return {
