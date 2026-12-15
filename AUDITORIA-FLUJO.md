@@ -14,32 +14,10 @@
 
 ### GRAVEDAD ALTA
 
-**H1 — Botón muerto + toast fantasma en cada carga (estructura rota en `script.js`)**
-- **Ubicación:** `script.js` → handler `DOMContentLoaded` (abierto línea 278) — líneas **545–548**; `index.html:301`.
-- **Causa raíz:** desapareció la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {`. Quedó el cuerpo suelto:
-  ```js
-  545: // --- EVENTOS AFINADOR ---
-  546:   const { convertirLineaAPalabra } = await import("./modules/estudio.js");
-  547:   if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
-  548: });   // ← esto cierra el handler DOMContentLoaded (abierto en 278)
-  ```
-  Consecuencias confirmadas:
-  1. `convertirLineaAPalabra()` se **ejecuta en cada carga**; como `tapSyncLines = []` al arrancar, cae en el early-return de `estudio.js:3793-3795` → **toast fantasma "⚠️ Primero haz los TAPS en modo Línea" en cada arranque**.
-  2. El botón `convertirALineaAPalabraBtn` (existe en HTML) **no tiene listener** — está muerto.
-  3. El `import("./modules/estudio.js")` de la 546 arrastra eager el grafo pesado (`estudio.js` → `karaoke.js`, `afinador.js`, `biblioteca.js`, `audio-controller.js`) en cada arranque, contra el diseño lazy.
-  4. Las líneas 550–631 (safeAdd restantes e `iniciarAplicacion()`) corren **a nivel de módulo**. Efecto real verificado: no es catastrófico (`<script type="module">` es defer, el DOM ya existe; `safeAdd` es idempotente; `initSettings` tiene guarda `settingsInitialized`), pero `loadAvailableMics()` corre **3 veces** al arranque (config.js:344 vía script.js:624, script.js:625 y showTab script.js:128) → parpadeos inofensivos.
-- **Solución exacta:** restaurar el envoltorio (2 líneas), dejando el `});` de 548 como cierre del DCL:
-  ```js
-  // --- EVENTOS AFINADOR ---
-  safeAdd("convertirALineaAPalabraBtn", "click", async () => {
-    const { convertirLineaAPalabra } = await import("./modules/estudio.js");
-    if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
-  });   // ← cierre nuevo del safeAdd
-  });   // ← 548 sigue cerrando el DOMContentLoaded
-  ```
-  **Cuidado:** si solo se envuelve 546-547 sin añadir el `});` extra, el archivo no compila. Verificar con `node --check script.js`.
-
-  **✅ APLICADO (2026-12-14):** el `safeAdd` fue restaurado en `script.js` (líneas 534-538). El botón `convertirALineaAPalabraBtn` ahora responde al clic y `convertirLineaAPalabra()` ya no se ejecuta automáticamente al cargar. `node --check script.js` pasa sin errores.
+**H1 — Botón muerto + toast fantasma en cada carga (estructura rota en `script.js`)** ✅ **APLICADO**
+- **Ubicación:** `script.js` → handler `DOMContentLoaded` (línea 278) y bloque de safeAdds (líneas 534–631).
+- **Estado actual (2026-12-14):** el `safeAdd("convertirALineaAPalabraBtn", "click", …)` fue restaurado; `convertirLineaAPalabra()` ya solo se ejecuta al hacer clic en el botón, no en cada carga. El bloque 550–631 (safeAdds restantes e `iniciarAplicacion()`) corre a nivel de módulo de forma intencional: `<script type="module">` es defer, `safeAdd` es idempotente y `initSettings` tiene guarda. Verificado con `node --check script.js` (exit code 0).
+- **Nota histórica (estado previo, corregido):** antes faltaba la apertura `safeAdd(...)`, `convertirLineaAPalabra()` se ejecutaba en cada carga (toast fantasma) y el botón `convertirALineaAPalabraBtn` estaba sin listener.
 
 **H2 — Falta re-validación de sesión tras el último `await` de arranque de grabación**
 - **Ubicación:** `modules/karaoke.js` → `startKaraokeRecording()` — líneas **1484–1523**.
@@ -135,26 +113,24 @@
 - **Causa raíz:** en no-dúo con mic2, `streamParaGrabar` nace de `createMediaStreamDestination` de `karaokePitchDetectionAudioCtx` (1309); cerrar el contexto con `pendingA = true` puede terminar el track antes de vaciar el buffer del MediaRecorder (depende del navegador).
 - **Solución exacta:** cerrar el contexto dentro del `onstop` del recorder P1 (junto a `releaseKaraokeCaptureStreams()`), o `if (!pendingA) close()` en `stopKaraokeRecording()`.
 
-**H20 — `loadAvailableMics` triplicado en el arranque**
-- **Ubicación:** `script.js:624` (vía `initSettings` → `config.js:344`), `script.js:625`, `script.js:128` (`showTab`). Consecuencia de H1 + llamada redundante.
-- **Solución exacta:** borrar `script.js:625–626` tras aplicar el fix H1.
+**H20 — `loadAvailableMics` triplicado en el arranque** ✅ **APLICADO**
+- **Ubicación:** `script.js` (arranque vía `initSettings` → `config.js:344`, y llamada redundante en `script.js` nivel de módulo).
+- **Estado actual (2026-12-15):** se eliminó la llamada redundante a `loadAvailableMics()` del bloque inicial de `script.js` (ahora solo la hace `initSettings()` al final, y `showTab` al entrar al tab Config). Quedan las dos llamadas intencionales. Verificado con `node --check script.js`.
 
-**H21 — Bandera `libraryStoppingIntencionalmente` puede tragar un error real** *(posible, depende del navegador)*
-- **Ubicación:** `modules/biblioteca.js` — 55, 840–864, 902–906.
-- **Causa raíz:** al detener se pone `src = ""` con la bandera en `true` esperando un evento `error` falso; si el navegador no lo emite, la bandera queda `true` y el siguiente fallo real se ignora una vez (sin toast).
-- **Solución exacta:** sustituir la bandera por identidad en el handler: `if (libraryAudioPlayer !== audio) return;`.
+**H21 — Bandera `libraryStoppingIntencionalmente` puede tragar un error real** ✅ **APLICADO**
+- **Ubicación:** `modules/biblioteca.js`.
+- **Estado actual (2026-12-15):** la bandera se eliminó; los handlers `ended`/`error` de `playLibraryItem` ahora usan identidad (`if (libraryAudioPlayer !== audio) return;`). `stopLibraryAudio` ya no pone la bandera en true. Verificado con `node --check modules/biblioteca.js`.
 
-**H22 — Código muerto menor en Tap-Sync**
-- **Ubicación:** `modules/estudio.js:348` — `restaurarTapSyncDesdeSession()` nunca se invoca; `persistirTapSync()` hace `tapSyncManager.tapSyncSession++` (337) que `saveToStorage()` → `syncFromLegacy()` (110) sobrescribe inmediatamente → el `++` es un no-op inofensivo.
-- **Solución exacta:** eliminar la función muerta (opcional); el `++` puede quitarse o dejarse (sin efecto).
+**H22 — Código muerto menor en Tap-Sync** ✅ **APLICADO**
+- **Ubicación:** `modules/estudio.js`.
+- **Estado actual (2026-12-15):** se eliminó `restaurarTapSyncDesdeSession()` (código muerto, sin llamadores). Verificado con `node --check modules/estudio.js`.
 
-**H23 — `alert()` en vez de `toast()` (migración incompleta)**
-- **Ubicación:** **26 `alert()` en total** — `cambiar-tono.js` (14: 140, 161, 211, 248, 263, 270, 297, 343, 433, 531, 545, 553, 573, 576), `karaoke.js` (9: 1224, 1266, 1285, 1550, 2198, 2204, 2283, 2337, 2360), `config.js:776`, `afinador.js:895`, `estudio.js:3280`.
-- **Solución exacta:** migrar a `toast()` por lotes pequeños (`utils.js:103` documenta el `toast` como reemplazo progresivo).
+**H23 — `alert()` en vez de `toast()`** ✅ **APLICADO**
+- **Ubicación:** todos los archivos del plan.
+- **Estado actual (2026-12-15):** 0 `alert()` restantes en el código. Se migraron por lotes: `cambiar-tono.js` (14), `afinador.js` (1), `config.js` (1), `estudio.js` (1); los de `karaoke.js` ya se habían migrado el 2026-12-14. Verificado con `grep alert\(` (0 coincidencias activas).
 
-**H24 — `AGENTS.md` desactualizado (documentación, no código)**
-- **Causa:** (1) describe `vocal-gate-processor.js?v=2` — el código usa **`?v=3`** (`worklets.js:143`, verificado); (2) dice que `config.js` tiene `EMOJI_OPTIONS` (96 emojis) — **no existe en ningún archivo** (grep = 0) y `window.getAvatarForUser` (`config.js:600–608`) no devuelve `emoji1/emoji2`, campos que `karaoke.js:393–394` lee → el monitor karaoke **siempre usa los emojis por defecto** (P1 `⚛️/🤖`, P2 `🐱/🤔`); (3) la cadena de `mixKaraoke` documentada ya no existe (la real está en `karaoke.js:2457–2534` y en `ARQUITECTURA.md` §5.2). Sin riesgo funcional, pero conviene alinear para no "corregir" código bueno por error.
-- **Estado:** los 3 puntos **corregidos en `AGENTS.md` el 2026-12-14** (reescritura en UTF-8 correcto); el gap de `emoji1/emoji2` **cerrado el mismo día** (decisión: emojis fijos, ver §4).
+**H24 — `AGENTS.md` desactualizado (documentación, no código)** ✅ **APLICADO**
+- **Estado actual (2026-12-14/15):** `AGENTS.md` y `ARQUITECTURA.md` ya reflejan `vocal-gate ?v=3`, sin `EMOJI_OPTIONS`, cadena `mixKaraoke` real y `UMBRAL_DB=-32`. El gap `emoji1/emoji2` quedó cerrado con emojis fijos (P1 `⚛️/🤖`, P2 `🐱/🤔`).
 
 **H25 — `karaokeLiveLyrics`: DOM faltante (feature muerta)** *(detectado en la auditoría cruzada; **opción b aplicada**)*
 - **Ubicación:** referencias en `script.js` (`applyKaraokeTheme`, antes 323–335), `config.js` → `inicializarEscenarioDesdeMemoria()` (antes 284–286 y 293–296), `karaoke.js:2169` (comentario falso) y listener `karaokeThemeChanged` de `karaoke.js` (antes 2682–2686); listado como ID existente del tab Karaoke en `ARQUITECTURA.md` §4.2.
@@ -325,7 +301,7 @@
 1. **`script.js` 545–548 (H1):** añadir la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {` antes de la 546 y su cierre `});` antes del `});` actual de 548. **No tocar** el resto de la estructura (550–631 puede quedarse a nivel de módulo: funciona). → `node --check script.js`. ✅ **APLICADO** (2026-12-14).
 2. **`karaoke.js:1496` (H2):** re-check `sesionInicio !== karaokeStartSession` tras el `await track.play()`. ✅ **APLICADO**
 3. **`karaoke.js` (H3):** flag `karaokeStartInFlight` con `try/finally` en `startKaraokeRecording()`. ✅ **APLICADO**
-4. **`estudio.js:3466` (H4):** aplicar `escapeHTML()` a los nombres del `sinVozListEl.innerHTML`. (pendiente)
+4. **`estudio.js` (H4):** aplicar `escapeHTML()` a los nombres del `sinVozListEl.innerHTML`. ✅ **APLICADO** (2026-12-15).
 5. **`karaoke.js:2174` (H6):** `loadKaraokeSong()`: parar toma activa (+esperar blob con timeout de 2 s) e incrementar `karaokeStartSession` al inicio. ✅ **APLICADO**
 6. **`karaoke.js:2319` (H5):** `mixKaraoke()`: guard de reentrada + `btn.disabled` al inicio con `try/finally`; de paso capturar `voiceBlob` local (H16) y limpiar `resultDiv` en el return de silencio (B2). ✅ **APLICADO**
 7. **`worklets.js` (H7):** `timeoutMs` paramétrico en `addModuleOnce`/`loadVocalGateProcessor`. → `node --check modules/worklets.js`. ✅ **APLICADO**
@@ -337,8 +313,8 @@
 13. **`karaoke.js:1740` (H19):** mover el `close()` del contexto de captura al `onstop` cuando no haya pendientes. ✅ **APLICADO**
 14. **`karaoke.js:103/26` (B3, B4):** reset de `smoothedPitchP1/P2` en el toggle Dúo Split y borrar `smoothedPitchSolo`; rastro del pentagrama usa el mismo `smoothPitch()` que el punto (M2/B3). ✅ **APLICADO**
 15. **`estudio.js` (H26):** `TapSyncManager.recordTap()` + `syncToLegacy()`, `saveToStorage()` sin `syncFromLegacy()`, `finish()` + `syncToLegacy()` → `node --check modules/estudio.js`. ✅ **APLICADO** (2026-12-14).
-16. **Limpieza:** `script.js:625–626` (H20), `estudio.js:427–429` (H13), código muerto de tap-sync (H22), `alert()` → `toast()` por lotes (H23), `libraryStoppingIntencionalmente` (H21, opcional).
-16. **Documentación (H24):** ~~corregir `AGENTS.md`~~ **hecho 2026-12-14** (reescritura UTF-8 + `EMOJI_OPTIONS` borrado + `vocal-gate ?v=3` + cadena `mixKaraoke` real). Gap `emoji1/emoji2`: **decidido = emojis fijos** y aplicado en `karaoke.js` (ver §4).
+16. **Limpieza (H20, H13, H22, H23, H21):** `script.js` (llamada redundante `loadAvailableMics` borrada), `estudio.js:427–429` (guard falso `validateState` borrado), `estudio.js` (función muerta `restaurarTapSyncDesdeSession` borrada), `alert()` → `toast()` por lotes (0 `alert()` restantes), `libraryStoppingIntencionalmente` borrada de `biblioteca.js`. ✅ **APLICADO** (2026-12-15).
+17. **Documentación (H24):** ✅ corregido en `AGENTS.md` y `ARQUITECTURA.md` (reescritura UTF-8 + `EMOJI_OPTIONS` borrado + `vocal-gate ?v=3` + cadena `mixKaraoke` real + `UMBRAL_DB` −38→−32). Gap `emoji1/emoji2`: **decidido = emojis fijos** y aplicado en `karaoke.js` (ver §4).
 17. **Verificación final:** `node --check` en cada archivo modificado; smoke test en navegador (carga sin toast fantasma, botón "Convertir a palabras (voz)" operativo, tab Afinador responde al cambiar nota tras "Detener", reinicio sin LED de mic huérfano).
 18. **Deploy:** entregar los archivos al usuario para que los suba él mismo a GitHub/Vercel (no commitear ni pushear desde aquí).
 
@@ -349,5 +325,5 @@
 - **Emoji1/emoji2 del monitor karaoke — RESUELTO (2026-12-14):** decisión del usuario = **emoticonos fijos** (P1 `⚛️/🤖`, P2 `🐱/🤔`). `drawAvatarBlock()` de `karaoke.js` ahora los tiene hardcodeados (se eliminó la lectura muerta `info.emoji1/emoji2`); `EMOJI_OPTIONS` nunca existió (grep = 0) y `getAvatarForUser` no devuelve esos campos. No hay selector de UI; si en el futuro se quiere personalización, requiere diseño en el tab Config.
 - **Proxy `/api/db/*` en Vercel:** opción elegida para el warning CORS de `Authorization`, **no implementada**. Todas las llamadas pasan por `db` de `biblioteca.js`/`cloudflare-storage.js` (mismo cliente), así que el cambio se centraliza, pero toca `vercel.json` + un endpoint nuevo — fuera del alcance de esta auditoría (solo lectura).
 - **Tests auditivos de micrófono:** los criterios del harness (`npm.cmd test`) cubren el pitch-shifter sin browser; el comportamiento auditivo real (gate, cadena de limpieza, latencia) solo se puede validar con el usuario en el navegador. Conviene una prueba manual con el checklist del §3 paso 17.
-- **`alert()` → `toast()`:** inventario completo en **H23** (26 usos en 5 archivos); migración pendiente por lotes (bajo riesgo, no bloquea nada).
+- **`alert()` → `toast()`:** ✅ migrado por lotes (0 `alert()` restantes en código; ver H23).
 - **Límite de gravedad no auditado a fondo:** `estudio.js` (~4232 líneas) se leyó completo, pero el pipeline de análisis de pitch (`analyzePitchForTimedWords` y helpers, 1031–1491) solo se revisó a nivel de flujo, no numérico (NaN/ventanas vacías). Si hay intereses en ese flujo concreto, merece una segunda pasada dedicada.
