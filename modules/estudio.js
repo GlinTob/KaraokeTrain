@@ -3691,6 +3691,28 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           const spanEnd = span ? span.end : endLine;
           const spanDuration = spanEnd - spanStart;
 
+          // Si las palabras del renglón ya tienen tiempos reales válidos,
+          // respetarlos en lugar del análisis RMS (que los sobreescribe).
+          const tieneTiemposReales = palabrasLinea.some(
+            (w) => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start && w.start > 0
+          );
+          if (tieneTiemposReales) {
+            palabrasLinea.forEach((w) => {
+              const s = Number(w.start);
+              const e = Number(w.end);
+              baseWords.push({
+                id: ordenGlobal++,
+                text: w.text || w.word || "",
+                word: w.word || w.text || "",
+                renglon: renglonNum,
+                parte,
+                start: s,
+                end: e,
+              });
+            });
+            continue;
+          }
+
           if (spanDuration <= 0.1) {
             // Sin voz detectable: repartir uniformemente
             let cursor = startLine;
