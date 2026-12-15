@@ -28,25 +28,33 @@ let navSeq = 0;
 const tabsIniciados = new Set();
 window.supabaseReady = false;
 
-async function cleanupTab(tabId) {
+async function cleanupTab(tabId, navAhora) {
+  // V3: recibe el token de navegación. Si durante los awaits de abajo arranca
+  // otra navegación, NO ejecutar el destroy: llegaría DESPUÉS de que la nueva
+  // navegación re-inicializó el mismo tab (A→B→A rápido = tab destruido en vivo).
   try {
     if (tabId === "karaoke") {
       const { destroyKaraoke } = await import("./modules/karaoke.js?v=18");
+      if (navAhora !== navSeq) return;
       if (typeof destroyKaraoke === "function") destroyKaraoke();
     } else if (tabId === "afinador") {
       const { destroyAfinador } = await import("./modules/afinador.js?v=1");
+      if (navAhora !== navSeq) return;
       if (typeof destroyAfinador === "function") destroyAfinador();
     } else if (tabId === "cambiar-tono") {
       const { destroyCambiarTono } = await import("./modules/cambiar-tono.js?v=6");
+      if (navAhora !== navSeq) return;
       if (typeof destroyCambiarTono === "function") destroyCambiarTono();
     } else if (tabId === "config") {
       const { destroyConfig } = await import("./modules/config.js?v=9");
+      if (navAhora !== navSeq) return;
       if (typeof destroyConfig === "function") destroyConfig();
     } else if (tabId === "estudio") {
       // Pausar audios y soltar el teclado de taps al salir, SIN cancelar la
       // sesión (cancelTapSync borraría el progreso; al volver se reanuda).
       try {
         const { handleTapSyncKeypress } = await import("./modules/estudio.js");
+        if (navAhora !== navSeq) return;
         if (typeof handleTapSyncKeypress === "function") {
           document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
         }
@@ -55,7 +63,13 @@ async function cleanupTab(tabId) {
         try { a.pause(); } catch (e) {}
       });
     } else if (tabId === "biblioteca") {
-      // Pausar previews de audio al salir.
+      // V2: pausar las previews del módulo (revocan blob URLs y apagan el
+      // flag de reproducción) además de pausar los <audio> del DOM.
+      try {
+        const { pauseLibraryPreviews } = await import("./modules/biblioteca.js?v=4");
+        if (navAhora !== navSeq) return;
+        if (typeof pauseLibraryPreviews === "function") pauseLibraryPreviews();
+      } catch (e) {}
       document.querySelectorAll("audio").forEach((a) => {
         try { a.pause(); } catch (e) {}
       });
@@ -77,19 +91,20 @@ export async function showTab(tabId) {
   console.log(`\n📌 [Navegación] Solicitando cambio a la pestaña: [${normalizedTabId.toUpperCase()}]`);
 
   if (currentTabId && currentTabId !== normalizedTabId) {
-    await cleanupTab(currentTabId);
+    await cleanupTab(currentTabId, navAhora);
     if (navAhora !== navSeq) return;
   }
 
-  document.querySelectorAll(".tab").forEach(tab => tab.classList.remove("active"));
-
+  // M5: validar el target ANTES de quitar "active" — si el ID no existe, el
+  // return de abajo dejaba TODAS las pestañas sin active (UI en blanco).
   const target = document.getElementById(normalizedTabId);
-  if (target) {
-    target.classList.add("active");
-  } else {
+  if (!target) {
     console.warn(`⚠️ No se encontró la pestaña con ID: ${normalizedTabId}`);
     return;
   }
+
+  document.querySelectorAll(".tab").forEach(tab => tab.classList.remove("active"));
+  target.classList.add("active");
 
   currentTabId = normalizedTabId;
 
@@ -123,7 +138,12 @@ export async function showTab(tabId) {
       console.log("⚙️ [Lazy Load] Cargando configuraciones de hardware...");
       const { initSettings, loadAvailableMics } = await import("./modules/config.js?v=9");
       if (navAhora !== navSeq) return;
-      if (typeof initSettings === "function") initSettings();
+      // M6: initSettings es async — sin .catch dejaba un rejection sin capturar.
+      if (typeof initSettings === "function") {
+        Promise.resolve(initSettings()).catch((err) =>
+          console.warn("No se pudo initSettings:", err)
+        );
+      }
       if (typeof loadAvailableMics === "function") await loadAvailableMics();
     } else if (normalizedTabId === "biblioteca") {
       console.log("📁 [Lazy Load] Cargando visor de Base de Datos...");
@@ -159,7 +179,10 @@ export async function showTab(tabId) {
       console.log("🎼 [Lazy Load] Módulo Cambiar Tono listo.");
       const { initCambiarTono, loadPitchKaraokeOptions } = await import("./modules/cambiar-tono.js?v=6");
       if (navAhora !== navSeq) return;
-      if (typeof initCambiarTono === "function" && initUnaVez("cambiar-tono")) initCambiarTono();
+      // T3: sin gate initUnaVez — destroyCambiarTono() (al salir del tab) limpia
+      // los handlers (onchange = null); con el gate, la segunda entrada dejaba
+      // los selects muertos. initCambiarTono es idempotente (solo re-engancha).
+      if (typeof initCambiarTono === "function") initCambiarTono();
       if (typeof loadPitchKaraokeOptions === "function") await loadPitchKaraokeOptions();
     } else if (normalizedTabId === "karaoke") {
       console.log("🎤 [Lazy Load] Inicializando Canvas e Históricos de Canto...");
@@ -543,7 +566,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js");
       if (typeof convertirKaraokesLineaAPalabraExistentes === "function") {
-        convertirKaraokesLineaAPalabraExistentes();
+        // A7: pasar el checkbox "Repetir proceso a todos" (marcado = reprocesar
+        // también los karaokes ya en modo Palabra).
+        convertirKaraokesLineaAPalabraExistentes(!!$("convertirKaraokesRepetirTodos")?.checked);
       } else {
         console.error("❌ [script.js] convertirKaraokesLineaAPalabraExistentes no es función");
       }
@@ -609,10 +634,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // Carga inicial diferida
+  // H20: se quitó la llamada redundante a loadAvailableMics() — initSettings()
+  // (config.js) ya la hace al final (y showTab la repite al entrar al tab).
   try {
-    const { initSettings, loadAvailableMics, toggleMic2Visibility } = await import("./modules/config.js?v=9");
-    if (typeof initSettings === "function") initSettings();
-    if (typeof loadAvailableMics === "function") await loadAvailableMics();
+    const { initSettings, toggleMic2Visibility } = await import("./modules/config.js?v=9");
+    // M6: capturar la promesa para no dejar un rejection sin manejar.
+    if (typeof initSettings === "function") {
+      Promise.resolve(initSettings()).catch((err) =>
+        console.warn("No se pudo initSettings (arranque):", err)
+      );
+    }
     if (typeof toggleMic2Visibility === "function") toggleMic2Visibility();
   } catch (e) {
     console.warn("Inicialización inicial diferida para interacción con usuario.");
