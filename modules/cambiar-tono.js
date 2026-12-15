@@ -1,4 +1,4 @@
-import { $ } from "./utils.js";
+import { $, toast } from "./utils.js";
 import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=4";
 import { loadKaraokeSong } from "./karaoke.js?v=18";
 import { loadPitchShifterProcessor } from "./worklets.js?v=5";
@@ -25,6 +25,10 @@ export function initCambiarTono() {
 
 export function destroyCambiarTono() {
   pitchRenderSession++;
+  // B2: liberar el arranque pendiente (si no, el siguiente clic en Play se
+  // ignora hasta que corra el finally del arranque anterior) y abortar.
+  pitchStartPending = false;
+  pitchAbortRequested = true;
   stopPitchShifted();
 
   if (pitchAudioContext && pitchAudioContext.state !== "closed") {
@@ -38,6 +42,15 @@ export function destroyCambiarTono() {
   pitchGainNode = null;
   pitchIsPlaying = false;
   pitchLastSavedId = null;
+
+  // B2: al re-entrar al tab los botones no deben quedar habilitados con
+  // buffer null (producían alerts "Primero carga un archivo…").
+  const playBtn = $("pitchPlayBtn");
+  if (playBtn) playBtn.disabled = true;
+  const saveBtn = $("pitchSaveBtn");
+  if (saveBtn) saveBtn.disabled = true;
+  const sendBtn = $("pitchSendToKaraokeBtn");
+  if (sendBtn) sendBtn.disabled = true;
 
   // Limpiar handlers del DOM
   const semiSelect = $("pitchSemitones");
@@ -57,6 +70,14 @@ let pitchSourceNode = null;
 let pitchGainNode = null;
 let pitchIsPlaying = false;
 let pitchStartPending = false;
+// B1: "Detener" durante la precarga del worklet debe cancelar el arranque.
+let pitchAbortRequested = false;
+// T5: anti-reentrada de loadSelectedPitchKaraoke (doble clic en "Cargar").
+let pitchLoadPending = false;
+// B4: anti-carrera de loadPitchKaraokeOptions (opciones duplicadas).
+let pitchOptionsPending = false;
+// T4: anti-reentrada de sendPitchShiftedToKaraokeMonitor.
+let sendPending = false;
 let pitchLastSavedId = null;
 // Token anti-zombi: si el usuario cambia de tab a mitad del render offline,
 // el save continúa en segundo plano. Se invalida en destroyCambiarTono.
@@ -104,9 +125,14 @@ export async function loadPitchKaraokeOptions() {
   const select = $("pitchKaraokeSelect");
   if (!select) return;
 
-  select.innerHTML = `<option value="">Selecciona un archivo karaoke</option>`;
+  // B4: dos ejecuciones concurrentes hacían innerHTML + appendChild a la vez
+  // → lista con opciones repetidas.
+  if (pitchOptionsPending) return;
+  pitchOptionsPending = true;
 
   try {
+    select.innerHTML = `<option value="">Selecciona un archivo karaoke</option>`;
+
     const items = await getLibraryItemsByTypeFromSupabase("karaoke");
 
     if (!items.length) {
@@ -125,6 +151,8 @@ export async function loadPitchKaraokeOptions() {
     });
   } catch (e) {
     console.error("Error cargando karaokes en Cambiar tono:", e);
+  } finally {
+    pitchOptionsPending = false;
   }
 }
 
@@ -137,9 +165,14 @@ export async function loadSelectedPitchKaraoke() {
 
   const id = select?.value;
   if (!id) {
-    alert("⚠️ Selecciona un archivo karaoke de la lista.");
+    toast("⚠️ Selecciona un archivo karaoke de la lista.", "warn");
     return;
   }
+
+  // T5: anti-reentrada — doble clic en "Cargar" interleaveaba pitchAudioBuffer
+  // y pitchSelectedItem (se guardaba el audio con el nombre de OTRO ítem).
+  if (pitchLoadPending) return;
+  pitchLoadPending = true;
 
   // FIX #8: token de sesión. Si el usuario cambia de pestaña durante el
   // fetch/decode, destroyCambiarTono() cierra el AudioContext y limpia el
@@ -158,7 +191,7 @@ export async function loadSelectedPitchKaraoke() {
 
     if (!item || !audioUrlCloud) {
       if (status) status.textContent = "Estado: el archivo no tiene un enlace de audio válido.";
-      alert("⚠️ Este archivo karaoke no contiene audio en la nube.");
+      toast("⚠️ Este archivo karaoke no contiene audio en la nube.", "warn");
       return;
     }
 
@@ -208,7 +241,7 @@ export async function loadSelectedPitchKaraoke() {
       const saveBtn2 = $("pitchSaveBtn");
       if (saveBtn2) saveBtn2.disabled = true;
       if (status) status.textContent = "Estado: ❌ no se pudo decodificar el audio (" + fetchErr.message + ").";
-      alert("❌ No se pudo descargar/decodificar el audio: " + fetchErr.message);
+      toast("❌ No se pudo descargar/decodificar el audio: " + fetchErr.message, "error");
       return;
     }
     console.log("[CambiarTono] audio decodificado OK, duración:", pitchAudioBuffer.duration, "canales:", pitchAudioBuffer.numberOfChannels);
@@ -245,7 +278,10 @@ export async function loadSelectedPitchKaraoke() {
     if (sesion !== pitchRenderSession) return;
     console.error("Error cargando karaoke en pitch shifter:", e);
     if (status) status.textContent = "Estado: ❌ no se pudo decodificar el audio.";
-    alert("❌ No se pudo decodificar el audio: " + e.message);
+    toast("❌ No se pudo decodificar el audio: " + e.message, "error");
+  } finally {
+    // T5: liberar la reentrada en TODOS los caminos (éxito, error y returns).
+    pitchLoadPending = false;
   }
 }
 
@@ -260,14 +296,14 @@ function audioWorkletNoSoportado() {
   const soportado = typeof window.AudioWorkletNode !== "undefined"
     && Ctor && Ctor.prototype && ("audioWorklet" in Ctor.prototype);
   if (!soportado) {
-    alert("❌ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versión reciente de Chrome, Edge o Firefox.");
+    toast("❌ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versión reciente de Chrome, Edge o Firefox.", "error", 6000);
   }
   return !soportado;
 }
 
 export async function playPitchShifted() {
   if (!pitchAudioBuffer) {
-    alert("⚠️ Primero carga un archivo karaoke desde Biblioteca.");
+    toast("⚠️ Primero carga un archivo karaoke desde Biblioteca.", "warn");
     return;
   }
   if (audioWorkletNoSoportado()) return;
@@ -277,7 +313,11 @@ export async function playPitchShifted() {
   // pitchSourceNode apuntando solo al último (el otro quedaba huérfano).
   if (pitchStartPending) return;
   if (pitchIsPlaying) return;
+  // B1: parar lo anterior ANTES de marcar pitchStartPending — si no,
+  // stopPitchShifted() (de abajo) auto-abortaría este mismo arranque.
+  stopPitchShifted();
   pitchStartPending = true;
+  pitchAbortRequested = false;
 
   // FIX #17: token de sesión para no revivir un contexto destruido.
   const sesion = pitchRenderSession;
@@ -287,19 +327,18 @@ export async function playPitchShifted() {
       pitchAudioContext = new (window.AudioContext || window.webkitAudioContext)();
     }
 
-    stopPitchShifted();
-
     try {
       await loadPitchShifterProcessor(pitchAudioContext);
     } catch (e) {
       if (sesion !== pitchRenderSession) return;
       console.error("Worklet no cargó:", e);
-      alert("❌ No se pudo cargar el procesador de audio: " + e.message);
+      toast("❌ No se pudo cargar el procesador de audio: " + e.message, "error");
       return;
     }
     // destroyCambiarTono() durante la carga del worklet: el contexto ya es
     // null/cerrado; abortar en silencio (el finally libera pitchStartPending).
-    if (sesion !== pitchRenderSession) return;
+    // B1: idem si el usuario pulsó "Detener" durante la precarga.
+    if (sesion !== pitchRenderSession || pitchAbortRequested) return;
 
     try {
       pitchSourceNode = pitchAudioContext.createBufferSource();
@@ -330,7 +369,8 @@ export async function playPitchShifted() {
       }
       // FIX #17: destroy durante el resume → no hacer start() (el contexto y
       // los nodos ya fueron destruidos por destroyCambiarTono).
-      if (sesion !== pitchRenderSession) return;
+      // B1: idem si se pulsó "Detener" durante el resume.
+      if (sesion !== pitchRenderSession || pitchAbortRequested) return;
 
       pitchSourceNode.start();
       pitchIsPlaying = true;
@@ -340,7 +380,7 @@ export async function playPitchShifted() {
     } catch (e) {
       if (sesion !== pitchRenderSession) return;
       console.error("Error iniciando reproducción con pitch shift:", e);
-      alert("❌ Error iniciando el cambio de tono: " + e.message);
+      toast("❌ Error iniciando el cambio de tono: " + e.message, "error");
       stopPitchShifted();
     }
   } finally {
@@ -349,6 +389,10 @@ export async function playPitchShifted() {
 }
 
 export function stopPitchShifted() {
+  // B1: si hay un arranque en vuelo (precargando worklet/resume), pedir su
+  // aborto para que no arranque la música después de pulsar "Detener".
+  if (pitchStartPending) pitchAbortRequested = true;
+
   if (pitchSourceNode) {
     try { pitchSourceNode.onended = null; } catch (e) {}
     try { pitchSourceNode.stop(); } catch (e) {}
@@ -430,7 +474,7 @@ export function audioBufferToWavBlob(buffer) {
 
 export async function savePitchShiftedToLibrary() {
   if (!pitchAudioBuffer) {
-    alert("⚠️ Primero carga un archivo karaoke desde Biblioteca.");
+    toast("⚠️ Primero carga un archivo karaoke desde Biblioteca.", "warn");
     return;
   }
 
@@ -528,7 +572,7 @@ export async function savePitchShiftedToLibrary() {
     }
 
     if (status) status.textContent = "Estado: ¡Guardado en la nube con éxito! ✅";
-    alert(`🎯 "${finalName}" guardado correctamente en tu biblioteca.`);
+    toast(`🎯 "${finalName}" guardado correctamente en tu biblioteca.`, "ok");
 
     await renderLibrary("todos");
     if (typeof window.loadMyKaraokeSongs === "function") {
@@ -542,7 +586,7 @@ export async function savePitchShiftedToLibrary() {
     }
     console.error("Error guardando audio modificado:", e);
     if (status) status.textContent = "Estado: ❌ error al guardar.";
-    alert("❌ Error al guardar las modificaciones en la base de datos: " + e.message);
+    toast("❌ Error al guardar las modificaciones en la base de datos: " + e.message, "error");
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -550,13 +594,23 @@ export async function savePitchShiftedToLibrary() {
 
 export async function sendPitchShiftedToKaraokeMonitor() {
   if (!pitchLastSavedId) {
-    alert("⚠️ Primero guarda el archivo con tono cambiado para poder enviarlo al monitor.");
+    toast("⚠️ Primero guarda el archivo con tono cambiado para poder enviarlo al monitor.", "warn");
     return;
   }
+
+  // T4: token + anti-reentrada (el botón no se deshabilitaba: doble clic =
+  // dos loadKaraokeSong concurrentes; salir del tab durante el await = alert
+  // y escrituras del DOM en otra pestaña).
+  if (sendPending) return;
+  sendPending = true;
+  const sesion = pitchRenderSession;
+  const sendBtn = $("pitchSendToKaraokeBtn");
+  if (sendBtn) sendBtn.disabled = true;
 
   try {
     stopPitchShifted();
     await loadKaraokeSong(pitchLastSavedId);
+    if (sesion !== pitchRenderSession) return;
 
     // T1: marcar el tema como ya cargado en el selector. Sin esto, showTab
     // veía dataset.loadedId vacío y recargaba la misma canción al entrar.
@@ -570,10 +624,14 @@ export async function sendPitchShiftedToKaraokeMonitor() {
       status.textContent = "Estado: ✅ archivo cargado en el monitor karaoke.";
     }
 
-    alert("✅ Enviado al monitor karaoke.\n\nCuando estés listo, ve a la pestaña Karaoke y presiona '🎙️ Iniciar Grabación' para empezar a cantar.");
+    toast("✅ Enviado al monitor karaoke.\n\nVe a la pestaña Karaoke y presiona '🎙️ Iniciar Grabación' para empezar a cantar.", "ok", 6000);
   } catch (e) {
+    if (sesion !== pitchRenderSession) return;
     console.error("Error enviando al monitor karaoke desde Cambiar tono:", e);
-    alert("❌ No se pudo enviar al monitor karaoke: " + e.message);
+    toast("❌ No se pudo enviar al monitor karaoke: " + e.message, "error");
+  } finally {
+    sendPending = false;
+    if (sendBtn && sesion === pitchRenderSession) sendBtn.disabled = false;
   }
 }
 

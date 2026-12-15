@@ -1,5 +1,5 @@
 import { getAudioController } from './audio-controller.js';
-import { $ } from './utils.js';
+import { $, toast } from './utils.js';
 import { getSelectedMicId } from './config.js?v=9';
 
 /**
@@ -16,6 +16,9 @@ let audioContext = null;
 let analyser = null;
 let stream = null;
 let recordingSession = 0;
+// T1: guard de reentrada del arranque (evita que dos startAfinador() se
+// pisen: stream/contexto compartidos → stream huérfano con LED encendido).
+let afinadorStartInFlight = false;
 // FIX #12: pitchBuffer ahora se crea dentro de startAfinador() para que cada
 // sesión tenga su propio buffer y no haya riesgo de race conditions si se
 // invocara el afinador dos veces (defensivo). El módulo solo mantiene la
@@ -120,6 +123,13 @@ export async function playGuideTone(freq, seconds = 4.5) {
     if (ctx.state === 'suspended') {
       try { await ctx.resume(); } catch (e) {}
     }
+    // B6: si el resume falló (política de autoplay / contexto cerrado), NO
+    // programar el tono: sonaría mudo y llegaría de golpe y tarde cuando el
+    // contexto se reanude en el próximo gesto.
+    if (ctx.state !== 'running') {
+      console.warn('AudioContext de guía no reanudado; se omite el tono.');
+      return;
+    }
     const t0 = ctx.currentTime + 0.05;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t0);
@@ -155,6 +165,11 @@ export async function playCheckSound() {
     const ctx = getSfxCtx();
     if (ctx.state === 'suspended') {
       try { await ctx.resume(); } catch (e) {}
+    }
+    // B6: ídem playGuideTone — sin contexto "running" el check llegaría tarde.
+    if (ctx.state !== 'running') {
+      console.warn('AudioContext de check no reanudado; se omite el sonido.');
+      return;
     }
     const t0 = ctx.currentTime + 0.02;
     [[880, 0, 0.12], [1318.5, 0.1, 0.22]].forEach(([f, off, dur]) => {
@@ -861,6 +876,10 @@ export async function toggleRecording() {
   const btnText = btn.querySelector('.btn-text');
 
   if (!state.isRecording) {
+    // T1: si ya hay un arranque en vuelo (gUM/resume), ignorar el clic — dos
+    // arranques concurrentes compartirían los globals stream/audioContext.
+    if (afinadorStartInFlight) return;
+    afinadorStartInFlight = true;
     try {
       state.isRecording = true;
       if (btnText) btnText.textContent = 'Detener';
@@ -884,8 +903,11 @@ export async function toggleRecording() {
       btn.classList.remove('recording');
       btn.setAttribute('aria-pressed', 'false');
 
-      alert('❌ No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'));
+      // H23: toast() en vez de alert() (bloqueante).
+      toast('❌ No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
       stopAfinador();
+    } finally {
+      afinadorStartInFlight = false;
     }
   } else {
     state.isRecording = false;
@@ -950,21 +972,24 @@ async function startAfinador() {
     afinadorVisual.start();
   }
 
+  // T1/B3: referencia local — si durante un await otro flujo (stop/destroy)
+  // cierra o reemplaza el global, debemos cerrar NUESTRO contexto, no el ajeno.
   audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const miContexto = audioContext;
 
   if (session !== recordingSession) {
-    audioContext.close().catch(() => {});
-    audioContext = null;
+    try { miContexto.close().catch(() => {}); } catch (e) {}
+    if (audioContext === miContexto) audioContext = null;
     return;
   }
 
-  if (audioContext.state === 'suspended') {
-    await audioContext.resume();
+  if (miContexto.state === 'suspended') {
+    try { await miContexto.resume(); } catch (e) {}
   }
 
   if (session !== recordingSession) {
-    audioContext.close().catch(() => {});
-    audioContext = null;
+    try { miContexto.close().catch(() => {}); } catch (e) {}
+    if (audioContext === miContexto) audioContext = null;
     return;
   }
 
@@ -977,36 +1002,41 @@ async function startAfinador() {
     noiseSuppression: false,
     autoGainControl: false
   };
+  // T1: gUM en una variable LOCAL — asignar al global antes de validar la
+  // sesión podía pisar el stream de otra sesión (fuga con LED encendido).
+  let nuevoStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    nuevoStream = await navigator.mediaDevices.getUserMedia({
       audio: micId ? { ...baseAudio, deviceId: { exact: micId } } : baseAudio
     });
   } catch (err) {
     if (micId && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
       console.warn("Afinador: el micrófono guardado no está disponible, usando el predeterminado:", err?.message || err);
-      stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+      nuevoStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
     } else {
       throw err;
     }
   }
 
-  if (session !== recordingSession) {
-    stream.getTracks().forEach(t => t.stop());
-    stream = null;
-    if (audioContext) {
-      audioContext.close().catch(() => {});
+  if (session !== recordingSession || audioContext !== miContexto) {
+    // Sesión abortada (stop/destroy u otro arranque): liberar LO NUESTRO.
+    nuevoStream.getTracks().forEach(t => t.stop());
+    try { miContexto.close().catch(() => {}); } catch (e) {}
+    if (audioContext === miContexto) {
       audioContext = null;
+      analyser = null;
     }
     return;
   }
 
-  const mic = audioContext.createMediaStreamSource(stream);
-  analyser = audioContext.createAnalyser();
+  stream = nuevoStream;
+  const mic = miContexto.createMediaStreamSource(stream);
+  analyser = miContexto.createAnalyser();
   analyser.fftSize = 2048;
   mic.connect(analyser);
 
   setTimeout(() => {
-    if (state.isRecording && session === recordingSession) runPitchDetectionLoop(pitchBuffer);
+    if (state.isRecording && session === recordingSession) runPitchDetectionLoop(pitchBuffer, session);
   }, 200);
 }
 
@@ -1096,8 +1126,10 @@ function stopAfinador() {
 // LOOP DE DETECCIÓN
 // ==========================================================
 
-async function runPitchDetectionLoop(pitchBuffer) {
-  if (!state.isRecording || !analyser || !audioContext || !pitchBuffer) return;
+async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
+  // T2: validar el token de sesión — sin él, el bucle viejo (tras
+  // Detener→Iniciar) seguía vivo junto al nuevo: doble detectPitch por frame.
+  if (session !== recordingSession || !state.isRecording || !analyser || !audioContext || !pitchBuffer) return;
 
   // Extraer las muestras de audio del micrófono en tiempo real
   analyser.getFloatTimeDomainData(pitchBuffer);
@@ -1126,7 +1158,8 @@ async function runPitchDetectionLoop(pitchBuffer) {
     // habrá creado uno NUEVO. Pero el audioContext/analyser de ESTE afinador
     // siguen apuntando al estado viejo. Salir sin tocar el DOM para evitar
     // mostrar datos del afinador viejo en un contexto ya cancelado.
-    if (!state.isRecording || !analyser || !audioContext) return;
+    // T2: también validar la sesión (otro arranque pudo reemplazar el estado).
+    if (session !== recordingSession || !state.isRecording || !analyser || !audioContext) return;
 
     const noteDisplay = $('currentNoteDisplay');
     const centsDisplay = $('centsDisplay');
@@ -1233,21 +1266,21 @@ async function runPitchDetectionLoop(pitchBuffer) {
     // FIX #13: en errores transitorios seguimos, pero si el audioContext o
     // analyser se destruyeron durante el await, salimos para no girar en
     // vacío consumiendo CPU y generando logs duplicados.
-    if (!state.isRecording || !analyser || !audioContext) return;
+    if (session !== recordingSession || !state.isRecording || !analyser || !audioContext) return;
     // FIX #16: si el error es porque el worker fue terminado por otro
     // módulo (karaoke.stopKaraokeRecording, etc.), el singleton se habrá
     // recreado automáticamente. Reintentamos con un backoff corto.
     if (error && error.message && error.message.includes("terminado")) {
-      pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer), 100);
+      pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session), 100);
       return;
     }
   }
 
-  if (state.isRecording) {
+  if (session === recordingSession && state.isRecording) {
     // FIX #35: throttle a ~30 Hz (33 ms) en vez de 60 Hz (16 ms). El afinador
     // no necesita 60 fps: cada frame copia 8 KB (Float32Array de 2048) para
     // transferirlo al worker. A 30 Hz se reduce a la mitad la carga de GC/CPU
     // sin perder fluidez visual.
-    pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer), 33);
+    pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session), 33);
   }
 }

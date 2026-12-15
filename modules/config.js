@@ -378,17 +378,21 @@ export function initializeAvatarSelector() {
 
   ["P1", "P2"].forEach((user) => {
     const tabsContainer = $("avatarCategoryTabs" + user);
-    if (tabsContainer) tabsContainer.innerHTML = "";
+    // M7: sin contenedor (HTML ausente/renombrado) no hay pestañas que pintar —
+    // antes el appendChild de abajo lanzaba TypeError dentro del forEach.
+    if (tabsContainer) {
+      tabsContainer.innerHTML = "";
 
-    Object.entries(AVATAR_CATEGORIES).forEach(([key, category]) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "avatar-category-tab" + (key === "superheroes" ? " active" : "");
-      btn.dataset.category = key;
-      btn.innerHTML = `${category.icon} ${category.name}`;
-      btn.onclick = () => switchAvatarCategory(user, key);
-      tabsContainer.appendChild(btn);
-    });
+      Object.entries(AVATAR_CATEGORIES).forEach(([key, category]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "avatar-category-tab" + (key === "superheroes" ? " active" : "");
+        btn.dataset.category = key;
+        btn.innerHTML = `${category.icon} ${category.name}`;
+        btn.onclick = () => switchAvatarCategory(user, key);
+        tabsContainer.appendChild(btn);
+      });
+    }
 
     renderAvatarGrid(user, "superheroes");
   });
@@ -768,17 +772,26 @@ export async function testMicrophone(micNumber) {
   const fill = document.getElementById(fillId);
   const status = document.getElementById(statusId);
 
-  if (!select?.value) return alert("Selecciona un mic");
+  if (!select?.value) return toast("Selecciona un mic", "warn");
 
   try {
     const state = micTestState[micNumber];
     
     // Igual que en karaoke: sin AEC/NS (recortan al segundo cantante) pero
     // con AGC (sin él muchos mics quedan en ~-55 dBFS, inaudibles).
-    state.stream = await navigator.mediaDevices.getUserMedia({
+    // V1: gUM en LOCAL — el stream se compromete en `state.stream` SOLO con la
+    // sesión vigente. Antes se asignaba ANTES del chequeo: una prueba obsoleta
+    // pisaba el stream de la nueva y dejaba un stream huérfano (LED del mic
+    // encendido). Si la sesión cambió durante el await, LO NUESTRO se libera aquí
+    // (stopMicTest de la prueba nueva corrió antes y no puede ver este stream).
+    const nuevoStream = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: { exact: select.value }, echoCancellation: false, noiseSuppression: false, autoGainControl: true }
     });
-    if (sesion !== micTestSession[micNumber]) return;
+    if (sesion !== micTestSession[micNumber]) {
+      nuevoStream.getTracks().forEach(t => t.stop());
+      return;
+    }
+    state.stream = nuevoStream;
 
     // Ya hay permiso: re-enumerar para mostrar los nombres reales.
     try { await loadAvailableMics(); } catch (e) {}

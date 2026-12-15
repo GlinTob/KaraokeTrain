@@ -191,6 +191,9 @@ class TapSyncManager {
     if (player) {
       try { player.pause(); player.currentTime = 0; } catch (e) {}
     }
+    // N7: al cancelar la sesión, soltar la referencia al player (evita que un
+    // undo/recordTap tardío haga seek/play sobre un elemento ya sustituido).
+    window.activeTapPlayer = null;
     document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
@@ -201,6 +204,9 @@ class TapSyncManager {
   resume() {
     this.tapSyncMode = true;
     this.tapSyncSession++;
+    // E1: sincronizar el legacy (gate real del teclado en handleTapSyncKeypress).
+    // Sin esto, resume() deja manager=true y legacy=false → Space/1/2/3 muertos.
+    this.syncToLegacy();
     updateTapSyncDisplay();
     if ($("tapSyncActive")) $("tapSyncActive").style.display = "block";
     if ($("tapSyncResult")) $("tapSyncResult").style.display = "none";
@@ -350,33 +356,8 @@ function persistirTapSync() {
   }
 }
 
-// Intenta restaurar el tap-sync desde localStorage usando TapSyncManager
-// Devuelve true si se restauró exitosamente, false si no hay datos
-function restaurarTapSyncDesdeSession() {
-  try {
-    // Intentar cargar desde localStorage usando el manager
-    const cargado = tapSyncManager.loadFromStorage();
-    if (cargado) {
-      // Actualizar variables legacy para compatibilidad con código existente
-      tapSyncMode = tapSyncManager.tapSyncMode;
-      tapSyncLines = tapSyncManager.tapSyncLines;
-      tapSyncTimestamps = tapSyncManager.tapSyncTimestamps;
-      tapSyncCurrentIndex = tapSyncManager.tapSyncCurrentIndex;
-      currentTapPart = tapSyncManager.currentTapPart;
-      tapSyncParts = tapSyncManager.tapSyncParts;
-      tapSyncModeType = tapSyncManager.tapSyncModeType;
-      tapSyncSource = tapSyncManager.tapSyncSource;
-
-      console.log("💾 Sesión de taps restaurada:", tapSyncTimestamps.length, "taps");
-      return true;
-    }
-    // Si no hay datos guardados, retornar null como antes
-    return null;
-  } catch (e) {
-    console.warn("⚠️ Error al restaurar tap-sync:", e);
-    return null;
-  }
-}
+// H22: se eliminó `restaurarTapSyncDesdeSession()` — era código muerto (0
+// llamadores en todo el repo; la restauración real vive en startTapSync()).
 
 // Limpia el tap-sync de localStorage usando TapSyncManager
 function limpiarTapSyncSessionStorage() {
@@ -391,6 +372,9 @@ function limpiarTapSyncSessionStorage() {
     tapSyncParts = [];
     tapSyncModeType = "linea";
     tapSyncSource = "auto";
+    // N7: soltar la referencia al player de taps (evita seeks/plays tardíos
+    // sobre un elemento ya sustituido).
+    window.activeTapPlayer = null;
   } catch (e) {
     console.warn("⚠️ No se pudo limpiar tap-sync:", e);
   }
@@ -430,10 +414,9 @@ export function deshacerUltimoTap() {
 
 // Edita manualmente el tiempo de una palabra específica en el tap-sync activo
 export function editarTiempoPalabraTap(indexPalabra, nuevoStart) {
-  // Usar la clase TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.validateState === "function" && !tapSyncManager.validateState()) {
-    return; // Ya mostró el error
-  }
+  // H13: se eliminó el guard con `validateState()` — esa función solo retorna un
+  // boolean sin mostrar nada (el comentario "Ya mostró el error" era falso) y
+  // dejaba el clic sin efecto. Las validaciones de abajo ya cubren el caso.
 
   if (!tapSyncMode) {
     toast("⚠️ No hay una sesión de tap-sync activa.", "warn");
@@ -2486,7 +2469,7 @@ export async function startTapSync() {
 
   // Intentar restaurar sesión guardada usando TapSyncManager (localStorage)
   // Esto permite recuperar taps al volver a la pestaña Estudio después de navegar
-  const restaurado = tapSyncManager.loadFromStorage();
+  let restaurado = tapSyncManager.loadFromStorage();
 
   // Si se restauró y el texto coincide, usamos el estado restaurado
   // Si no, empezamos desde cero (para sesión nueva)
@@ -2504,11 +2487,8 @@ export async function startTapSync() {
     console.log(
       `💾 [estudio.js] Sesión de tap-sync restaurada: ${tapSyncTimestamps.length}/${tapSyncLines.length} taps recuperados.`
     );
-    toast(
-      `💾 Sesión de taps recuperada (${tapSyncTimestamps.length}/${tapSyncLines.length}). Puedes continuar o hacer TAP desde el principio.`,
-      "info",
-      4000
-    );
+    // E3: el toast de "recuperada" se muestra MÁS ABAJO, solo si la sesión
+    // restaurada sobrevive la validación contra el texto actual.
   } else {
     // Nueva sesión: resetear todo
     tapSyncMode = false;
@@ -2592,12 +2572,11 @@ export async function startTapSync() {
   }
 
   tapSyncModeType = modoSeleccionado;
-  tapSyncTimestamps = [];
-  tapSyncCurrentIndex = 0;
-  tapSyncParts = [];
-  currentTapPart = "P1";
   tapSyncMode = true;
   const session = ++tapSyncSession;
+  // E3: los resets de taps NO se hacen aquí de forma incondicional (borraban la
+  // sesión restaurada 10 líneas después del toast). Se hacen más abajo, solo
+  // si la sesión restaurada no es válida para el texto actual.
 
   updateTapPartButtonsUI();
 
@@ -2611,6 +2590,39 @@ export async function startTapSync() {
     tapSyncLines = textoActivo.split(/\r\n|\r|\n/).map(line => line.trim()).filter(line => line.length > 0);
   } else {
     tapSyncLines = textoActivo.split(/\s+/).map(palabra => palabra.trim()).filter(palabra => palabra.length > 0);
+  }
+
+  // E3: validar la sesión restaurada contra el texto ACTUAL. Si las líneas
+  // guardadas no coinciden (la letra cambió), descartarla y empezar de cero.
+  if (restaurado) {
+    const guardadas = tapSyncManager.tapSyncLines;
+    const coincide = Array.isArray(guardadas) &&
+      guardadas.length === tapSyncLines.length &&
+      guardadas.every((l, i) => l === tapSyncLines[i]);
+    if (!coincide) {
+      console.warn("💾 La sesión de taps restaurada no coincide con el texto actual: se descarta.");
+      tapSyncManager.clearStorage();
+      restaurado = false;
+    }
+  }
+
+  if (!restaurado) {
+    // Nueva sesión: resetear todo (legacy + manager).
+    tapSyncTimestamps = [];
+    tapSyncCurrentIndex = 0;
+    tapSyncParts = [];
+    currentTapPart = "P1";
+    tapSyncManager.tapSyncTimestamps = [];
+    tapSyncManager.tapSyncCurrentIndex = 0;
+    tapSyncManager.tapSyncParts = [];
+    tapSyncManager.currentTapPart = "P1";
+  } else {
+    // Sesión conservada: avisar al usuario de cuántos taps trae.
+    toast(
+      `💾 Sesión de taps recuperada (${tapSyncTimestamps.length}/${tapSyncLines.length}). Puedes continuar o hacer TAP desde el principio.`,
+      "info",
+      4000
+    );
   }
 
   if (tapSyncLines.length === 0) {
@@ -2664,12 +2676,25 @@ export async function startTapSync() {
     await playerTaps.play();
   } catch (e) {
     tapSyncMode = false;
+    // E4: sincronizar el Manager (gate de reattach) — si no, sigue en true y
+    // reattachTapKeys re-engancha el teclado con taps fantasma al volver al tab.
+    tapSyncManager.syncFromLegacy();
     toast('❌ No se pudo reproducir el audio de taps: ' + e.message, "error");
     restoreTapSyncButtons();
     return;
   }
 
   if (!tapSyncMode || session !== tapSyncSession) {
+    restoreTapSyncButtons();
+    return;
+  }
+
+  // E6: si el usuario cambió de pestaña durante la espera (await de carga/play),
+  // NO enganchar el teclado globalmente: Space/1/2/3 se capturarían en otra
+  // vista. La sesión queda activa y reattachTapKeys() la reengancha al volver.
+  const seccionEstudio = document.getElementById("estudio");
+  if (!seccionEstudio || !seccionEstudio.classList.contains("active")) {
+    try { playerTaps.pause(); } catch (e) {}
     restoreTapSyncButtons();
     return;
   }
@@ -2820,6 +2845,13 @@ export function reattachTapKeys() {
 export function setCurrentTapPart(part) {
   if (part !== "P1" && part !== "P2" && part !== "DUO") return;
   currentTapPart = part;
+  // N1: el Manager tiene su PROPIA copia (currentTapPart) que usa en recordTap();
+  // si no se sincroniza aquí, cada tap registra "P1" por defecto y además pisa
+  // el legacy → P2/DUO nunca se guardan (síntoma del H26 por otra causa).
+  if (tapSyncManager) {
+    tapSyncManager.currentTapPart = part;
+    try { tapSyncManager.saveToStorage(); } catch (e) {}
+  }
   updateTapPartButtonsUI();
 }
 
@@ -3273,14 +3305,18 @@ export async function finishTapSync() {
 
     toast("✅ ¡Sincronización completada!\n\nSe guardaron los tiempos y las notas automáticas por palabra.", "ok");
 
+    // E2: limpiar el storage SOLO en éxito. Antes iba en el finally y un fallo
+    // transitorio de red borraba los taps, haciendo imposible reintentar.
+    limpiarTapSyncSessionStorage();
+
   } catch (error) {
     console.error("Error al finalizar sincronización:", error);
     if (status) status.textContent = "Estado: Error al guardar la sincronización";
     toast("❌ Error al aplicar taps y analizar pitch: " + error.message, "error");
+    // E2: en error se CONSERVAN los taps (localStorage + estado) para reintentar.
   } finally {
     finishTapEnCurso = false;
     setBotonesAplicarTaps(false);
-    limpiarTapSyncSessionStorage();
   }
 }
 
@@ -3338,17 +3374,8 @@ function validateStateLegacy() {
 
   if (errors.length > 0) {
     const msg = errors.join("\n");
-    const box = document.getElementById("toastBox");
-    if (box) {
-      const el = document.createElement("div");
-      el.className = "toast toast-warn";
-      el.textContent = msg;
-      box.appendChild(el);
-      setTimeout(() => el.classList.add("out"), 3500);
-      setTimeout(() => el.remove(), 400);
-    } else {
-      alert(msg);
-    }
+    // H23: toast() crea el #toastBox si falta — ya no hace falta el alert() fallback.
+    toast(msg, "warn", 4000);
     return false;
   }
   return true;
@@ -3545,7 +3572,8 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
         sinVozListEl.style.display = "block";
         sinVozListEl.innerHTML =
           "<strong>⚠️ Sin voz emparejada (se omitirán a menos que uses audio del karaoke):</strong><br>" +
-          sinVozNombres.map((n) => "• " + n).join("<br>");
+          // H4: escapar nombres — vienen de Supabase (BD compartida): XSS almacenado.
+          sinVozNombres.map((n) => "• " + escapeHTML(n)).join("<br>");
       } else {
         sinVozListEl.style.display = "none";
         sinVozListEl.innerHTML = "";

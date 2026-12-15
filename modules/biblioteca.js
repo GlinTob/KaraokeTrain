@@ -50,9 +50,9 @@ export function invalidateLibraryCache() {
 // Audio en reproducción (solo uno a la vez en Biblioteca).
 let libraryAudioPlayer = null;
 let libraryPlayingItemId = null;
-// Flag para ignorar el evento 'error' cuando detenemos intencionalmente el audio
-// (cambiar src a "" dispara un error falso en el navegador).
-let libraryStoppingIntencionalmente = false;
+// H21: se eliminó la bandera `libraryStoppingIntencionalmente` — el handler
+// "error" ahora usa identidad (`libraryAudioPlayer !== audio`) para ignorar el
+// error falso de vaciar el src (ver playLibraryItem).
 
 /**
  * Actualiza el estado disabled de los botones de audio (play/pausa/stop) en
@@ -836,8 +836,8 @@ export async function playLibraryItem(item) {
   }
   try {
     // Si hay otro audio sonando, lo detenemos antes de iniciar este.
+    // H21: sin bandera — el handler "error" del viejo se ignora por identidad.
     if (libraryAudioPlayer) {
-      libraryStoppingIntencionalmente = true;
       libraryAudioPlayer.pause();
       libraryAudioPlayer.src = "";
       libraryAudioPlayer = null;
@@ -849,6 +849,9 @@ export async function playLibraryItem(item) {
     libraryPlayingItemId = item.id;
 
     audio.addEventListener("ended", () => {
+      // M4: identidad — el "ended" TARDÍO de una preview vieja no debe apagar
+      // el reproductor nuevo (dejaba libraryAudioPlayer en null con otro sonando).
+      if (libraryAudioPlayer !== audio) return;
       libraryAudioPlayer = null;
       libraryPlayingItemId = null;
       // Solo al terminar por sí solo refrescamos para deshabilitar pausa/stop.
@@ -856,12 +859,12 @@ export async function playLibraryItem(item) {
     });
 
     audio.addEventListener("error", (err) => {
-      // Si estamos deteniendo intencionalmente, ignorar el error falso que
-      // dispara el navegador al vaciar el src.
-      if (libraryStoppingIntencionalmente) {
-        libraryStoppingIntencionalmente = false;
-        return;
-      }
+      // H21: identidad en vez de bandera `libraryStoppingIntencionalmente`.
+      // Al detener, libraryAudioPlayer ya es null/otro → el "error" falso que
+      // dispara el navegador al vaciar el src se ignora SOLO. Y un error REAL
+      // del reproductor vigente sí se muestra (antes la bandera podía quedar
+      // en true y tragarse el siguiente fallo real, sin toast).
+      if (libraryAudioPlayer !== audio) return;
       console.error("Error de reproducción:", err);
       libraryAudioPlayer = null;
       libraryPlayingItemId = null;
@@ -876,6 +879,17 @@ export async function playLibraryItem(item) {
     console.error("Error reproduciendo audio:", err);
     toast("No se pudo reproducir el audio: " + (err?.message || "inténtalo de nuevo."), "error");
   }
+}
+
+/**
+ * V2: pausa la preview en SILENCIO al salir del tab Biblioteca (cleanupTab).
+ * A diferencia de pauseLibraryAudio(), no toasts: es limpieza automática, no
+ * una acción del usuario. No vacía el src (no dispara eventos "error").
+ */
+export function pauseLibraryPreviews() {
+  if (!libraryAudioPlayer) return;
+  try { libraryAudioPlayer.pause(); } catch (e) {}
+  refreshAudioButtons();
 }
 
 /**
@@ -899,7 +913,8 @@ export function stopLibraryAudio() {
     toast("No hay audio reproduciéndose.", "info");
     return;
   }
-  libraryStoppingIntencionalmente = true;
+  // H21: sin bandera — al poner libraryAudioPlayer = null, el "error" falso
+  // del src vacío se ignora por identidad en el handler.
   libraryAudioPlayer.pause();
   libraryAudioPlayer.src = "";
   libraryAudioPlayer = null;
@@ -1301,6 +1316,9 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     if (typeof window.showTab === "function") window.showTab("karaoke");
   } catch (error) {
     console.error("Error al transferir datos al monitor:", error);
+    // M10: el usuario merecía saber por qué no cambió de pestaña (antes solo
+    // salía un error silencioso en consola).
+    toast("❌ No se pudo enviar al monitor karaoke: " + (error?.message || "error desconocido"), "error");
   }
 }
 export function clearUploadSelection() {
