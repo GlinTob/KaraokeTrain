@@ -2008,7 +2008,7 @@ function normalizeKaraokeSegments(rawSegments = []) {
         // Si la palabra no trae end real, usar start + 0.35 (duración fija corta)
         // en vez del start de la siguiente palabra, que podría estar a varios
         // segundos y crear una barra gigante en el pentagrama.
-        const end = Number.isFinite(w.end) && w.end > start
+        let end = Number.isFinite(w.end) && w.end > start
           ? w.end
           : Math.min(
               Number.isFinite(nextWord?.start) && nextWord.start > start + 0.05
@@ -2016,6 +2016,11 @@ function normalizeKaraokeSegments(rawSegments = []) {
                 : start + 0.35,
               start + 2.0 // tope absoluto de 2 s por palabra
             );
+        // Defensa en profundidad: aplicar tope de 2 s también al end que viene
+        // de Supabase (datos guardados previamente con duraciones desproporcionadas).
+        if (end - start > 2.0) {
+          end = start + 2.0;
+        }
 
         return {
           word: w.word || w.text || "",
