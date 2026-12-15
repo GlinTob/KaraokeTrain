@@ -3484,10 +3484,19 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
     const enModoLinea = karaokes.filter((k) =>
       String(k.tapModeStyle || "").toLowerCase() === "linea" || !k.tapModeStyle
     );
-
-    // Si se repite a todos, procesar todos los karaokes, no solo los de modo línea
-    const karaokesAProcesar = repetirTodos ? karaokes : enModoLinea;
     const yaPalabra = karaokes.length - enModoLinea.length;
+
+    // Mostrar modal de selección: el usuario elige qué karaokes convertir
+    const seleccionados = await seleccionarKaraokesParaConvertir(karaokes);
+    if (!seleccionados) {
+      // Usuario canceló
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+      }
+      return;
+    }
+    const karaokesAProcesar = seleccionados;
 
     const voces = (todos || []).filter((it) =>
       it && it.type === "voz" && (it.file_url || it.audioBlob)
@@ -4332,5 +4341,210 @@ export async function auditarYCorregirKaraokesExistentes() {
       btn.textContent = textoOriginal;
     }
   }
+}
+
+/**
+ * Muestra un modal con checkboxes para que el usuario elija qué karaokes
+ * convertir a modo palabra. Devuelve el array de karaokes seleccionados
+ * o null si el usuario cancela.
+ */
+async function seleccionarKaraokesParaConvertir(karaokes) {
+  // Crear overlay
+  const overlay = document.createElement("div");
+  overlay.style.position = "fixed";
+  overlay.style.top = "0";
+  overlay.style.left = "0";
+  overlay.style.width = "100%";
+  overlay.style.height = "100%";
+  overlay.style.background = "rgba(0,0,0,0.6)";
+  overlay.style.display = "flex";
+  overlay.style.alignItems = "center";
+  overlay.style.justifyContent = "center";
+  overlay.style.zIndex = "10000";
+
+  const modal = document.createElement("div");
+  modal.style.background = "#1e293b";
+  modal.style.color = "#f1f5f9";
+  modal.style.padding = "24px";
+  modal.style.borderRadius = "12px";
+  modal.style.minWidth = "420px";
+  modal.style.maxWidth = "600px";
+  modal.style.maxHeight = "80vh";
+  modal.style.overflowY = "auto";
+  modal.style.boxShadow = "0 10px 40px rgba(0,0,0,0.5)";
+  modal.style.fontFamily = "system-ui, -apple-system, sans-serif";
+
+  const titulo = document.createElement("h3");
+  titulo.textContent = "🔄 Convertir a palabra — elige qué karaokes reprocesar";
+  titulo.style.margin = "0 0 12px 0";
+  titulo.style.fontSize = "18px";
+  titulo.style.color = "#facc15";
+  modal.appendChild(titulo);
+
+  const contador = document.createElement("p");
+  contador.textContent = `Se encontraron ${karaokes.length} karaokes con letras. Marca los que quieres convertir:`;
+  contador.style.margin = "0 0 12px 0";
+  contador.style.fontSize = "14px";
+  contador.style.color = "#94a3b8";
+  modal.appendChild(contador);
+
+  // Contenedor de botones rápidos
+  const btnsRapidos = document.createElement("div");
+  btnsRapidos.style.display = "flex";
+  btnsRapidos.style.gap = "8px";
+  btnsRapidos.style.marginBottom = "12px";
+
+  const btnTodos = document.createElement("button");
+  btnTodos.type = "button";
+  btnTodos.textContent = "Seleccionar todos";
+  btnTodos.style.padding = "6px 12px";
+  btnTodos.style.fontSize = "12px";
+  btnTodos.style.background = "#3b82f6";
+  btnTodos.style.color = "white";
+  btnTodos.style.border = "none";
+  btnTodos.style.borderRadius = "6px";
+  btnTodos.style.cursor = "pointer";
+
+  const btnNinguno = document.createElement("button");
+  btnNinguno.type = "button";
+  btnNinguno.textContent = "Ninguno";
+  btnNinguno.style.padding = "6px 12px";
+  btnNinguno.style.fontSize = "12px";
+  btnNinguno.style.background = "#475569";
+  btnNinguno.style.color = "white";
+  btnNinguno.style.border = "none";
+  btnNinguno.style.borderRadius = "6px";
+  btnNinguno.style.cursor = "pointer";
+
+  btnsRapidos.appendChild(btnTodos);
+  btnsRapidos.appendChild(btnNinguno);
+  modal.appendChild(btnsRapidos);
+
+  // Lista de checkboxes
+  const lista = document.createElement("div");
+  lista.style.display = "flex";
+  lista.style.flexDirection = "column";
+  lista.style.gap = "8px";
+  lista.style.maxHeight = "40vh";
+  lista.style.overflowY = "auto";
+  lista.style.border = "1px solid #334155";
+  lista.style.borderRadius = "6px";
+  lista.style.padding = "10px";
+  lista.style.background = "#0f172a";
+
+  const checks = [];
+  karaokes.forEach((k) => {
+    const modo = String(k.tapModeStyle || "").toLowerCase() === "linea" || !k.tapModeStyle ? "Línea" : "Palabra";
+    const colorModo = modo === "Línea" ? "#f59e0b" : "#22c55e";
+
+    const item = document.createElement("label");
+    item.style.display = "flex";
+    item.style.alignItems = "center";
+    item.style.gap = "8px";
+    item.style.padding = "6px";
+    item.style.borderRadius = "4px";
+    item.style.cursor = "pointer";
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = k.id;
+    cb.checked = modo === "Línea"; // por defecto, solo los de Línea
+    cb.style.accentColor = "#8b55f7";
+
+    const info = document.createElement("span");
+    info.style.flex = "1";
+    info.style.fontSize = "13px";
+
+    const nombre = document.createElement("strong");
+    nombre.textContent = k.name || "Sin nombre";
+
+    const modoSpan = document.createElement("span");
+    modoSpan.textContent = ` (${modo})`;
+    modoSpan.style.color = colorModo;
+    modoSpan.style.fontSize = "11px";
+    modoSpan.style.marginLeft = "6px";
+
+    info.appendChild(nombre);
+    info.appendChild(modoSpan);
+    item.appendChild(cb);
+    item.appendChild(info);
+    lista.appendChild(item);
+    checks.push({ cb, id: k.id });
+  });
+  modal.appendChild(lista);
+
+  // Botones de acción
+  const acciones = document.createElement("div");
+  acciones.style.display = "flex";
+  acciones.style.gap = "10px";
+  acciones.style.justifyContent = "flex-end";
+  acciones.style.marginTop = "16px";
+  acciones.style.paddingTop = "12px";
+  acciones.style.borderTop = "1px solid #334155";
+
+  const btnCancelar = document.createElement("button");
+  btnCancelar.type = "button";
+  btnCancelar.textContent = "Cancelar";
+  btnCancelar.style.padding = "8px 16px";
+  btnCancelar.style.fontSize = "14px";
+  btnCancelar.style.background = "#475569";
+  btnCancelar.style.color = "white";
+  btnCancelar.style.border = "none";
+  btnCancelar.style.borderRadius = "6px";
+  btnCancelar.style.cursor = "pointer";
+
+  const btnConvertir = document.createElement("button");
+  btnConvertir.type = "button";
+  btnConvertir.textContent = "Convertir seleccionados";
+  btnConvertir.style.padding = "8px 16px";
+  btnConvertir.style.fontSize = "14px";
+  btnConvertir.style.background = "#8b55f7";
+  btnConvertir.style.color = "white";
+  btnConvertir.style.border = "none";
+  btnConvertir.style.borderRadius = "6px";
+  btnConvertir.style.cursor = "pointer";
+
+  acciones.appendChild(btnCancelar);
+  acciones.appendChild(btnConvertir);
+  modal.appendChild(acciones);
+
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  // Función para limpiar
+  const limpiar = () => {
+    document.body.removeChild(overlay);
+  };
+
+  // Promesa que se resuelve con los seleccionados o null
+  const resultado = await new Promise((resolve) => {
+    btnTodos.onclick = () => {
+      checks.forEach((c) => (c.cb.checked = true));
+    };
+    btnNinguno.onclick = () => {
+      checks.forEach((c) => (c.cb.checked = false));
+    };
+    btnCancelar.onclick = () => {
+      limpiar();
+      resolve(null);
+    };
+    btnConvertir.onclick = () => {
+      const sel = checks
+        .filter((c) => c.cb.checked)
+        .map((c) => karaokes.find((k) => String(k.id) === String(c.id)))
+        .filter(Boolean);
+      limpiar();
+      resolve(sel.length > 0 ? sel : null);
+    };
+    // Clic fuera del modal también cancela
+    overlay.onclick = (e) => {
+      if (e.target === overlay) {
+        limpiar();
+        resolve(null);
+      }
+    };
+  });
+
+  return resultado;
 }
 
