@@ -257,6 +257,11 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     ctx.fillText("\uD834\uDD1E", 85, clefY);
   }
 
+  // Rastrear la palabra activa y su estado de afinación para colorear el punto de voz
+  let activeWordCorrect = null;
+  let activeWordTargetMidi = null;
+  let activeWordUserMidi = null;
+
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
@@ -293,6 +298,10 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           const isCorrect = Math.abs(userMidi - targetMidi) <= tol;
           barColor = isCorrect ? "#22c55e" : "#f59e0b";
           strokeColor = "white";
+          // Guardar info de la palabra activa para colorear el punto de voz
+          activeWordCorrect = isCorrect;
+          activeWordTargetMidi = targetMidi;
+          activeWordUserMidi = userMidi;
         }
 
         ctx.fillStyle = barColor;
@@ -349,13 +358,29 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (pVal > 0) {
     const userY = Math.min(pBottom - DOT_R, Math.max(pTop + DOT_R, midiToY(12 * Math.log2(pVal / 440) + 69)));
 
+    // Color del punto según afinación con la palabra activa:
+    // verde = afinado, naranja = desafinado, color del trail = sin palabra activa de referencia
+    let dotColor = TRAIL;
+    if (activeWordCorrect !== null) {
+      dotColor = activeWordCorrect ? "#22c55e" : "#f59e0b";
+    }
+
     ctx.beginPath();
-    ctx.fillStyle = TRAIL;
+    ctx.fillStyle = dotColor;
     ctx.arc(dynLineX, userY, DOT_R, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "white";
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // Nota objetivo del punto (pequeño indicador debajo del punto cuando hay palabra activa)
+    if (activeWordCorrect !== null && activeWordTargetMidi !== null) {
+      const targetY = midiToY(activeWordTargetMidi);
+      ctx.fillStyle = activeWordCorrect ? "rgba(34, 197, 94, 0.3)" : "rgba(245, 158, 11, 0.3)";
+      ctx.beginPath();
+      ctx.arc(dynLineX, targetY, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.strokeStyle = "#ef4444";
@@ -537,8 +562,24 @@ let smoothedMic1 = 0;
 let smoothedMic2 = 0;
 
 // Umbral mínimo: si el RMS está por debajo, tratamos como silencio absoluto
-// Ajusta este valor: 0.001 = mic muy silencioso, 0.01 = habitación ruidosa
-const MIC_SILENCE_THRESHOLD = 0.005;
+// Ajusta este valor: 0.005 = mic muy silencioso, 0.015 = habitación ruidosa
+// Subido a 0.015 para que el ruido ambiente no active las barras de nivel del mic.
+const MIC_SILENCE_THRESHOLD = 0.015;
+
+// Umbral de RMS para el análisis de pitch en vivo: si el mic está por debajo,
+// no se intenta detectar pitch (evita notas fantasma por ruido ambiente).
+const PITCH_RMS_THRESHOLD = 0.01;
+
+// Calcula el RMS rápido de un Float32Array (time domain -1 a 1).
+function quickRms(buf) {
+  if (!buf || !buf.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const v = buf[i];
+    if (Number.isFinite(v)) sum += v * v;
+  }
+  return Math.sqrt(sum / buf.length);
+}
 
 // Suavizado exponencial: 15% nuevo + 85% anterior = sube/ baja suave, sin parpadeo
 function setBarWidth(barId, analyser, smoothedRef, isDuo = false) {
@@ -1352,11 +1393,12 @@ export async function startKaraokeRecording() {
     karaokePitchDetectionAnalyser = karaokePitchDetectionAudioCtx.createAnalyser();
     karaokePitchDetectionAnalyser.fftSize = 2048;
     // El pitch/dot solo reaccionaba gritando porque la señal cruda queda bajo
-    // el umbral RMS de detectPitch. Ganancia x3 SOLO en análisis (la
+    // el umbral RMS de detectPitch. Ganancia x2 SOLO en análisis (la
     // grabación sigue en crudo); con AGC del mic suele bastar, esto ayuda a
-    // mics flojos sin tocar lo grabado.
+    // mics flojos sin tocar lo grabado. Se bajó de x3 a x2 para no amplificar
+    // el ruido ambiente y evitar notas fantasma en silencio.
     const pitchInputGain = karaokePitchDetectionAudioCtx.createGain();
-    pitchInputGain.gain.value = 3;
+    pitchInputGain.gain.value = 2;
     source1.connect(pitchInputGain);
     pitchInputGain.connect(karaokePitchDetectionAnalyser);
 
@@ -1365,7 +1407,7 @@ export async function startKaraokeRecording() {
       karaokeSplitAnalyser2 = karaokePitchDetectionAudioCtx.createAnalyser();
       karaokeSplitAnalyser2.fftSize = 2048;
       const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
-      pitchInputGain2.gain.value = 3;
+      pitchInputGain2.gain.value = 2;
       source2.connect(pitchInputGain2);
       pitchInputGain2.connect(karaokeSplitAnalyser2);
     }
@@ -1673,10 +1715,17 @@ async function loop(sesion = karaokeLoopSession) {
         const size = karaokePitchDetectionAnalyser.fftSize;
         if (!karaokePitchBuf1 || karaokePitchBuf1.length !== size) karaokePitchBuf1 = new Float32Array(size);
         karaokePitchDetectionAnalyser.getFloatTimeDomainData(karaokePitchBuf1);
-        // M1: clonar antes de transferir al worker para que el siguiente frame
-        // no sobrescriba las muestras mientras el worker las lee (patrón FIX #10 del afinador).
-        const frameBuf1 = new Float32Array(karaokePitchBuf1);
-        karaokePitchP1 = await karaokeAudioController.detectPitch(frameBuf1, karaokePitchDetectionAudioCtx.sampleRate);
+        // Umbral de RMS: si el mic está por debajo, no hay voz, no detectar pitch
+        // (evita notas fantasma por ruido ambiente).
+        const rms1 = quickRms(karaokePitchBuf1);
+        if (rms1 < PITCH_RMS_THRESHOLD) {
+          karaokePitchP1 = -1;
+        } else {
+          // M1: clonar antes de transferir al worker para que el siguiente frame
+          // no sobrescriba las muestras mientras el worker las lee (patrón FIX #10 del afinador).
+          const frameBuf1 = new Float32Array(karaokePitchBuf1);
+          karaokePitchP1 = await karaokeAudioController.detectPitch(frameBuf1, karaokePitchDetectionAudioCtx.sampleRate);
+        }
       } catch (error) {
         console.error("Error detectando pitch P1 en karaoke:", error);
         karaokePitchP1 = -1;
@@ -1689,8 +1738,14 @@ async function loop(sesion = karaokeLoopSession) {
         const size2 = karaokeSplitAnalyser2.fftSize;
         if (!karaokePitchBuf2 || karaokePitchBuf2.length !== size2) karaokePitchBuf2 = new Float32Array(size2);
         karaokeSplitAnalyser2.getFloatTimeDomainData(karaokePitchBuf2);
-        const frameBuf2 = new Float32Array(karaokePitchBuf2);
-        karaokePitchP2 = await karaokeAudioController.detectPitch(frameBuf2, karaokePitchDetectionAudioCtx.sampleRate);
+        // Umbral de RMS para P2 también.
+        const rms2 = quickRms(karaokePitchBuf2);
+        if (rms2 < PITCH_RMS_THRESHOLD) {
+          karaokePitchP2 = -1;
+        } else {
+          const frameBuf2 = new Float32Array(karaokePitchBuf2);
+          karaokePitchP2 = await karaokeAudioController.detectPitch(frameBuf2, karaokePitchDetectionAudioCtx.sampleRate);
+        }
       } catch (error) {
         karaokePitchP2 = -1;
       }
