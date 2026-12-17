@@ -194,14 +194,28 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
-  const PX_PER_MS = 0.18; // ~180 px/s: el rastro cubre ~2 s hacia la izquierda
   const DOT_R = 9;
   const ctx = canvas.getContext("2d");
   const pHeight = pBottom - pTop;
-  const pixelsPerSecond = (canvas.width - 150) / 7;
-  const dynLineX = 130 + avatarBlockW;
+
+  // --- NUEVO SISTEMA DE COORDENADAS ---
+  // Pentagrama: área de dibujo (excluye avatar y márgenes)
   const pentagramStartX = 35 + avatarBlockW;
+  const pentagramEndX = canvas.width - 10;
+  const pentagramWidth = pentagramEndX - pentagramStartX;
+
+  // Línea roja (línea de "disparo") al 25% del ancho del pentagrama.
+  // Esto deja 75% a la derecha para ver barras futuras (~4 s por delante).
+  const LOOKAHEAD_SECONDS = 4.0;   // cuántos segundos por delante de la línea roja se ven
+  const LOOKBEHIND_SECONDS = 2.0;  // cuántos segundos detrás se ven (pasado)
+  const TOTAL_VISIBLE_SECONDS = LOOKAHEAD_SECONDS + LOOKBEHIND_SECONDS; // 6 s totales
+
+  const pixelsPerSecond = pentagramWidth / TOTAL_VISIBLE_SECONDS;
+  const dynLineX = pentagramStartX + LOOKAHEAD_SECONDS * pixelsPerSecond; // 25% desde la izquierda del pentagrama
   const noteLabelsX = 28 + avatarBlockW;
+
+  // Velocidad del rastro = misma que las barras (coherente)
+  const PX_PER_MS = pixelsPerSecond / 1000;
 
   // FIX: escala del pentagrama sin medios tonos: solo las notas naturales de
   // la escala de Do mayor, de C3 (48) a E5 (76). Los sostenidos/bemoles caen
@@ -254,11 +268,12 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   // de nota y la línea de disparo, detrás de las barras.
   if (!etiqueta) {
     const clefY = (pTop + pBottom) / 2;
+    const clefX = pentagramStartX - 20; // a la izquierda del pentagrama
     ctx.fillStyle = paleta.lineas;
     ctx.font = `bold ${Math.round(pHeight * 0.42)}px "Segoe UI Symbol", "Noto Music", Arial`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("\uD834\uDD1E", 85, clefY);
+    ctx.fillText("\uD834\uDD1E", clefX, clefY);
   }
 
   // Rastrear la palabra activa y su estado de afinación para colorear el punto de voz
@@ -269,12 +284,13 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-      if (seg.start > currentTime + 1 || seg.end < currentTime - 0.5) return;
+      // Ventana de visibilidad coherente con el nuevo sistema de coordenadas
+      if (seg.start > currentTime + LOOKAHEAD_SECONDS || seg.end < currentTime - LOOKBEHIND_SECONDS) return;
       const words = seg.words || [];
       (seg.words || []).forEach(w => {
-        if (w.end < currentTime - 0.5 || w.start > currentTime + 1) return;
+        if (w.end < currentTime - LOOKBEHIND_SECONDS || w.start > currentTime + LOOKAHEAD_SECONDS) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
-        if (x < pentagramStartX) return;
+        if (x < pentagramStartX || x > pentagramEndX) return;
         // SOLO usar w.midi propio de la palabra. NO caer a seg.midi (nota media de línea).
         // Si no hay midi válido, la barra se dibuja en gris neutro y no tiene banda de tolerancia.
         const hasValidMidi = Number.isFinite(w.midi) && w.midi > 0 && w.midi < 128;
@@ -581,13 +597,14 @@ const smoothedMic1 = [0];
 const smoothedMic2 = [0];
 
 // Umbral mínimo: si el RMS está por debajo, tratamos como silencio absoluto
-// Ajusta este valor: 0.005 = mic muy silencioso, 0.015 = habitación ruidosa
-// Subido a 0.015 para que el ruido ambiente no active las barras de nivel del mic.
-const MIC_SILENCE_THRESHOLD = 0.015;
+// Ajusta este valor: 0.005 = mic muy silencioso, 0.02 = habitación ruidosa
+// Subido a 0.02 para que el ruido ambiente no active las barras de nivel del mic.
+const MIC_SILENCE_THRESHOLD = 0.02;
 
 // Umbral de RMS para el análisis de pitch en vivo: si el mic está por debajo,
 // no se intenta detectar pitch (evita notas fantasma por ruido ambiente).
-const PITCH_RMS_THRESHOLD = 0.01;
+// Subido de 0.01 a 0.018: requiere señal más clara para detectar nota.
+const PITCH_RMS_THRESHOLD = 0.018;
 
 // Calcula el RMS rápido de un Float32Array (time domain -1 a 1).
 function quickRms(buf) {
@@ -1477,12 +1494,12 @@ export async function startKaraokeRecording() {
     karaokePitchDetectionAnalyser = karaokePitchDetectionAudioCtx.createAnalyser();
     karaokePitchDetectionAnalyser.fftSize = 2048;
     // El pitch/dot solo reaccionaba gritando porque la señal cruda queda bajo
-    // el umbral RMS de detectPitch. Ganancia x2 SOLO en análisis (la
+    // el umbral RMS de detectPitch. Ganancia x1.5 SOLO en análisis (la
     // grabación sigue en crudo); con AGC del mic suele bastar, esto ayuda a
-    // mics flojos sin tocar lo grabado. Se bajó de x3 a x2 para no amplificar
+    // mics flojos sin tocar lo grabado. Se bajó de x2 a x1.5 para no amplificar
     // el ruido ambiente y evitar notas fantasma en silencio.
     const pitchInputGain = karaokePitchDetectionAudioCtx.createGain();
-    pitchInputGain.gain.value = 2;
+    pitchInputGain.gain.value = 1.5;
     source1.connect(pitchInputGain);
     pitchInputGain.connect(karaokePitchDetectionAnalyser);
 
@@ -1491,7 +1508,7 @@ export async function startKaraokeRecording() {
       karaokeSplitAnalyser2 = karaokePitchDetectionAudioCtx.createAnalyser();
       karaokeSplitAnalyser2.fftSize = 2048;
       const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
-      pitchInputGain2.gain.value = 2;
+      pitchInputGain2.gain.value = 1.5;
       source2.connect(pitchInputGain2);
       pitchInputGain2.connect(karaokeSplitAnalyser2);
     }
