@@ -351,3 +351,43 @@
 | **MEJORA-1** | — | `karaoke.js` | `publishVoicePreview()` habilitaba "Mezclar" antes de validar secuencia y con blob vacío | Salida temprana si `!blob`; `mixBtn.disabled = !enableMix` tras la comprobación de secuencia |
 | **MEJORA-2** | — | `karaoke.js` | `closeKaraokeCaptureCtx()` anulaba las referencias de módulo aunque un cierre tardío coincidiera con un contexto nuevo | Capturar `ctx` y solo anular si `karaokePitchDetectionAudioCtx === ctx` tras el `await` |
 | **MEJORA-3** | — | `estudio.js` | Solo `reprocesarKaraokesExistentes` tenía candado; las demás operaciones masivas podían pisarse | `reprocesandoKaraokes` compartido en reprocesar, restaurar, convertir y auditar, con liberación en `finally` |
+
+---
+
+## 6. Ronda 2026-12-17 (2.ª) — Flujo de sincronización manual con taps (revisión + fixes aplicados)
+
+> Revisión del flujo completo de taps (Estudio → `TapSyncManager` → análisis de pitch → `validarYCorregirTiempos` → `groupWordsToKaraokeSegments` → Supabase → monitor). Fixes implementados en 3 lotes: estructura y errores (`script.js`, `estudio.js`), coherencia de fuentes (`estudio.js`) y usabilidad (`estudio.js`, `index.html`). Verificado con `node --check` en `script.js`, `modules/estudio.js` y `modules/karaoke.js` (balance de llaves de `script.js` = 0). Detalle en `AGENTS.md` y `ARQUITECTURA.md` §9 entrada 32.
+
+| ID | Gravedad | Módulo | Hallazgo | Fix aplicado |
+|---|---|---|---|---|
+| **TAP-01** | Alta | `script.js` | `});` huérfano (línea 567) cerraba antes de tiempo el callback de `DOMContentLoaded`: las líneas 569–657 (convertir/auditar, mics, bienvenida, `initSettings`, `iniciarAplicacion()`) corrían fuera del evento y se adelantaban al tema guardado y al init de Supabase | Eliminado el `});` sobrante y añadido el cierre `});` al final del archivo |
+| **TAP-02** | Alta | `estudio.js` / `script.js` | Tras un fallo al "Aplicar TAPS", `finish()` guardaba con `tapSyncMode=false` y `loadFromStorage()` no restauraba; "Volver a intentar" llamaba a `cancelTapSync()` → `clearStorage()` → borraba los taps | `loadFromStorage()` restaura si hay timestamps; `finishTapSync()` persiste la sesión en `catch`; botón "🔁 Reintentar con los taps guardados" (`retryTapSync`: completa → reintenta aplicar; parcial → reanuda; sin taps → inicia) y nuevo "🗑️ Empezar de cero" (`resetTapSync`) |
+| **TAP-03** | Alta | `estudio.js` | Sin pista cargada, `fileUrlFinal` caía a `item.file_url` (audio de la voz): la fila karaoke apuntaba a la voz y `sourceTrackId` quedaba `null` | Pista resuelta y validada ANTES del análisis (`sourceTrackId`, `file_url`, `file_path` solo de la pista); si falta, aviso y se conservan los taps |
+| **TAP-04** | Alta | `estudio.js` | Taps sobre la PISTA pero pitch analizado siempre desde `selectedVoiceBlob`; `retimeLinesToVoicedSpan` recortaba con el timeline de la voz | `confirmDialog` explícito si `tapSource === "pista"` y hay voz; `metadata.tapSource`; `trimLineSilence` desactivado si taps=pista y análisis=voz |
+| **TAP-05** | Media | `estudio.js` | Token de sesión no monotónico: `clearStorage()` lo ponía a 0 (`cancel()` lo incrementaba antes) y `persistirTapSync()` lo incrementaba al guardar | `clearStorage()` incrementa siempre el token (nunca 0); `persistirTapSync()` copia `tapSyncSession` sin tocarlo |
+| **TAP-06** | Media | `estudio.js` | `validateState()` solo exigía `timestamps > 0`: taps incompletos guardaban líneas sin marcar en `start=0` como karaoke "sincronizado" | Exige cobertura completa (`hechos >= total`); mensaje con contador y botones para continuar o reiniciar |
+| **TAP-07** | Media | `estudio.js` / `index.html` | Imposible editar/deshacer el último tap tras finalizar (el input vivía dentro de `#tapSyncActive` y `editarTiempoPalabraTap`/`undo` exigían `tapSyncMode`); siempre editaba `index-1` | Panel movido a `#tapSyncEditPanel` (`updateTapSyncEditPanel`, visible con timestamps); edición y `undo` sin exigir modo activo; `editarIndiceInput` (N.º elemento; vacío = último tap); `persistirTapSync()` guarda con sesión finalizada |
+| **TAP-08** | Media | `estudio.js` | Sesión restaurada no se podía rehacer: el playhead volvía a 0 pero `recordTap()` rechaza `now < last + 0.05`; el toast decía "hacer TAP desde el principio" | `resetTapSync()` ("Empezar de cero") y `startTapSync()` reanuda sesiones parciales desde el último tap; sesiones completas restauradas muestran el panel de resultado sin reproducir audio |
+| **TAP-09** | Media | `estudio.js` | Modo palabra: `baseWords` salía del textarea ACTUAL mientras los taps eran de la sesión → palabras desalineadas si se editaba la letra durante la sesión | `tapSyncText` capturado al iniciar y persistido; el modo palabra usa ese texto |
+| **TAP-10** | Media | `estudio.js` | Tras pulsar P1/P2/Dúo con el ratón, el foco quedaba en el `<button>` y `handleTapSyncKeypress` ignoraba el teclado (`t.tagName === "BUTTON"`) → Space dejaba de marcar taps | `setCurrentTapPart()` hace `blur()` del botón (salvo `tapBeatBtn`) |
+| **TAP-11** | Baja | `estudio.js` | `resume()` no persistía el nuevo token/estado | `resume()` llama `saveToStorage()` |
+| **TAP-12** | Baja | `script.js` | `cleanupTab("estudio")` pausaba todos los `<audio>` del documento (incluido `#karaokeTrack`) y quitaba `src`/`load()` de `activeTapPlayer` (rompía `reattachTapKeys()`) | Pausa solo `#player`/`#selectedVoicePlayer` y conserva `window.activeTapPlayer` pausado (supersede BUG-05) |
+| **TAP-13** | Baja | `estudio.js` | `avgInterval` con dos ramas idénticas y consulta de `timestamps` muerta | Expresión única |
+| **TAP-14** | Baja | `estudio.js` / `karaoke.js` | Tope de 2 s por palabra recortaba notas sostenidas legítimas al guardar y al normalizar | `MAX_WORD_DURATION = 4.0` en `groupWordsToKaraokeSegments` y tope 4 s en `normalizeKaraokeSegments` |
+
+**Pendiente de prueba manual en navegador (no verificable en local):** flujo de taps en modo línea y palabra, P1/P2/DÚO con teclado y ratón, fallo de red simulado al aplicar + reintento, recarga con sesión guardada y edición/deshacer tras finalizar.
+
+---
+
+## 7. Fixes de dibujo en pentagrama — fidelidad exacta (2026-12-17, 3.ª parte)
+
+> Correcciones en `modules/karaoke.js` `drawRegion()` y `groupFlatWordsIntoSegments()` para que lo que se vea en el pentagrama coincida 1:1 con los tiempos y notas guardados en Supabase.
+
+| ID | Gravedad | Módulo | Hallazgo | Fix aplicado |
+|---|---|---|---|---|
+| **DRAW-01** | Alta | `karaoke.js` | `maxBarSecs = 2` hardcoded en `drawRegion()` recortaba visualmente barras > 2 s (notas sostenidas, melismas) aunque los datos tuvieran hasta 4 s. | Eliminado tope por segundos. Ancho = `(w.end - w.start) * pixelsPerSecond` **exacto**, límite solo por borde del canvas (`canvas.width - x - 10`). |
+| **DRAW-02** | Media | `karaoke.js` | Ancho mínimo `25 px` (~140 ms) ensanchaba palabras cortas tapando silencios reales entre sílabas. | Nuevo mínimo `2 px` (~11 ms a 180 px/s). |
+| **DRAW-03** | Alta | `karaoke.js` | Fallback `w.midi || seg.midi || 60` pintaba palabras SIN pitch detectado a la altura de la nota media de la línea → fila horizontal falsa. | Si `w.midi` no válido → barra **gris neutro** (`#6b7280`), sin banda de tolerancia, sin evaluación de afinación, indicador de target omitido. Punto de voz no se colorea por esa palabra. |
+| **DRAW-04** | Media | `karaoke.js` | Umbral `gap > 1.5s` para nuevo segmento fusionaba frases separadas por pausa respiratoria (1.0–1.4 s) en un mismo segmento visual. | `gap > 1.0s` para separar frases naturales. Comentario actualizado. |
+
+**Verificación:** `node --check modules/karaoke.js` ✅ + `npm.cmd test` (pitch-shifter 463.0 Hz, vocal-gate sane, NaN 0) ✅.
