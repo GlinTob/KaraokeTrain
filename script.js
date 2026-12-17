@@ -59,13 +59,19 @@ async function cleanupTab(tabId, navAhora) {
           document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
         }
       } catch (e) {}
-      // BUG-05 fix: limpiar window.activeTapPlayer (referencia a <audio> que puede morir)
+      // Pausar SOLO los reproductores del Estudio (antes se pausaban todos los
+      // <audio> del documento, incluido #karaokeTrack, y se quitaba el src de
+      // activeTapPlayer: al volver al tab, reattachTapKeys no podía reanudar la
+      // sesión de taps). #player y #selectedVoicePlayer son nodos estáticos,
+      // así que conservar window.activeTapPlayer es seguro.
       if (window.activeTapPlayer) {
-        try { window.activeTapPlayer.pause(); window.activeTapPlayer.removeAttribute("src"); window.activeTapPlayer.load(); } catch (e) {}
-        window.activeTapPlayer = null;
+        try { window.activeTapPlayer.pause(); } catch (e) {}
       }
-      document.querySelectorAll("audio").forEach((a) => {
-        try { a.pause(); } catch (e) {}
+      ["player", "selectedVoicePlayer"].forEach((id) => {
+        const audio = document.getElementById(id);
+        if (audio) {
+          try { audio.pause(); } catch (e) {}
+        }
       });
     } else if (tabId === "biblioteca") {
       // V2: pausar las previews del módulo (revocan blob URLs y apagan el
@@ -457,15 +463,24 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
       const estado = obtenerEstadoTap();
-      // La palabra actual es la que está por editar (tapSyncCurrentIndex apunta a la siguiente)
-      // Si hay al menos un tap registrado, editamos la última (índice - 1); si no, la primera (0)
-      const indiceEditar = estado.index > 0 ? estado.index - 1 : 0;
-      if (indiceEditar >= estado.lineas.length) {
-        toast("⚠️ No hay palabra en ese índice para editar.", "warn");
+      const total = Array.isArray(estado.timestamps) ? estado.timestamps.length : 0;
+      if (total === 0) {
+        toast("⚠️ Aún no hay taps registrados para editar.", "warn");
         return;
       }
+      // N.º de elemento opcional (1 = primero). Vacío = último tap registrado.
+      const indiceInput = $("editarIndiceInput");
+      let indiceEditar = total - 1;
+      if (indiceInput && indiceInput.value.trim() !== "") {
+        const numero = Number(indiceInput.value);
+        if (!Number.isInteger(numero) || numero < 1 || numero > total) {
+          toast(`⚠️ N.º de elemento inválido: usa un número entre 1 y ${total}.`, "warn");
+          return;
+        }
+        indiceEditar = numero - 1;
+      }
       editarTiempoPalabraTap(indiceEditar, valor);
-      console.log(`✏️ Editando palabra ${indiceEditar} ("${estado.lineas[indiceEditar]}") a ${valor}s`);
+      console.log(`✏️ Editando palabra ${indiceEditar} ("${estado.lineas[indiceEditar] ?? ""}") a ${valor}s`);
     }
   });
   safeAdd("applyTapSyncBtn", "click", async () => {
@@ -473,9 +488,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof finishTapSync === "function") finishTapSync();
   });
   safeAdd("redoTapSyncBtn", "click", async () => {
-    const { cancelTapSync, startTapSync } = await import("./modules/estudio.js");
-    if (typeof cancelTapSync === "function") cancelTapSync();
-    if (typeof startTapSync === "function") startTapSync();
+    // No borra los taps: reintenta aplicar si la sesión está completa, la
+    // reanuda si está a medias o arranca si no hay nada guardado.
+    const { retryTapSync } = await import("./modules/estudio.js");
+    if (typeof retryTapSync === "function") retryTapSync();
+  });
+  safeAdd("resetTapSyncBtn", "click", async () => {
+    // "Empezar de cero": conserva letra y audio, borra SOLO los taps.
+    const { resetTapSync } = await import("./modules/estudio.js");
+    if (typeof resetTapSync === "function") resetTapSync();
   });
   safeAdd("tapPartP1Btn", "click", async () => {
     const { setCurrentTapPart } = await import("./modules/estudio.js");
@@ -563,7 +584,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("convertirALineaAPalabraBtn", "click", async () => {
     const { convertirLineaAPalabra } = await import("./modules/estudio.js");
     if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
-  });
   });
 
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
@@ -655,3 +675,4 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   iniciarAplicacion();
+});
