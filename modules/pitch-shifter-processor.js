@@ -115,6 +115,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
     this.nbPeaks = 0;
 
     this.timeCursor = 0;
+    this.lastRatio = 1.0;
 
     this.inRing = [];
     this.outBuf = [];
@@ -275,6 +276,12 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
     const pv = parameters.pitchRatio;
     const raw = pv.length ? pv[pv.length - 1] : 1.0;
     const ratio = Math.max(0.5, Math.min(2.0, raw));
+
+    // BUG-07 fix: reset timeCursor when pitchRatio changes to avoid phase glitch
+    if (Math.abs(ratio - this.lastRatio) > 0.0001) {
+      this.timeCursor = 0;
+      this.lastRatio = ratio;
+    }
 
     if (Math.abs(ratio - 1.0) < 0.0001) {
       for (let c = 0; c < numCh; c++) {

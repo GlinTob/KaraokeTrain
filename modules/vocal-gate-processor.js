@@ -70,7 +70,7 @@ class VocalGateProcessor extends AudioWorkletProcessor {
       return true;
     }
 
-    const blockSize = output[0] ? output[0].length : 128;
+    const blockSize = (output[0] && output[0].length) ? output[0].length : 128;
 
     // 1. RMS del bloque sobre TODOS los canales: una voz paneada a R con L en
     // silencio no debe cerrar el gate por error. Se ignoran no-finitos para

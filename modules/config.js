@@ -762,6 +762,12 @@ export function saveMicSelection(micNumber) {
 export async function testMicrophone(micNumber) {
   // 1. Detener prueba previa SOLO de este micrófono
   stopMicTest(micNumber);
+  // BUG-03 fix: cerrar audioContext previo si quedó huérfano por race condition
+  const prevState = micTestState[micNumber];
+  if (prevState?.audioContext && prevState.audioContext.state !== "closed") {
+    try { await prevState.audioContext.close(); } catch (e) {}
+    prevState.audioContext = null;
+  }
   const sesion = ++micTestSession[micNumber];
 
   const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
