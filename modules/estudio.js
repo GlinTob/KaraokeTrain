@@ -1693,6 +1693,8 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
   }
 
   // 7. Duración mínima visible por palabra (evita barras amontonadas o invisibles)
+  // BUG-F: sin tope por la palabra siguiente, este paso reintroducía el
+  // solapamiento que el paso 6 acababa de quitar en pasajes rápidos.
   const MIN_WORD_DURATION = 0.2;
   corregidas.forEach((w, i) => {
     const start = Number(w.start ?? w.startTime ?? 0);
@@ -1703,7 +1705,13 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
         problema: "duración muy corta",
         sugerencia: `end = start + ${MIN_WORD_DURATION}`
       });
-      w.end = start + MIN_WORD_DURATION;
+      const objetivo = start + MIN_WORD_DURATION;
+      let nuevoEnd = objetivo;
+      if (i < corregidas.length - 1) {
+        const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
+        if (Number.isFinite(nextStart) && nextStart > start) nuevoEnd = Math.min(objetivo, nextStart);
+      }
+      w.end = nuevoEnd;
     }
   });
 
@@ -2330,7 +2338,8 @@ export async function reprocesarKaraokesExistentes() {
             if (!n.trim()) return karaoke.name.trim();
             // Quitar "karaoke" al final (palabra suelta o entre corchetes)
             n = n.replace(/\s+karaoke$/i, "");
-            n = n.replace(/\[?\s*KARAOKE\]?\$/i, "");
+            // BUG-G: `$` es fin de cadena; antes estaba escapado (`\$`) y no limpiaba nada.
+            n = n.replace(/\[?\s*KARAOKE\]?$/i, "");
             // Limpiar posibles separadores sobrantes al final
             n = n.replace(/\s+[^\w\s]\s*$/, "");
             return n.trim();
@@ -2388,10 +2397,12 @@ export async function restaurarBackupKaraokes(file) {
   if (!file) return;
 
   if (reprocesandoKaraokes) {
-    toast("⏳ Espera a que termine el reproceso antes de restaurar una copia.", "warn");
+    toast("⏳ Espera a que termine otra operación masiva antes de restaurar una copia.", "warn");
     return;
   }
 
+  // MEJORA-3: candado compartido con las demás operaciones masivas.
+  reprocesandoKaraokes = true;
   try {
     const texto = await file.text();
     const data = JSON.parse(texto);
@@ -2452,6 +2463,8 @@ export async function restaurarBackupKaraokes(file) {
   } catch (err) {
     console.error("❌ Error restaurando la copia de seguridad:", err);
     toast(`❌ No se pudo restaurar: ${err.message}`, "error", 6000);
+  } finally {
+    reprocesandoKaraokes = false;
   }
 }
 
@@ -2591,6 +2604,10 @@ export async function startTapSync() {
   } else {
     tapSyncLines = textoActivo.split(/\s+/).map(palabra => palabra.trim()).filter(palabra => palabra.length > 0);
   }
+  // BUG-D: guardar las líneas recién calculadas: si la sesión restaurada no
+  // coincide, clearStorage() → syncToLegacy() las pisaba con [] y el primer
+  // clic abortaba con "No hay elementos de texto válidos para sincronizar".
+  const lineasCalculadas = tapSyncLines;
 
   // E3: validar la sesión restaurada contra el texto ACTUAL. Si las líneas
   // guardadas no coinciden (la letra cambió), descartarla y empezar de cero.
@@ -2603,6 +2620,12 @@ export async function startTapSync() {
       console.warn("💾 La sesión de taps restaurada no coincide con el texto actual: se descarta.");
       tapSyncManager.clearStorage();
       restaurado = false;
+      // BUG-D: restaurar el estado de la sesión nueva tras el clearStorage().
+      tapSyncMode = true;
+      tapSyncLines = lineasCalculadas;
+      tapSyncModeType = modoSeleccionado;
+      tapSyncSource = fuenteSeleccionada;
+      tapSyncSession = session;
     }
   }
 
@@ -3498,6 +3521,12 @@ function hasOptionValue(select, id) {
  */
 export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = false) {
   console.log("🎼 [estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado", { repetirTodos });
+  // MEJORA-3: candado compartido con reprocesar/restaurar/auditar.
+  if (reprocesandoKaraokes) {
+    toast("⏳ Ya hay otra operación masiva de karaokes en curso.", "warn");
+    return;
+  }
+  reprocesandoKaraokes = true;
   const btn = $("convertirKaraokesLineaAPalabraBtn");
   const textoOriginal = btn?.textContent || "Convertir karaokes existentes";
 
@@ -3922,6 +3951,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
     setReprocessStatus(`❌ Error: ${err.message}`);
     toast(`❌ No se pudo convertir: ${err.message}`, "error", 6000);
   } finally {
+    reprocesandoKaraokes = false;
     if (btn) {
       btn.disabled = false;
       btn.textContent = textoOriginal;
@@ -4183,6 +4213,12 @@ export async function convertirLineaAPalabra() {
  * y guarda el resultado.
  */
 export async function auditarYCorregirKaraokesExistentes() {
+  // MEJORA-3: candado compartido con reprocesar/restaurar/convertir.
+  if (reprocesandoKaraokes) {
+    toast("⏳ Ya hay otra operación masiva de karaokes en curso.", "warn");
+    return;
+  }
+  reprocesandoKaraokes = true;
   const btn = $("auditarKaraokesExistentesBtn");
   const statsEl = $("auditarKaraokesStats");
   const textoOriginal = btn?.textContent || "Auditar y corregir karaokes ya hechos";
@@ -4396,6 +4432,7 @@ export async function auditarYCorregirKaraokesExistentes() {
     setReprocessStatus(`❌ Error: ${err.message}`);
     toast(`❌ No se pudo auditar: ${err.message}`, "error", 6000);
   } finally {
+    reprocesandoKaraokes = false;
     if (btn) {
       btn.disabled = false;
       btn.textContent = textoOriginal;

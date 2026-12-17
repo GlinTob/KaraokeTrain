@@ -5,6 +5,8 @@ import { $, toast, confirmDialog } from "./utils.js";
  */
 
 let db = null;
+// BUG-H: evita subidas manuales concurrentes (doble clic o "Limpiar" a mitad).
+let subidaManualEnCurso = false;
 
 // Buscador de biblioteca: texto actual y carpeta activa para re-render.
 let librarySearchText = "";
@@ -511,7 +513,9 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
   // TypeError llegaba crudo al usuario. Aquí lo interceptamos con mensaje claro.
   if (typeof window === 'undefined' || !window.CloudflareStorage) {
     console.error("CloudflareStorage no está disponible (script no cargado o bloqueado).");
-    return { ok: false, error: "El servicio de almacenamiento en la nube (Cloudflare R2) no está disponible. Recarga la página o revisa la conexión." };
+    // BUG-B: lanzar (contrato original: devuelve la fila o lanza). Devolver
+    // { ok:false } hacía que saveToLibrary() lo tomara como éxito.
+    throw new Error("El servicio de almacenamiento en la nube (Cloudflare R2) no está disponible. Recarga la página o revisa la conexión.");
   }
 
   const mimeType = blob.type || "application/octet-stream";
@@ -593,6 +597,12 @@ export async function saveToLibrary(blob, options = {}) {
       transcription: options.transcription || [],
       metadata: { textoPlano: options.textoPlano || null }
     }); 
+
+    // BUG-B: defensa extra — si el guardado devolviera { ok:false } o nada,
+    // no reportar éxito ni dejar el botón del llamador deshabilitado.
+    if (!result || result.ok === false) {
+      throw new Error(result?.error || "No se pudo guardar en la biblioteca.");
+    }
 
         console.log("Guardado en biblioteca correctamente (Supabase + Cloudflare R2)");
 
@@ -967,14 +977,8 @@ export async function saveManualFileToLibrary() {
     return;
   }
 
-  // Pre-cargar estudio.js para exponer segmentarTextoPlano en window (sin dependencia circular)
-  try {
-    if (typeof window.segmentarTextoPlano !== "function") {
-      await import("./estudio.js");
-    }
-  } catch (e) {
-    console.warn("No se pudo pre-cargar estudio.js:", e);
-  }
+  // BUG-H: guarda de reentrada — si ya hay una subida en curso, ignorar el clic.
+  if (subidaManualEnCurso) return;
 
   if (!window.CloudflareStorage?.getCloudflareConfig) {
     showStatus("Cloudflare R2 no está disponible. El script de almacenamiento no cargó; recarga la página o revisa la conexión.", "error");
@@ -992,13 +996,17 @@ export async function saveManualFileToLibrary() {
   const saveBtn = $("saveLibraryFileBtn");
   const clearBtn = $("clearUploadBtn");
 
+  // BUG-H: marcar en curso y bloquear el botón ANTES de cualquier await (el
+  // import perezoso de estudio.js ya no cede el hilo con el botón activo).
+  subidaManualEnCurso = true;
   if (uploadProgressContainer) uploadProgressContainer.style.display = "block";
   const textoBotonOriginal = saveBtn ? saveBtn.textContent : "";
   if (saveBtn) {
     saveBtn.disabled = true;
     saveBtn.textContent = "⏳ Subiendo... no cierres la página";
   }
-  if (clearBtn) clearBtn.style.display = "inline-block";
+  // BUG-H: no ofrecer "Limpiar" mientras sube (re-habilitaba Guardar a mitad).
+  if (clearBtn) clearBtn.style.display = "none";
   showStatus("⏳ Enviando archivos a la nube, puede tardar con archivos grandes...", "info");
 
   // Cronómetro visible: demuestra que sigue trabajando aunque la red vaya lenta.
@@ -1012,6 +1020,17 @@ export async function saveManualFileToLibrary() {
   }, 1000);
 
   try {
+    // Pre-cargar estudio.js para exponer segmentarTextoPlano en window (sin
+    // dependencia circular). BUG-H: dentro del try y tras bloquear el botón,
+    // para que el finally siempre lo re-habilite si algo falla.
+    try {
+      if (typeof window.segmentarTextoPlano !== "function") {
+        await import("./estudio.js");
+      }
+    } catch (e) {
+      console.warn("No se pudo pre-cargar estudio.js:", e);
+    }
+
     let uploadedCount = 0;
     const totalFiles = files.length;
 
@@ -1103,6 +1122,7 @@ export async function saveManualFileToLibrary() {
     console.error("Error general:", error);
     showStatus("❌ Error: " + error.message, "error");
   } finally {
+    subidaManualEnCurso = false;
     clearInterval(temporizador);
     setBarraIndeterminada(false);
     const textReset = document.getElementById("uploadProgressText");
@@ -1322,6 +1342,11 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
   }
 }
 export function clearUploadSelection() {
+  // BUG-H: nunca reiniciar la UI ni re-habilitar "Guardar" a mitad de subida.
+  if (subidaManualEnCurso) {
+    toast("⏳ Espera a que termine la subida antes de limpiar.", "warn");
+    return;
+  }
   const fileInput = document.getElementById("libraryFileInput");
   const uploadProgressContainer = document.getElementById("uploadProgressContainer");
   const uploadFilesList = document.getElementById("uploadFilesList");

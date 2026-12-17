@@ -145,7 +145,9 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   // Suavizado exponencial del punto de voz para reducir el temblor visual
   // cuando la frecuencia fluctúa levemente entre frames.
   const smoothPitch = (stored, current) => {
-    if (typeof current !== "number" || current <= 0) return stored;
+    // BUG-E (H17): en silencio/error el valor debe bajar a -1 para ocultar el
+    // punto y cortar el rastro; devolver `stored` congelaba el último pitch.
+    if (typeof current !== "number" || current <= 0) return -1;
     if (stored < 0) return current;
     return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
   };
@@ -1029,8 +1031,7 @@ async function applyVoiceCleanupToBlob(blob) {
 let previewCleanupSeq = 0;
 
 async function publishVoicePreview(blob, enableMix = true) {
-  const mixBtn = $("karaokeMixBtn");
-  if (mixBtn) mixBtn.disabled = !enableMix;
+  if (!blob) return; // MEJORA-1: no publicar vacío ni habilitar "Mezclar"
   const voicePlayer = $("karaokeVoicePlayer");
   if (!voicePlayer) return;
   const mySeq = ++previewCleanupSeq;
@@ -1043,6 +1044,9 @@ async function publishVoicePreview(blob, enableMix = true) {
     console.warn("Vista previa sin limpieza anti-tubo (se usa el blob crudo):", e);
   }
   if (mySeq !== previewCleanupSeq) return; // ya hay una publicación más reciente
+  // MEJORA-1: habilitar "Mezclar" solo si esta publicación sigue vigente.
+  const mixBtn = $("karaokeMixBtn");
+  if (mixBtn) mixBtn.disabled = !enableMix;
   try {
     // B-a: revocar la URL vieja SOLO ahora (antes, durante el await de la
     // limpieza, el player apuntaba a una URL ya revocada).
@@ -1097,12 +1101,17 @@ function clearFinalizeWatchdog() {
 // Llamar SOLO cuando no quede ningún MediaRecorder pendiente: cerrar el contexto
 // con un recorder finalizando puede truncar el blob (FIX #18).
 async function closeKaraokeCaptureCtx() {
-  if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
-    try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+  const ctx = karaokePitchDetectionAudioCtx;
+  if (ctx && ctx.state !== "closed") {
+    try { await ctx.close(); } catch (e) {}
   }
-  karaokePitchDetectionAudioCtx = null;
-  karaokePitchDetectionAnalyser = null;
-  karaokeSplitAnalyser2 = null;
+  // MEJORA-2: si mientras el cierre resolvía ya se creó un contexto nuevo
+  // (otra toma), no anular sus referencias.
+  if (karaokePitchDetectionAudioCtx === ctx) {
+    karaokePitchDetectionAudioCtx = null;
+    karaokePitchDetectionAnalyser = null;
+    karaokeSplitAnalyser2 = null;
+  }
 }
 
 // En dúo, la vista previa final se publica cuando AMBOS recorders entregaron
@@ -1134,19 +1143,29 @@ async function tryFinalizeDuoVoice() {
     await closeKaraokeCaptureCtx(); // M7: esta rama temprana también debe cerrar el ctx
     return;
   }
+  // BUG-A: capturar sesión y blobs en locales. combineDuoVoiceBlobs() hace
+  // awaits largos (decode + render offline); si mientras tanto se cambia de
+  // tema o se inicia otra toma (karaokeStartSession cambia y discard limpia
+  // los blobs), esta finalización tardía no debe resucitar la toma vieja ni
+  // cerrar los recursos de la sesión nueva.
+  const sesion = karaokeStartSession;
+  const blobP1 = karaokeRecordedBlob;
+  const blobP2 = karaokeRecordedBlob2;
   try {
-    const combinado = await combineDuoVoiceBlobs(karaokeRecordedBlob, karaokeRecordedBlob2);
+    const combinado = await combineDuoVoiceBlobs(blobP1, blobP2);
+    if (sesion !== karaokeStartSession) return;
     karaokeRecordedBlob = combinado;
     karaokeDuoCombined = true;
     clearFinalizeWatchdog();
     duoStatus(`✅ Dúo listo: P1+P2 combinadas (${combinado.size} bytes). Escucha tu voz abajo.`);
     publishVoicePreview(combinado);
   } catch (err) {
+    if (sesion !== karaokeStartSession) return;
     console.error("No se pudieron combinar las voces del dúo:", err);
     karaokeDuoCombined = true;
     clearFinalizeWatchdog();
-    duoStatus(`⚠️ No se pudieron combinar; se publica la voz P1 (${karaokeRecordedBlob.size} bytes).`);
-    publishVoicePreview(karaokeRecordedBlob);
+    duoStatus(`⚠️ No se pudieron combinar; se publica la voz P1 (${blobP1.size} bytes).`);
+    publishVoicePreview(blobP1);
   }
   releaseKaraokeCaptureStreams();
   // H19: cerrar el contexto de captura al finalizar el dúo.

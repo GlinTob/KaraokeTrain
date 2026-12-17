@@ -889,8 +889,11 @@ export async function toggleRecording() {
       // Si el usuario pulsa Iniciar antes de que arranque un tono guía
       // pendiente, cancelarlo: el sonido solo debe salir al elegir nota o al
       // pulsar "Repetir sonido", nunca al iniciar el micrófono.
-      if (guideStartTimeout) {
+      // BUG-C: si el retardo de 600 ms ya venció, el tono está sonando
+      // (activeGuide) aunque guideStartTimeout sea null: detenerlo también.
+      if (guideStartTimeout || activeGuide) {
         cancelGuideFlow();
+        stopGuideTone();
         resetAfinadorUI();
       }
 
