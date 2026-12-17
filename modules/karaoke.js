@@ -194,28 +194,14 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
+  const PX_PER_MS = 0.18; // ~180 px/s: el rastro cubre ~2 s hacia la izquierda
   const DOT_R = 9;
   const ctx = canvas.getContext("2d");
   const pHeight = pBottom - pTop;
-
-  // --- NUEVO SISTEMA DE COORDENADAS ---
-  // Pentagrama: área de dibujo (excluye avatar y márgenes)
+  const pixelsPerSecond = (canvas.width - 150) / 7;
+  const dynLineX = 130 + avatarBlockW;
   const pentagramStartX = 35 + avatarBlockW;
-  const pentagramEndX = canvas.width - 10;
-  const pentagramWidth = pentagramEndX - pentagramStartX;
-
-  // Línea roja (línea de "disparo") al 25% del ancho del pentagrama.
-  // Esto deja 75% a la derecha para ver barras futuras (~4 s por delante).
-  const LOOKAHEAD_SECONDS = 4.0;   // cuántos segundos por delante de la línea roja se ven
-  const LOOKBEHIND_SECONDS = 2.0;  // cuántos segundos detrás se ven (pasado)
-  const TOTAL_VISIBLE_SECONDS = LOOKAHEAD_SECONDS + LOOKBEHIND_SECONDS; // 6 s totales
-
-  const pixelsPerSecond = pentagramWidth / TOTAL_VISIBLE_SECONDS;
-  const dynLineX = pentagramStartX + LOOKAHEAD_SECONDS * pixelsPerSecond; // 25% desde la izquierda del pentagrama
   const noteLabelsX = 28 + avatarBlockW;
-
-  // Velocidad del rastro = misma que las barras (coherente)
-  const PX_PER_MS = pixelsPerSecond / 1000;
 
   // FIX: escala del pentagrama sin medios tonos: solo las notas naturales de
   // la escala de Do mayor, de C3 (48) a E5 (76). Los sostenidos/bemoles caen
