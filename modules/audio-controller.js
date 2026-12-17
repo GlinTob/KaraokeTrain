@@ -267,11 +267,94 @@ export class AudioProcessorController {
   }
 }
 
+// ====================================================================
+// BUG-01 (2026-12-17): router de workers dedicados
+// El canal de tiempo real (detectPitch) y el canal offline (mezcla, WAV,
+// filtros, procesamiento por lotes) usan workers distintos para que una
+// tarea pesada no bloquee ni haga timeout al bucle de pitch.
+// La API pública (getAudioController) no cambia.
+// ====================================================================
+const REALTIME_COMMANDS = new Set(["detectPitch"]);
+
+class AudioControllerRouter {
+  constructor() {
+    // Creación perezosa: cada canal se instancia en su primer uso.
+    this._realtime = null;
+    this._offline = null;
+    this.isTerminated = false;
+  }
+
+  _channel(name) {
+    if (this.isTerminated) {
+      throw new Error("El audio controller fue terminado y no puede procesar más comandos.");
+    }
+    let channel = name === "realtime" ? this._realtime : this._offline;
+    // Si un worker murió (onerror o timeout), se recrea solo el canal afectado.
+    if (!channel || channel.isTerminated) {
+      channel = new AudioProcessorController();
+      if (name === "realtime") this._realtime = channel;
+      else this._offline = channel;
+    }
+    return channel;
+  }
+
+  async execute(command, data = {}, transferables = [], timeoutMs = 60000) {
+    const name = REALTIME_COMMANDS.has(command) ? "realtime" : "offline";
+    return this._channel(name).execute(command, data, transferables, timeoutMs);
+  }
+
+  async mixAudio(buffers, gains = null) {
+    return this._channel("offline").mixAudio(buffers, gains);
+  }
+
+  async detectPitch(buffer, sampleRate) {
+    return this._channel("realtime").detectPitch(buffer, sampleRate);
+  }
+
+  async encodeWavToBlob(audioBuffer) {
+    return this._channel("offline").encodeWavToBlob(audioBuffer);
+  }
+
+  async applyGain(buffer, gain) {
+    return this._channel("offline").applyGain(buffer, gain);
+  }
+
+  async applyLowPassFilter(buffer, cutoffFrequency, sampleRate) {
+    return this._channel("offline").applyLowPassFilter(buffer, cutoffFrequency, sampleRate);
+  }
+
+  async detectSilence(buffer, threshold = 0.01) {
+    return this._channel("offline").detectSilence(buffer, threshold);
+  }
+
+  async normalizeAudio(buffer, targetLevel = 0.9) {
+    return this._channel("offline").normalizeAudio(buffer, targetLevel);
+  }
+
+  async processInChunks(buffer, chunkSize = 4096) {
+    return this._channel("offline").processInChunks(buffer, chunkSize);
+  }
+
+  rejectAllPending(error) {
+    this._realtime?.rejectAllPending(error);
+    this._offline?.rejectAllPending(error);
+  }
+
+  terminate() {
+    if (this.isTerminated) return;
+    this.isTerminated = true;
+    this._realtime?.terminate();
+    this._offline?.terminate();
+    this._realtime = null;
+    this._offline = null;
+  }
+}
+
 let audioController = null;
 
 export function getAudioController() {
   if (!audioController || audioController.isTerminated) {
-    audioController = new AudioProcessorController();
+    audioController = new AudioControllerRouter();
   }
   return audioController;
 }
