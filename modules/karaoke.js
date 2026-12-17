@@ -275,21 +275,22 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         if (w.end < currentTime - 0.5 || w.start > currentTime + 1) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
         if (x < pentagramStartX) return;
-        const y = midiToY(w.midi || seg.midi || 60);
-        // Ancho de la barra respetando start-end reales, con tope máximo para
-        // evitar barras gigantes si algún dato tiene duraciones desproporcionadas.
-        const maxBarSecs = 2; // ninguna barra ocupa más de 2 s del pentagrama (defensa contra datos malos de Supabase)
+        // SOLO usar w.midi propio de la palabra. NO caer a seg.midi (nota media de línea).
+        // Si no hay midi válido, la barra se dibuja en gris neutro y no tiene banda de tolerancia.
+        const hasValidMidi = Number.isFinite(w.midi) && w.midi > 0 && w.midi < 128;
+        const targetMidi = hasValidMidi ? w.midi : null;
+        const y = targetMidi !== null ? midiToY(targetMidi) : (pTop + pBottom) / 2;
+        // Ancho de la barra respetando start-end reales EXACTOS.
+        // Límite solo por pantalla (no por segundos). Mínimo 2 px ≈ 11 ms.
         const rawWidth = (w.end - w.start) * pixelsPerSecond;
-        const width = Math.max(25, Math.min(rawWidth, maxBarSecs * pixelsPerSecond));
+        const maxPx = Math.max(1, canvas.width - x - 10);
+        const width = Math.max(2, Math.min(rawWidth, maxPx));
         const h = Math.max(10, pHeight / 14);
         const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
-        const targetMidi = w.midi || seg.midi || 60;
 
-        // Banda de tolerancia sobre la palabra activa: su ANCHO visual es la
-        // dificultad (Fácil ±3 ancha, Difícil ±1 angosta). Se pinta detrás de
-        // la barra para que el usuario vea la zona que cuenta como afinada.
-        if (isActive) {
+        // Banda de tolerancia SOLO si la palabra tiene midi válido.
+        if (isActive && targetMidi !== null) {
           const yT = midiToY(targetMidi + tol);
           const yB = midiToY(targetMidi - tol);
           const bandH = Math.max(2, yB - yT);
@@ -301,7 +302,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         let strokeColor = paleta.bordeFuturo;
         if (isPast) {
           barColor = "#4b5563";
-        } else if (isActive && pVal > 0) {
+        } else if (isActive && pVal > 0 && targetMidi !== null) {
           const userMidi = Math.round(12 * Math.log2(pVal / 440) + 69);
           const isCorrect = Math.abs(userMidi - targetMidi) <= tol;
           barColor = isCorrect ? "#22c55e" : "#f59e0b";
@@ -310,6 +311,13 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           activeWordCorrect = isCorrect;
           activeWordTargetMidi = targetMidi;
           activeWordUserMidi = userMidi;
+        } else if (isActive && targetMidi === null) {
+          // Palabra activa SIN midi: color neutro, no se evalúa afinación
+          barColor = "#6b7280"; // gris neutro
+          strokeColor = "#9ca3af";
+          activeWordCorrect = null;
+          activeWordTargetMidi = null;
+          activeWordUserMidi = null;
         }
 
         ctx.fillStyle = barColor;
@@ -2109,12 +2117,12 @@ function normalizeKaraokeSegments(rawSegments = []) {
               Number.isFinite(nextWord?.start) && nextWord.start > start + 0.05
                 ? Math.min(nextWord.start, start + 0.5) // tope 0.5s si la siguiente está muy lejos
                 : start + 0.35,
-              start + 2.0 // tope absoluto de 2 s por palabra
+              start + 4.0 // tope absoluto de 4 s por palabra (notas sostenidas)
             );
-        // Defensa en profundidad: aplicar tope de 2 s también al end que viene
+        // Defensa en profundidad: aplicar tope de 4 s también al end que viene
         // de Supabase (datos guardados previamente con duraciones desproporcionadas).
-        if (end - start > 2.0) {
-          end = start + 2.0;
+        if (end - start > 4.0) {
+          end = start + 4.0;
         }
 
         return {
@@ -2232,7 +2240,7 @@ function groupWordsByLineIntoSegments(flatWords) {
 
 /**
  * Agrupa palabras en formato plano en segmentos de karaoke
- * Agrupa por proximidad temporal (gap > 1.5s = nuevo segmento) y por parte
+ * Agrupa por proximidad temporal (gap > 1.0s = nuevo segmento) y por parte
  */
 function groupFlatWordsIntoSegments(flatWords) {
   if (!flatWords.length) return [];
@@ -2287,9 +2295,9 @@ function groupFlatWordsIntoSegments(flatWords) {
     const sameParte = word.parte === currentSegment.parte;
     const sameRenglon = (word.renglon === null || word.renglon === currentSegment.renglon);
     
-    // Nuevo segmento si: gap grande (>1.5s), cambio de parte, cambio de renglón
-    // o es la primera palabra.
-    if (gap > 1.5 || !sameParte || !sameRenglon) {
+    // Nuevo segmento si: gap grande (>1.0s), cambio de parte, cambio de renglón
+    // o es la primera palabra. 1.0s separa frases con pausa respiratoria natural.
+    if (gap > 1.0 || !sameParte || !sameRenglon) {
       // Finalizar segmento actual
       segments.push(createSegmentFromWords(currentSegment.words));
       // Iniciar nuevo segmento
