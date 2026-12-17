@@ -3,6 +3,7 @@
 > **Alcance:** Análisis profundo de lógica, flujo de datos y ciclo de vida de audio/DOM en los módulos principales (`karaoke.js`, `estudio.js`, `audio-controller.js`, `audio-processor-worker.js`, `vocal-gate-processor.js`, `pitch-shifter-processor.js`, `worklets.js`, `script.js`, `config.js`, `afinador.js`, `cambiar-tono.js`, `biblioteca.js`).
 > **Modo:** Solo lectura (skill `auditar-flujo`). No se modifican archivos durante la auditoría.
 > **Nota:** Esta versión refleja el estado **tras aplicar los fixes** (2026-12-16; BUG-01 aplicado el 2026-12-17). Los bugs marcados como ✅ **FIJADO** han sido corregidos en el código y verificado con `node --check`.
+> **Actualización posterior (2026-12-17):** nueva ronda de auditoría de flujo con fixes **BUG-A..BUG-H + MEJORAS 1–3** (detalle en `AGENTS.md` y `AUDITORIA-FLUJO.md` §5). Las líneas citadas en este documento corresponden al estado del 2026-12-16 y pueden haberse desplazado tras esos cambios (ver `ARQUITECTURA.md` para el índice actualizado).
 
 ---
 

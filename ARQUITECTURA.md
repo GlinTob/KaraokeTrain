@@ -1,6 +1,6 @@
 # ARQUITECTURA.md — Mapa técnico de KaraokeTrain
 
-> Última actualización: 2026-12-17 (refresco completo de índice + fixes de la auditoría de código 2026-12-16) · 2026-12-14 (auditoría cruzada: §1, §2.1/2.2, §3.1, §3.4/3.5/3.7/3.10/3.12/3.13, §4.1/4.2, §5.2, §6, §9) · 2026-12-05 (creación inicial).
+> Última actualización: 2026-12-17 (refresco completo de índice + fixes de la auditoría de código 2026-12-16; 2.ª actualización 2026-12-17: fixes BUG-A..H y MEJORAS 1–3 de la auditoría de flujo, índice y líneas re-indexadas) · 2026-12-14 (auditoría cruzada: §1, §2.1/2.2, §3.1, §3.4/3.5/3.7/3.10/3.12/3.13, §4.1/4.2, §5.2, §6, §9) · 2026-12-05 (creación inicial).
 > Documento vivo mantenido por el skill `mapear-proyecto`. Si el usuario pide actualizar el índice tras agregar funciones/archivos, actualizar solo esa sección.
 > Regla de contexto: este archivo existe para **no tener que releer el repo completo**. Si algo cambia en el código, actualizar la sección afectada.
 
@@ -62,7 +62,7 @@ index.html
 | Archivo | Importadores | Tipo |
 |---|---|---|
 | `modules/utils.js` | `script.js`, `config.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `estudio.js`, `karaoke.js` | Estático |
-| `modules/estudio.js` | `script.js` (20× †, líneas 56–589), `biblioteca.js` (2× †, líneas 973 y 1071) | **Dinámico (lazy)** |
+| `modules/estudio.js` | `script.js` (20× †, líneas 56–589), `biblioteca.js` (2× †, líneas 1028 y 1090) | **Dinámico (lazy)** |
 | `modules/audio-controller.js` | `afinador.js`, `cambiar-tono.js`, `estudio.js`, `karaoke.js` | Estático |
 
 > **Anti doble-instancia**: cada archivo debe importarse con el MISMO `?v=` en todos los importadores. Mezclar `./x.js` con `./x.js?v=N` ejecuta el módulo DOS veces. Verificado 2026-12-17: no hay mezclas — todos los `?v=` son uniformes por archivo.
@@ -88,7 +88,7 @@ modules/worklets.js  → new URL("./vocal-gate-processor.js?v=3", import.meta.ur
 ### 2.4 Imports dinámicos (lazy)
 
 - **`script.js`** (único "enrutador"): `import("./modules/<tab>.js?v=N")` al cambiar de pestaña (`showTab`, `cleanupTab`) y en cada `safeAdd` de botones (listeners con `await import(...)` para descargar solo lo necesario). Tokens anti-carreras: `navSeq`, `tabsIniciados` (Set, init de listeners una sola vez).
-- **`biblioteca.js`**: `./estudio.js` (líneas 973 y 1071 — "ir al estudio"), `./karaoke.js?v=18` (línea 1306 — `enviarAlMonitorKaraoke`).
+- **`biblioteca.js`**: `./estudio.js` (líneas 1028 y 1090 — "ir al estudio" y pre-carga de `segmentarTextoPlano`), `./karaoke.js?v=18` (línea 1326 — `enviarAlMonitorKaraoke`).
 - No hay imports dinámicos en `estudio.js`, `karaoke.js`, `cambiar-tono.js`, `afinador.js`, `config.js`.
 
 ---
@@ -157,49 +157,49 @@ Constantes: `AVATAR_CATEGORIES` (línea 37, 74 avatares `assets/avatares/*.png`)
 | 903 | `export function destroyConfig()` | limpia listeners del tab |
 | 911 | `export function initConfig()` | init del tab |
 
-### 3.4 `modules/biblioteca.js` (1355 líneas)
+### 3.4 `modules/biblioteca.js` (1380 líneas)
 
-Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `libraryRenderSeq` (anti-carrera de render), `libraryCache`/`libraryCachePromise`/`libraryFetchSeq` (cache completo), `libraryListCache`/`libraryListPromise`/`libraryListFetchSeq` (cache ligero). `LIBRARY_LIST_FIELDS` (20) = columnas ligeras sin lyrics/transcription.
+Estado: `db` (cliente Supabase), `subidaManualEnCurso` (flag anti-doble subida, BUG-H), `librarySearchText`, `libraryCurrentFilter`, `libraryRenderSeq` (anti-carrera de render), `libraryCache`/`libraryCachePromise`/`libraryFetchSeq` (cache completo), `libraryListCache`/`libraryListPromise`/`libraryListFetchSeq` (cache ligero). `LIBRARY_LIST_FIELDS` (20) = columnas ligeras sin lyrics/transcription.
 
 | Línea | Función | C |
 |---|---|---|
-| 38 | `export function invalidateLibraryCache()` | invalida ambos caches (llamar tras guardar/borrar) |
-| 62 | `refreshAudioButtons()` | re-habilita botones de reproducción |
-| 80 | `normalizarBusqueda(texto)` | quita acentos para buscar |
-| 89 | `export function escapeHTML(text)` | escape de inyección |
-| 98 | `export function initBiblioteca()` | listeners del tab (buscador, filtros, subida) |
-| 166 | `export async function initSupabase()` | crea cliente vía `window.getSupabaseClient()` (retry lo orquesta `script.js`) |
-| 188 | `getAllLibraryItemsFromSupabase()` | todos los ítems (campos pesados) |
-| 234/243 | `proyectarItemListaBiblioteca` / `proyectarListaBiblioteca` | recorta a campos ligeros |
-| 252 | `getLibraryListItemsFromSupabase()` | lista ligera cacheada (la que usa `renderLibrary`) |
-| 295 | `updateLibraryItemsFromSupabase(id, changes)` | UPDATE |
-| 322 | `insertLibraryItemInSupabase(payload)` | INSERT |
-| 349 | `tieneAudioCompartidoEnBiblioteca(id, item)` | detecta audio duplicado/compartido |
-| 379 | `deleteLibraryItemsFromSupabase(id)` | DELETE (y archivo en R2 si aplica) |
-| 429 | `filtrarItemsPorTipo(items, type)` | filtro por tipo |
-| 442 | `getLibraryItemsByTypeFromSupabase(type)` | items por tipo (cacheado) |
-| 478 | `getLibraryItemsByIdFromSupabase(id)` | ítem por id (con lyrics) |
-| 507 | `saveLibraryItemToSupabase({name,type,blob,transcription,metadata})` | subida a Supabase (+R2 si hay storage) |
-| 582 | `export async function saveToLibrary(blob, options)` | fachada de guardado usada por karaoke/estudio/cambiar-tono |
-| 614 | `export async function renderLibrary(filter)` | pinta la lista (con `libraryRenderSeq` anti-carrera) |
-| 798 | `export function asignarEventosBiblioteca(filter)` | listeners de ítems renderizados |
-| 815 | `deleteLibraryItem(id, currentFilter)` | borra + re-render |
-| 831 | `playLibraryItem(item)` | preview `<audio>` |
-| 889 | `export function pauseLibraryPreviews()` | pausa previews del módulo (llamada por `cleanupTab`) |
-| 898 | `pauseLibraryAudio()` / 911 `stopLibraryAudio()` | pausa/stop del `<audio>` de preview |
-| 930 | `downloadLibraryItem(item)` | descarga |
-| 950 | `saveManualFileToLibrary()` | subida manual desde el form |
-| 1123 | `validateFilesForUpload(files, type)` | valida tipos/tamaño |
-| 1173 | `handleFileSelection(e)` | cambio de `input[type=file]` |
-| 1227 | `addFileToUploadList` / 1245 `updateFileStatus` | UI de cola de subida |
-| 1260 | `setBarraIndeterminada(activa)` / 1265 `updateUploadProgress` | barra de progreso |
-| 1275 | `showStatus(message, type)` | mensaje de estado |
-| 1296 | `enviarAlMonitorKaraoke(karaokeItem)` | envía ítem al monitor (lazy-importa `karaoke.js?v=18`) |
-| 1324 | `clearUploadSelection()` | limpia selección de subida |
+| 40 | `export function invalidateLibraryCache()` | invalida ambos caches (llamar tras guardar/borrar) |
+| 64 | `refreshAudioButtons()` | re-habilita botones de reproducción |
+| 82 | `normalizarBusqueda(texto)` | quita acentos para buscar |
+| 91 | `export function escapeHTML(text)` | escape de inyección |
+| 100 | `export function initBiblioteca()` | listeners del tab (buscador, filtros, subida) |
+| 168 | `export async function initSupabase()` | crea cliente vía `window.getSupabaseClient()` (retry lo orquesta `script.js`) |
+| 190 | `getAllLibraryItemsFromSupabase()` | todos los ítems (campos pesados) |
+| 236/245 | `proyectarItemListaBiblioteca` / `proyectarListaBiblioteca` | recorta a campos ligeros |
+| 254 | `getLibraryListItemsFromSupabase()` | lista ligera cacheada (la que usa `renderLibrary`) |
+| 297 | `updateLibraryItemsFromSupabase(id, changes)` | UPDATE |
+| 324 | `insertLibraryItemInSupabase(payload)` | INSERT |
+| 351 | `tieneAudioCompartidoEnBiblioteca(id, item)` | detecta audio duplicado/compartido |
+| 381 | `deleteLibraryItemsFromSupabase(id)` | DELETE (y archivo en R2 si aplica) |
+| 431 | `filtrarItemsPorTipo(items, type)` | filtro por tipo |
+| 444 | `getLibraryItemsByTypeFromSupabase(type)` | items por tipo (cacheado) |
+| 480 | `getLibraryItemsByIdFromSupabase(id)` | ítem por id (con lyrics) |
+| 509 | `saveLibraryItemToSupabase({name,type,blob,transcription,metadata})` | subida a Supabase (+R2); **BUG-B:** lanza `Error` si falta `window.CloudflareStorage` (contrato fila-o-excepción) |
+| 586 | `export async function saveToLibrary(blob, options)` | fachada de guardado usada por karaoke/estudio/cambiar-tono; **BUG-B:** valida `result`/`result.ok !== false` antes de reportar éxito |
+| 624 | `export async function renderLibrary(filter)` | pinta la lista (con `libraryRenderSeq` anti-carrera) |
+| 808 | `export function asignarEventosBiblioteca(filter)` | listeners de ítems renderizados |
+| 825 | `deleteLibraryItem(id, currentFilter)` | borra + re-render |
+| 841 | `playLibraryItem(item)` | preview `<audio>` |
+| 899 | `export function pauseLibraryPreviews()` | pausa previews del módulo (llamada por `cleanupTab`) |
+| 908 | `pauseLibraryAudio()` / 921 `stopLibraryAudio()` | pausa/stop del `<audio>` de preview |
+| 940 | `downloadLibraryItem(item)` | descarga |
+| 960 | `saveManualFileToLibrary()` | subida manual desde el form; **BUG-H:** `subidaManualEnCurso` + `saveBtn.disabled` antes del primer `await`, import de `estudio.js` dentro del `try`, "Limpiar" oculto durante la subida |
+| 1143 | `validateFilesForUpload(files, type)` | valida tipos/tamaño |
+| 1193 | `handleFileSelection(e)` | cambio de `input[type=file]` |
+| 1247 | `addFileToUploadList` / 1265 `updateFileStatus` | UI de cola de subida |
+| 1280 | `setBarraIndeterminada(activa)` / 1285 `updateUploadProgress` | barra de progreso |
+| 1295 | `showStatus(message, type)` | mensaje de estado |
+| 1316 | `enviarAlMonitorKaraoke(karaokeItem)` | envía ítem al monitor (lazy-importa `karaoke.js?v=18`) |
+| 1344 | `clearUploadSelection()` | limpia selección de subida; **BUG-H:** no toca la UI si `subidaManualEnCurso` |
 
-### 3.5 `modules/estudio.js` (4610 líneas — el más grande)
+### 3.5 `modules/estudio.js` (4647 líneas — el más grande)
 
-**Estado de Tap-Sync:** `tapSyncLines` (45), `tapSyncTimestamps`, `tapSyncModeType` (`"linea"`/`"palabra"`), `tapSyncSource` (60), `tapSyncSession` (52); `TapSyncManager` (clase, línea 70) + instancia `tapSyncManager` (335), expuesta en `window` (3446). Persistencia en **localStorage** (`TAP_STORAGE_KEY`, línea 63): `persistirTapSync` (340) y `limpiarTapSyncSessionStorage` (363). **H22:** `restaurarTapSyncDesdeSession()` fue eliminado (la restauración real vive en `startTapSync`). **Fix H26 (2026-12-14):** `recordTap()` → `syncToLegacy()`, `saveToStorage()` sin `syncFromLegacy()`, `finish()` → `syncToLegacy()`.
+**Estado de Tap-Sync:** `tapSyncLines` (45), `tapSyncTimestamps`, `tapSyncModeType` (`"linea"`/`"palabra"`), `tapSyncSource` (60), `tapSyncSession` (52); `TapSyncManager` (clase, línea 70) + instancia `tapSyncManager` (335), expuesta en `window` (3469). Persistencia en **localStorage** (`TAP_STORAGE_KEY`, línea 63): `persistirTapSync` (340) y `limpiarTapSyncSessionStorage` (363). **H22:** `restaurarTapSyncDesdeSession()` fue eliminado (la restauración real vive en `startTapSync`). **Fix H26 (2026-12-14):** `recordTap()` → `syncToLegacy()`, `saveToStorage()` sin `syncFromLegacy()`, `finish()` → `syncToLegacy()`.
 
 | Línea | Función | C |
 |---|---|---|
@@ -220,35 +220,36 @@ Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `l
 | 985 | `export function segmentarTextoPlano(texto)` | segmenta texto plano en líneas |
 | 1021–1483 | pipeline de análisis de pitch: `isFiniteMidi` (1021), `estimateWordWindowsFromLine` (1025), `decodeAudioBlobToMono` (1062), `getMedianMidi` (1110), `fillMissingMidis` (1119), `frameRms` (1188), `framePeak` (1200), `boostQuietFrame` (1211), `pickWordPitchFrames` (1227), `combineWordMidis` (1263), `detectWordMidi` (1277), `findLineVoicedSpan` (1308), `retimeWordsToSpan` (1357), `retimeLinesToVoicedSpan` (1396), `analyzePitchForTimedWords` (1441) | detección de MIDI por palabra (usa `audio-controller`) |
 | 1485 | `groupWordsToKaraokeSegments(words)` | agrupa palabras en segmentos de karaoke (recorta `end` a 2 s, B12) |
-| 1587 | `validarYCorregirTiempos(words, tolerancia)` | corrige tiempos solapados |
-| 1775–1986 | utilidades de matching: `normalizarNombreCancion` (1775), `quitarSufijoStem` (1810), `puntuarVozParaKaraoke` (1834), `metadataObjeto` (1865), `mismoArchivoFuente` (1877), `nombreKaraokeCoincide` (1884), `esKaraokeDerivado` (1891), `encontrarVozParaKaraoke` (1948), `lyricsComoArray` (1978) | empareja karaoke ↔ pista ↔ voz |
-| 1908 | `export function buscarKaraokeExistenteParaPista(allItems, {sourceTrackId, pista, name})` | evita duplicados al procesar |
-| 1991 | `flattenKaraokeWords(lyrics)` | aplana lyrics anidados |
-| 2103 | `descargarBackupKaraokes(karaokes)` / 2141 `descargarBackupKaraokesExistentes()` | backup JSON |
-| 2161 | `setReprocessStatus(text)` | estado de reproceso |
-| 2166 | `export async function reprocesarKaraokesExistentes()` | reproceso masivo |
-| 2387 | `export async function restaurarBackupKaraokes(file)` | restaura backup |
-| 2463 | `export async function startTapSync()` | inicia sesión de taps (carga letra, teclado) |
-| 2707 | `restoreTapSyncButtons()` | restaura botones |
-| 2713 | `export function handleTapSyncKeypress(e)` | teclado de taps (se registra/remueve con `capture:true`) |
-| 2768 | `export function cancelTapSync()` / 2795 `resumeTapSync()` / 2825 `reattachTapKeys()` | control de sesión |
-| 2845 | `export function setCurrentTapPart(part)` | P1/P2/DUO (sincroniza Manager + storage, N1) |
-| 2858 | `updateTapPartButtonsUI()` | UI de partes |
-| 2867 | `export function recordTap()` | registra un tap (persiste en localStorage vía Manager) |
-| 2914 | `updateTapSyncDisplay()` | progreso visual |
-| 2942 | `export function toggleAutoScrollEstudio()` | toggle ON/OFF (retorna estado; lo consulta `script.js` — FIX #6) |
-| 2957 | `setBotonesAplicarTaps(trabajando)` | bloqueo de botones |
-| 2973 | `export async function finishTapSync()` | aplica taps → lyrics con tiempos + `renderKaraokeLyrics(karaokeSegments)` tras guardar (M1) |
-| 3324 | `export function obtenerEstadoTap()` | estado `{index, lineas, timestamps, parts, modo, activo}` para edición externa |
-| 3349/3385 | `validateStateLegacy()` / `finishLegacy()` | caminos legacy |
-| 3454 | `export async function autoLoadSelectedInEstudio(type, id)` | auto-carga desde otras vistas |
-| 3487 | `hasOptionValue(select, id)` | helper de options |
-| 3499 | `export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = false)` | convierte karaokes existentes de línea a palabra con checkbox `convertirKaraokesRepetirTodos` |
-| 3937 | `export async function convertirLineaAPalabra()` | conversión de la sesión actual (valida `tapSyncLines` + `tapSyncModeType === "linea"`) |
-| 4185 | `export async function auditarYCorregirKaraokesExistentes()` | auditoría y corrección masiva de karaokes guardados (B2, M1, A4 aplicados) |
-| 4411 | `async function seleccionarKaraokesParaConvertir(karaokes)` | selección/confirmación de karaokes a convertir (usada por auditoría y conversión masiva) |
+| 1587 | `validarYCorregirTiempos(words, tolerancia)` | corrige tiempos solapados; **BUG-F:** el paso 7 limita `end` por `nextStart` |
+| 1781 | `let reprocesandoKaraokes = false` | **MEJORA-3:** candado compartido de operaciones masivas |
+| 1783–1997 | utilidades de matching: `normalizarNombreCancion` (1783), `quitarSufijoStem` (1818), `puntuarVozParaKaraoke` (1842), `metadataObjeto` (1873), `mismoArchivoFuente` (1885), `nombreKaraokeCoincide` (1892), `esKaraokeDerivado` (1899), `encontrarVozParaKaraoke` (1956), `lyricsComoArray` (1986) | empareja karaoke ↔ pista ↔ voz |
+| 1916 | `export function buscarKaraokeExistenteParaPista(allItems, {sourceTrackId, pista, name})` | evita duplicados al procesar |
+| 1999 | `flattenKaraokeWords(lyrics)` | aplana lyrics anidados |
+| 2111 | `descargarBackupKaraokes(karaokes)` / 2149 `descargarBackupKaraokesExistentes()` | backup JSON |
+| 2169 | `setReprocessStatus(text)` | estado de reproceso |
+| 2174 | `export async function reprocesarKaraokesExistentes()` | reproceso masivo (candado `reprocesandoKaraokes`; limpieza de nombre corregida BUG-G en 2342) |
+| 2396 | `export async function restaurarBackupKaraokes(file)` | restaura backup (candado compartido, MEJORA-3) |
+| 2476 | `export async function startTapSync()` | inicia sesión de taps (carga letra, teclado); **BUG-D:** conserva líneas/modo/fuente/sesión tras `clearStorage()` |
+| 2730 | `restoreTapSyncButtons()` | restaura botones |
+| 2736 | `export function handleTapSyncKeypress(e)` | teclado de taps (se registra/remueve con `capture:true`) |
+| 2791 | `export function cancelTapSync()` / 2818 `resumeTapSync()` / 2848 `reattachTapKeys()` | control de sesión |
+| 2868 | `export function setCurrentTapPart(part)` | P1/P2/DUO (sincroniza Manager + storage, N1) |
+| 2881 | `updateTapPartButtonsUI()` | UI de partes |
+| 2890 | `export function recordTap()` | registra un tap (persiste en localStorage vía Manager) |
+| 2937 | `updateTapSyncDisplay()` | progreso visual |
+| 2965 | `export function toggleAutoScrollEstudio()` | toggle ON/OFF (retorna estado; lo consulta `script.js` — FIX #6) |
+| 2980 | `setBotonesAplicarTaps(trabajando)` | bloqueo de botones |
+| 2996 | `export async function finishTapSync()` | aplica taps → lyrics con tiempos + `renderKaraokeLyrics(karaokeSegments)` tras guardar (M1) |
+| 3347 | `export function obtenerEstadoTap()` | estado `{index, lineas, timestamps, parts, modo, activo}` para edición externa |
+| 3372/3408 | `validateStateLegacy()` / `finishLegacy()` | caminos legacy |
+| 3477 | `export async function autoLoadSelectedInEstudio(type, id)` | auto-carga desde otras vistas |
+| 3510 | `hasOptionValue(select, id)` | helper de options |
+| 3522 | `export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = false)` | convierte karaokes existentes de línea a palabra con checkbox `convertirKaraokesRepetirTodos` (candado compartido, MEJORA-3) |
+| 3967 | `export async function convertirLineaAPalabra()` | conversión de la sesión actual (valida `tapSyncLines` + `tapSyncModeType === "linea"`) |
+| 4215 | `export async function auditarYCorregirKaraokesExistentes()` | auditoría y corrección masiva de karaokes guardados (B2, M1, A4 aplicados; candado compartido, MEJORA-3) |
+| 4448 | `async function seleccionarKaraokesParaConvertir(karaokes)` | selección/confirmación de karaokes a convertir (usada por auditoría y conversión masiva) |
 
-### 3.6 `modules/karaoke.js` (2978 líneas)
+### 3.6 `modules/karaoke.js` (2997 líneas)
 
 **Estado** (líneas 13–91): segmentos/letras, historiales de pitch (`pitchHistory*`, `smoothedPitch*`), streams (`karaokeStream`, `karaokeStream2`), recorders (`karaokeMediaRecorder`, `karaokeMediaRecorder2`), blobs (`karaokeRecordedBlob*`), promesa `karaokeBlobReadyPromise` (FIX #24: espera el `onstop`), score (`scoreData`), modo dúo (`karaokeDuoSplitMode`, `karaokeDuoP2Active`, `karaokeDuoCombined`), sesiones anti-carrera (`karaokeStartSession`, `karaokeLoopSession`), `window.karaokeMediaRecorder` (91).
 
@@ -256,37 +257,37 @@ Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `l
 |---|---|---|
 | 37 | `resetBlobReadyPromise()` | nueva promesa de blob |
 | 93 | `export function toggleKaraokeDuoSplitMode()` | alterna modo dúo |
-| 118–617 | render del monitor: `obtenerPaleta` (118), `drawKaraokeMonitor` (136), `drawRegion` (193), `getAvatarForUser` (401), `drawAvatarBlock` (415), `getActiveSegmentIndex` (514), `drawLyricsBar` (536), `quickRms` (583), `setBarWidth` (594), `updateDuoLevels` (614) | canvas por frame |
-| 620–719 | utilidades: `escHtml` (620), `targetMidiAt` (624), `accumulateScore` (661), `starStr` (674), `summarizeScore` (679), `renderScoreboard` (697) | puntuación |
-| 722/728 | `buildMicConstraints(micId)` / `requestMicStream(micId)` | `getUserMedia` con manejo de errores |
-| 752 | `export function rmsOfAudioBuffer(buffer)` | RMS global |
-| 763 | `export function singingRmsOfBuffer(buffer)` | **RMS p90** por ventanas 100 ms (ignora silencios) |
-| 790 | `export function computeVoiceNormGain(buffer)` | ganancia ESTÁTICA → `VOICE_WORK_RMS` (0.06), tope ×16 |
-| 796 | `peakOfBuffer` / 811 `applyStaticGain` | pico / ganancia fija in-place |
-| 822 | `combineDuoVoiceBlobs(blob1, blob2)` | mezcla WAVs P1+P2 con balance (+12 dB al más bajito) |
-| 923 | `revokePreviewUrl()` | revoca objectURL |
-| 935 | `buildVoiceCleanupChain(ctx, sourceNode)` | **EQ anti-tubo**: highpass 90 Hz (Q 0.707) → peaking 280 Hz −3.5 dB → peaking 3500 Hz +2 dB |
-| 959 | `renderVoicePreview(ctx, decoded, withGate)` | render de preview (norm + EQ + gate + 0.55) |
-| 987 | `applyVoiceCleanupToBlob(blob)` | aplica cadena de limpieza a blob (gate en contexto propio) |
-| 1031 | `publishVoicePreview(blob, enableMix)` / 1062 `discardKaraokeVoicePreview()` | preview en DOM |
-| 1083–1245 | `duoStatus` (1083), `clearFinalizeWatchdog` (1089), `closeKaraokeCaptureCtx` (1099), `tryFinalizeDuoVoice` (1111), `scheduleFinalizeWatchdog` (1158), `logStreamInfo` (1226), `setKaraokeStartEnabled` (1237), `abortKaraokeStartError` (1242) | control de sesión dúo |
-| 1248 | `export async function startKaraokeRecording()` | **orquesta la grabación**: limpia sesiones anteriores, priming de pista (mute→play→pause→0), `getUserMedia` por mic, MediaRecorders, rAF `loop` |
-| 1713/1724 | `programarLoop(sesion)` / `loop(sesion)` | bucle por frame: pitch (autocorr vía analyser) + render + score |
-| 1852 | `releaseKaraokeCaptureStreams()` | `track.stop()` + cierra ctx de captura |
-| 1863 | `export function stopKaraokeRecording()` | para recorders, publica blob vía promesa |
-| 1974 | `clearMixResult()` | limpia resultado de mezcla |
-| 1983 | `export function destroyKaraoke()` | **destrucción total del tab** (llamada por `cleanupTab`) |
-| 2010 | `export async function restartKaraokeRecording()` | reinicia toma |
-| 2045 | `export function syncKaraokeMonitor(currentTime)` | sincroniza monitor con la pista (`window.syncKaraokeMonitor`) |
-| 2052–2330 | normalización de letras: `normalizeKaraokeSegments` (2052), `groupWordsByLineIntoSegments` (2158), `groupFlatWordsIntoSegments` (2218), `createSegmentFromWords` (2295), `ensureTextLineTimings` (2330) | segmentos → tiempo |
-| 2434/2440 | `cargarLetrasEnMonitor()` / `export async function loadKaraokeSong(id)` | carga canción (pista + letras + select) |
-| 2558 | `loadTrackOptionsInKaraoke()` | llena select de pistas karaoke |
-| **2585** | **`export async function mixKaraoke()`** | **mezcla offline** — ver §5 |
-| 2892 | `limpiarVariablesMonitor()` | reset de variables |
-| 2919/2948 | `renderKaraokeLyrics(segments)` / `updateKaraokeHighlight(currentTime)` | pinta/resalta letras (expuestos en `window`) |
+| 118–619 | render del monitor: `obtenerPaleta` (118), `drawKaraokeMonitor` (136 — `smoothPitch()` devuelve `-1` sin pitch, BUG-E/H17), `drawRegion` (195), `getAvatarForUser` (403), `drawAvatarBlock` (417), `getActiveSegmentIndex` (516), `drawLyricsBar` (538), `quickRms` (585), `setBarWidth` (596), `updateDuoLevels` (616) | canvas por frame |
+| 622–721 | utilidades: `escHtml` (622), `targetMidiAt` (626), `accumulateScore` (663), `starStr` (676), `summarizeScore` (681), `renderScoreboard` (699) | puntuación |
+| 724/730 | `buildMicConstraints(micId)` / `requestMicStream(micId)` | `getUserMedia` con manejo de errores |
+| 754 | `export function rmsOfAudioBuffer(buffer)` | RMS global |
+| 765 | `export function singingRmsOfBuffer(buffer)` | **RMS p90** por ventanas 100 ms (ignora silencios) |
+| 792 | `export function computeVoiceNormGain(buffer)` | ganancia ESTÁTICA → `VOICE_WORK_RMS` (0.06), tope ×16 |
+| 798 | `peakOfBuffer` / 813 `applyStaticGain` | pico / ganancia fija in-place |
+| 824 | `combineDuoVoiceBlobs(blob1, blob2)` | mezcla WAVs P1+P2 con balance (+12 dB al más bajito) |
+| 925 | `revokePreviewUrl()` | revoca objectURL |
+| 937 | `buildVoiceCleanupChain(ctx, sourceNode)` | **EQ anti-tubo**: highpass 90 Hz (Q 0.707) → peaking 280 Hz −3.5 dB → peaking 3500 Hz +2 dB |
+| 961 | `renderVoicePreview(ctx, decoded, withGate)` | render de preview (norm + EQ + gate + 0.55) |
+| 989 | `applyVoiceCleanupToBlob(blob)` | aplica cadena de limpieza a blob (gate en contexto propio) |
+| 1033 | `publishVoicePreview(blob, enableMix)` / 1066 `discardKaraokeVoicePreview()` | preview en DOM; **MEJORA-1:** `publishVoicePreview()` sale si `!blob` y habilita "Mezclar" solo tras la comprobación de secuencia |
+| 1087–1261 | `duoStatus` (1087), `clearFinalizeWatchdog` (1093), `closeKaraokeCaptureCtx` (1103 — **MEJORA-2:** solo anula referencias si el ctx cerrado sigue vigente), `tryFinalizeDuoVoice` (1120 — **BUG-A:** captura sesión/blobs y revalida tras `combineDuoVoiceBlobs()` y en `catch`), `scheduleFinalizeWatchdog` (1177), `logStreamInfo` (1245), `setKaraokeStartEnabled` (1256), `abortKaraokeStartError` (1261) | control de sesión dúo |
+| 1267 | `export async function startKaraokeRecording()` | **orquesta la grabación**: limpia sesiones anteriores, priming de pista (mute→play→pause→0), `getUserMedia` por mic, MediaRecorders, rAF `loop` |
+| 1732/1743 | `programarLoop(sesion)` / `loop(sesion)` | bucle por frame: pitch (autocorr vía analyser) + render + score |
+| 1871 | `releaseKaraokeCaptureStreams()` | `track.stop()` + cierra ctx de captura |
+| 1882 | `export function stopKaraokeRecording()` | para recorders, publica blob vía promesa |
+| 1993 | `clearMixResult()` | limpia resultado de mezcla |
+| 2002 | `export function destroyKaraoke()` | **destrucción total del tab** (llamada por `cleanupTab`) |
+| 2029 | `export async function restartKaraokeRecording()` | reinicia toma |
+| 2064 | `export function syncKaraokeMonitor(currentTime)` | sincroniza monitor con la pista (`window.syncKaraokeMonitor`) |
+| 2071–2349 | normalización de letras: `normalizeKaraokeSegments` (2071), `groupWordsByLineIntoSegments` (2177), `groupFlatWordsIntoSegments` (2237), `createSegmentFromWords` (2314), `ensureTextLineTimings` (2349) | segmentos → tiempo |
+| 2453/2459 | `cargarLetrasEnMonitor()` / `export async function loadKaraokeSong(id)` | carga canción (pista + letras + select) |
+| 2577 | `loadTrackOptionsInKaraoke()` | llena select de pistas karaoke |
+| **2604** | **`export async function mixKaraoke()`** | **mezcla offline** — ver §5 |
+| 2911 | `limpiarVariablesMonitor()` | reset de variables |
+| 2938/2967 | `renderKaraokeLyrics(segments)` / `updateKaraokeHighlight(currentTime)` | pinta/resalta letras (expuestos en `window`) |
 | | **Fix dibujo B1–B6 / M2–M6 (2026-12-14):** `ensureTextLineTimings` guarda temprana contra `duration` no válida; `groupFlatWordsIntoSegments` `hasRealStart` robusto (`w.start > 0`); `getActiveSegmentIndex` límites excluyentes (`currentTime < en`); `drawRegion` baseline dinámica del texto (`y + Math.min(h/2+2, pHeight/2-2)`); removida llamada prematura a `ensureTextLineTimings` en `loadKaraokeSong` antes de `loadedmetadata`. |
 
-### 3.7 `modules/afinador.js` (1286 líneas)
+### 3.7 `modules/afinador.js` (1289 líneas)
 
 | Línea | Función | C |
 |---|---|---|
@@ -296,9 +297,9 @@ Estado: `db` (cliente Supabase), `librarySearchText`, `libraryCurrentFilter`, `l
 | 204–236 | `getTargetNoteLabel`, `setGuideMessage`, `cancelGuideFlow`, `repeatGuideSound` | UI de guía |
 | 285 | `frequencyToCentsOff(freq, targetFreq)` | desvío en cents |
 | 289/302/308/317 | `export noteToFrequency`, `export frequencyToMidi`, `export midiToNoteName`, `export frequencyToNoteName` | **utilidades musicales re-exportadas a estudio.js** |
-| 872 | `export async function toggleRecording()` | inicia/detiene el afinador (botón `recordBtn`) |
-| 924–1090 | `resetAfinadorUI` (924), `startAfinador` (945), `onTargetNoteChanged` (1045), `bindAfinadorSelectors` (1052), `export initAfinadorUI` (1065), `export destroyAfinador` (1069), `stopAfinador` (1090) | ciclo de vida del tab |
-| 1129 | `async function runPitchDetectionLoop(pitchBuffer, session)` | bucle de detección + dibujo de aguja |
+| 872 | `export async function toggleRecording()` | inicia/detiene el afinador (botón `recordBtn`); **BUG-C:** al iniciar detiene también el tono guía ya activo (`activeGuide` → `stopGuideTone()`) |
+| 927–1093 | `resetAfinadorUI` (927), `startAfinador` (948), `onTargetNoteChanged` (1048), `bindAfinadorSelectors` (1055), `export initAfinadorUI` (1068), `export destroyAfinador` (1072), `stopAfinador` (1093) | ciclo de vida del tab |
+| 1132 | `async function runPitchDetectionLoop(pitchBuffer, session)` | bucle de detección + dibujo de aguja |
 
 ### 3.8 `modules/cambiar-tono.js` (732 líneas)
 
@@ -392,9 +393,9 @@ Router con **dos Workers dedicados** (`audio-processor-worker.js?v=2`) y creaci�
 | `window.CloudflareStorage` | `cloudflare-storage.js` | storage R2 legacy |
 | `window.getAvatarForUser` | `config.js:598` | `karaoke.js` (con caché local) |
 | `window.karaokeMediaRecorder` | `karaoke.js:91` | `script.js` (evita pintar durante grabación) |
-| `window.syncKaraokeMonitor` / `updateKaraokeHighlight` / `renderKaraokeLyrics` / `cargarLetrasEnMonitor` | `karaoke.js:2904/2955/2939/2437` | `script.js` (timeupdate), `estudio.js` |
-| `window.tapSyncManager` / `segmentarTextoPlano` | `estudio.js:3446/3445` | debug/externo |
-| `window.activeTapPlayer` | `estudio.js:2647` | preview de taps |
+| `window.syncKaraokeMonitor` / `updateKaraokeHighlight` / `renderKaraokeLyrics` / `cargarLetrasEnMonitor` | `karaoke.js:2923/2974/2958/2456` | `script.js` (timeupdate), `estudio.js` |
+| `window.tapSyncManager` / `segmentarTextoPlano` | `estudio.js:3469/3468` | debug/externo |
+| `window.activeTapPlayer` | `estudio.js:2670` | preview de taps |
 
 ---
 
@@ -403,7 +404,7 @@ Router con **dos Workers dedicados** (`audio-processor-worker.js?v=2`) y creaci�
 ### 5.1 Grabación karaoke (en vivo)
 
 ```
-click "Iniciar" → startKaraokeRecording()  [karaoke.js:1248]
+click "Iniciar" → startKaraokeRecording()  [karaoke.js:1267]
  1. `karaokeStartInFlight` guard + `++karaokeStartSession / ++karaokeLoopSession`  (mata rAF anterior, cierra ctx previo; bloquea arranques concurrentes Iniciar/Reiniciar)
  2. Priming de la pista (FIX K1): volume=0 → play() → pause() → currentTime=0 → volume=0.5
  3. getUserMedia por mic (requestMicStream con buildMicConstraints(getSelectedMicId(n)))
@@ -411,10 +412,10 @@ click "Iniciar" → startKaraokeRecording()  [karaoke.js:1248]
  5. rAF loop(sesion): pitch por analyser → drawKaraokeMonitor + accumulateScore
  6. stop → onstop publica karaokeRecordedBlob vía karaokeBlobReadyPromise (FIX #24)
     · Dúo: combineDuoVoiceBlobs → publishVoicePreview (limpieza + preview)
-Destrucción: releaseKaraokeCaptureStreams() (1852: track.stop + close), destroyKaraoke() (1983) al salir del tab
+Destrucción: releaseKaraokeCaptureStreams() (1871: track.stop + close), destroyKaraoke() (2002) al salir del tab
 ```
 
-### 5.2 Mezcla offline (`mixKaraoke`, karaoke.js:2585)
+### 5.2 Mezcla offline (`mixKaraoke`, karaoke.js:2604)
 
 Ver cadena completa en `AGENTS.md` § Módulos clave → `karaoke.js` `mixKaraoke` (voz: norm → EQ → gate → compressor → gain 0.55; pista: trackGain adaptativo sin compresor; máster: norm -1 dBFS).
 
@@ -425,7 +426,7 @@ Ver cadena completa en `AGENTS.md` § Módulos clave → `karaoke.js` `mixKaraok
 
 ### 5.4 Afinador
 
-`toggleRecording()` (afinador.js:872) → `getUserMedia` → analyser → `runPitchDetectionLoop` (1129, autocorr) → aguja/`centsDisplay` + `playGuideTone`.
+`toggleRecording()` (afinador.js:872) → `getUserMedia` → analyser → `runPitchDetectionLoop` (1132, autocorr) → aguja/`centsDisplay` + `playGuideTone`.
 
 ### 5.5 Estudio (análisis de letra)
 
@@ -453,7 +454,7 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 
 ---
 
-## 9. Gotchas verificados (2026-12-05 · actualizado 2026-12-16)
+## 9. Gotchas verificados (2026-12-05 · actualizado 2026-12-17)
 
 1. **`npm.cmd`**, **`separador/`** y **`.env`**: ver `AGENTS.md` Gotchas (canónico allí).
 2. **Worklets sin browser**: `npm.cmd test` → `scripts/pitch-harness.cjs`. Criterios sano: pitch ≈ `f0·ratio` (± ~4 Hz), ripple < ~2 %, sin NaN. Tests auditivos (micrófono) los hace el usuario.
@@ -472,6 +473,15 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 20. **`activeTapPlayer` colgado al salir de Estudio (BUG-05, 2026-12-16):** `cleanupTab("estudio")` en `script.js` pausaba los `<audio>` del DOM pero no limpiaba `window.activeTapPlayer`. Fix (líneas 62–66): pausar, quitar `src`, `load()` y asignar `null` antes de pausar los audios. Ver `AUDITORIA-CODIGO-2026-12-16.md` BUG-05.
 21. **Transitorio de fase al cambiar semitonos en vivo (BUG-07, 2026-12-16):** `pitch-shifter-processor.js` acumulaba `timeCursor` sin reiniciarlo al cambiar `pitchRatio`. Fix: `lastRatio = 1.0` en constructor (118) y en `process()` si `|ratio − lastRatio| > 0.0001` → `timeCursor = 0` (líneas 280–284). Ver `AUDITORIA-CODIGO-2026-12-16.md` BUG-07.
 22. **BUG-01 resuelto — workers separados tiempo-real/offline (2026-12-17):** `audio-controller.js` usa `AudioControllerRouter` con dos workers dedicados y creación perezosa: `realtime` para `detectPitch` y `offline` para mezcla/WAV/filtros. Si un canal muere (`onerror` o doble timeout) solo se recrea ese canal; `terminate()`/`destroyAudioController()` cierran ambos. La API pública (`getAudioController()`) y los consumidores no cambian. Ver `AUDITORIA-CODIGO-2026-12-16.md` BUG-01 / MEJORA-1.
+23. **Dúo: revalidación de sesión al combinar voces (BUG-A, 2026-12-17):** `tryFinalizeDuoVoice()` espera `combineDuoVoiceBlobs()` (decode + render offline); si mientras tanto se cambiaba de tema o se iniciaba otra toma, la finalización tardía resucitaba la toma vieja sobre el tema nuevo y podía cerrar streams/contexto de la sesión nueva. Fix: captura `karaokeStartSession` y `blobP1`/`blobP2` en locales y revalida tras el `await` y en el `catch` (sale sin tocar estado si cambió la sesión).
+24. **Contrato de error al guardar sin Cloudflare R2 (BUG-B, 2026-12-17):** la guarda FIX #25 de `saveLibraryItemToSupabase()` devolvía `{ ok:false }`, pero `saveToLibrary()` lo tomaba como éxito, mostraba "✅ ¡Guardado!" en karaoke y dejaba el botón deshabilitado sin guardar nada. Fix: la guarda lanza `Error` (contrato fila-o-excepción) y `saveToLibrary()` valida `result`/`result.ok !== false`.
+25. **Tono guía sonando al iniciar el afinador (BUG-C, 2026-12-17):** `toggleRecording()` solo cancelaba `guideStartTimeout`; si el retardo de 600 ms ya había vencido, `activeGuide` seguía sonando 4,5 s sobre la grabación. Fix: `if (guideStartTimeout || activeGuide) { cancelGuideFlow(); stopGuideTone(); resetAfinadorUI(); }`.
+26. **Tap-Sync: primer "Iniciar" abortado con letra cambiada (BUG-D, 2026-12-17):** si la sesión guardada no coincidía con el texto actual, `tapSyncManager.clearStorage()` → `syncToLegacy()` pisaba `tapSyncLines` recién calculadas (y modo/fuente/sesión); el primer clic devolvía "No hay elementos de texto válidos para sincronizar". Fix: conservar `lineasCalculadas`, modo, fuente y `tapSyncSession` y restaurarlos tras `clearStorage()`.
+27. **H17 cerrado de raíz — punto/rastro congelados en silencio (BUG-E, 2026-12-17):** `smoothPitch()` devolvía `stored` cuando `current <= 0`, manteniendo el punto y el rastro durante el silencio. Fix: devolver `-1` (complementa el reset del toggle aplicado el 2026-12-15).
+28. **Solapamientos reintroducidos en `validarYCorregirTiempos()` (BUG-F, 2026-12-17):** el paso 7 ampliaba a 0,2 s las palabras rápidas sin mirar la siguiente. Fix: `nuevoEnd = Math.min(start + MIN_WORD_DURATION, nextStart)` cuando `nextStart > start`.
+29. **Regex de nombre en `reprocesarKaraokesExistentes()` (BUG-G, 2026-12-17):** `/\[?\s*KARAOKE\]?\$/i` tenía `\$` escapado (dólar literal); fix `/\[?\s*KARAOKE\]?$/i` (línea 2342).
+30. **Subida manual duplicada / "Limpiar" a mitad (BUG-H, 2026-12-17):** en `biblioteca.js`, `saveManualFileToLibrary()` hacía `await import("./estudio.js")` antes de deshabilitar Guardar y `clearUploadSelection()` lo re-habilitaba durante la subida. Fix: flag `subidaManualEnCurso`, bloqueo antes del primer `await` (import dentro del `try`), "Limpiar" oculto durante la subida y guarda en `clearUploadSelection()`.
+31. **Candado compartido de operaciones masivas + mejoras (MEJORA-1/2/3, 2026-12-17):** `reprocesandoKaraokes` (línea 1781) ahora cubre reprocesar, restaurar backup, convertir línea→palabra y auditar; todas liberan en `finally`. `publishVoicePreview()` sale si `!blob` y habilita "Mezclar" solo tras la comprobación de secuencia; `closeKaraokeCaptureCtx()` no anula un contexto más nuevo si el cierre anterior resuelve tarde.
 
 ---
 

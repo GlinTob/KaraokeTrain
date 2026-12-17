@@ -3,6 +3,7 @@
 > Fecha: 2026-12-05 · Modo **solo lectura** original (skill `auditar-flujo`).
 > **Actualización 2026-12-14** (auditoría cruzada con `AGENTS.md`/`ARQUITECTURA.md`): correcciones documentales H7, H23 y nuevo hallazgo H25. **Aplicado:** fix H1 (botón `convertirALineaAPalabraBtn` listener), H25 (opción b) en `script.js`, `config.js`, `karaoke.js`, `style.css` + alineación de `ARQUITECTURA.md` y `AGENTS.md`. **H2, H3, H5, H6, H7, H8, H9, H10, H11, H12, H19, B1–B9, M1–M6, A1–A7 aplicados** en `karaoke.js`, `estudio.js` y `vocal-gate-processor.js` (2026-12-14). **H26 (tapSyncParts no se guardan) aplicado** en `estudio.js` (3 cambios en `TapSyncManager`).
 > **Actualización 2026-12-15 (plan de acción completo):** ✅ **APLICADOS H4, H13, H20, H21, H22, H23** y los hallazgos de la nueva auditoría: **A1** (`audioCtx` en `mixKaraoke`), **N1** (`setCurrentTapPart` sincroniza el Manager), **K1–K6** (watchdog, reentrada, cierre de contexto de captura, reset de suavizado, revokes/`loadedmetadata`), **E1–E6** (Tap-Sync: resume/sync, storage solo en éxito, restauración real, catch, teclado fuera de pestaña), **T1–T5** (afinador/cambiar-tono: reentrada, tokens de sesión, abort de arranque, guards de opciones), **V1–V3** (tokens de navegación, commit de stream en test de mic, previews de biblioteca), **M4–M10** y **A7** (checkbox "Repetir proceso a todos" + paso del flag). **Docs:** `UMBRAL_DB` −38→−32 en `AGENTS.md`/`ARQUITECTURA.md`. Verificado con `node --check` en todos los archivos tocados.
+> **Actualización 2026-12-17 (2.ª ronda de auditoría de flujo, solo lectura → fixes aplicados):** ✅ **H17 cerrado de raíz** (`smoothPitch()` devuelve `-1` sin pitch; ver §1 H17) y aplicados **BUG-A..BUG-H + MEJORAS 1–3** (detalle en §5, `AGENTS.md` y `ARQUITECTURA.md` §9): revalidación de sesión en `tryFinalizeDuoVoice()` tras `combineDuoVoiceBlobs()`, contrato de error en `saveLibraryItemToSupabase`/`saveToLibrary`, corte del tono guía activo al iniciar el afinador, `startTapSync` conserva líneas/modo/fuente/sesión tras `clearStorage()`, tope por `nextStart` en `validarYCorregirTiempos`, regex `/\[?\s*KARAOKE\]?$/i`, guarda de subida manual (doble clic/limpiar) y candado compartido `reprocesandoKaraokes` en las 4 operaciones masivas. Verificado con `node --check` + `npm.cmd test` (2026-12-17).
 > Contexto: `AGENTS.md` + `ARQUITECTURA.md` (índice completo). Verificación local: `node --check` (pasa en los 15 `.js`; valida sintaxis, no estructura).
 > Alcance: dos auditorías en paralelo — **(A)** ciclo de vida de audio (`karaoke.js`, `audio-controller.js`, `audio-processor-worker.js`, worklets) y **(B)** vistas/estado/datos (`estudio.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `config.js`, `script.js`, `utils.js`), más cheques de reglas por grep.
 >
@@ -103,10 +104,10 @@
 - **Causa raíz:** si en el intervalo (fetch/decode) otro flujo llama `discardKaraokeVoicePreview()` (p. ej. `loadKaraokeSong` de otro tema), 2402 lanza `TypeError` → error genérico "Hubo un error al mezclar".
 - **Solución exacta:** capturar `const voiceBlob = karaokeRecordedBlob;` junto a `trackFile` (2364) y usarlo en 2357/2402.
 
-**H17 — Punto del pentagrama congelado / `smoothedPitch*` no se limpian en el toggle**
-- **Ubicación:** `modules/karaoke.js` → `drawKaraokeMonitor()` 143–151 y `toggleKaraokeDuoSplitMode()` 103–107.
-- **Causa raíz:** `smoothPitch()` devuelve `stored` cuando `current <= 0` → en silencio el punto se queda pegado en la última nota; el toggle limpia `pitchHistory*` pero no `smoothedPitchP1/P2`.
-- **Solución exacta:** en `toggleKaraokeDuoSplitMode`, añadir `smoothedPitchP1 = -1; smoothedPitchP2 = -1;` junto a los resets de 106–107.
+**H17 — Punto del pentagrama congelado / `smoothedPitch*` no se limpian en el toggle** ✅ **APLICADO (2026-12-17, causa raíz)**
+- **Ubicación:** `modules/karaoke.js` → `drawKaraokeMonitor()` 147–155 y `toggleKaraokeDuoSplitMode()` 108–111.
+- **Causa raíz:** `smoothPitch()` devolvía `stored` cuando `current <= 0` → en silencio el punto se quedaba pegado en la última nota y el rastro seguía plano (el toggle ya limpiaba `smoothedPitchP1/P2` desde el 2026-12-15).
+- **Solución exacta:** en `toggleKaraokeDuoSplitMode`, añadir `smoothedPitchP1 = -1; smoothedPitchP2 = -1;` junto a los resets (aplicado 2026-12-15, líneas 110–111). **Causa raíz (BUG-E, 2026-12-17):** `smoothPitch()` devuelve `-1` cuando `typeof current !== "number" || current <= 0` (línea 149), de modo que el punto se oculta (`pVal > 0` en `drawRegion`) y `pushPitch` inserta `null` cortando el rastro.
 
 **H18 — `smoothedPitchSolo` es código muerto**
 - **Ubicación:** `modules/karaoke.js:26` y `2617`.
@@ -329,4 +330,24 @@
 - **Emoji1/emoji2 del monitor karaoke — RESUELTO (2026-12-14):** decisión del usuario = **emoticonos fijos** (P1 `⚛️/🤖`, P2 `🐱/🤔`). `drawAvatarBlock()` de `karaoke.js` ahora los tiene hardcodeados (se eliminó la lectura muerta `info.emoji1/emoji2`); `getAvatarForUser` no devuelve esos campos. No hay selector de UI; si en el futuro se quiere personalización, requiere diseño en el tab Config.
 - **Proxy `/api/db/*` en Vercel:** opción elegida para el warning CORS de `Authorization`, **no implementada**. Todas las llamadas pasan por `db` de `biblioteca.js`/`cloudflare-storage.js` (mismo cliente), así que el cambio se centraliza, pero toca `vercel.json` + un endpoint nuevo — fuera del alcance de esta auditoría (solo lectura).
 - **Tests auditivos de micrófono:** los criterios del harness (`npm.cmd test`) cubren el pitch-shifter sin browser; el comportamiento auditivo real (gate, cadena de limpieza, latencia) solo se puede validar con el usuario en el navegador. Conviene una prueba manual con el checklist del §3 paso 17.
-- **Límite de gravedad no auditado a fondo:** `estudio.js` (~4232 líneas) se leyó completo, pero el pipeline de análisis de pitch (`analyzePitchForTimedWords` y helpers, 1031–1491) solo se revisó a nivel de flujo, no numérico (NaN/ventanas vacías). Si hay intereses en ese flujo concreto, merece una segunda pasada dedicada.
+- **Límite de gravedad no auditado a fondo:** `estudio.js` (hoy ~4647 líneas) se leyó completo, pero el pipeline de análisis de pitch (`analyzePitchForTimedWords` y helpers, 1021–1483) solo se revisó a nivel de flujo, no numérico (NaN/ventanas vacías). Si hay intereses en ese flujo concreto, merece una segunda pasada dedicada.
+
+---
+
+## 5. Ronda 2026-12-17 — Hallazgos BUG-A..BUG-H y MEJORAS 1–3 (aplicados)
+
+> Auditoría de flujo en modo solo lectura sobre el código vigente (incluido el router de `audio-controller.js` del 2026-12-17). Todos los fixes fueron aprobados e implementados; verificado con `node --check` en los 4 módulos tocados + `npm.cmd test` (pitch-shifter 463.0 Hz, vocal-gate sane, NaN 0). Detalle por archivo en `AGENTS.md` y `ARQUITECTURA.md` §9 (entradas 23–31).
+
+| ID | Gravedad | Módulo | Hallazgo | Fix aplicado |
+|---|---|---|---|---|
+| **BUG-A** | Alta | `karaoke.js` | `tryFinalizeDuoVoice()` no revalida la sesión tras `await combineDuoVoiceBlobs()`: una toma vieja podía resucitar sobre un tema nuevo y cerrar recursos de la sesión nueva | Captura `karaokeStartSession` + `blobP1`/`blobP2` locales; re-check tras el `await` y en `catch` antes de mutar/publicar o cerrar recursos |
+| **BUG-B** | Media | `biblioteca.js` | La guarda FIX #25 devolvía `{ ok:false }`, pero `saveToLibrary()` lo tomaba como éxito → "✅ ¡Guardado!" falso y botón deshabilitado sin guardar | La guarda lanza `Error`; `saveToLibrary()` valida `result`/`result.ok !== false` |
+| **BUG-C** | Media | `afinador.js` | Al pulsar "Iniciar" con el tono guía ya sonando (`activeGuide`, tras 600 ms), `cancelGuideFlow()` no lo detenía | `if (guideStartTimeout \|\| activeGuide) { cancelGuideFlow(); stopGuideTone(); resetAfinadorUI(); }` |
+| **BUG-D** | Baja | `estudio.js` | `clearStorage()` → `syncToLegacy()` pisaba `tapSyncLines`/modo/fuente/sesión recién calculados si la sesión guardada no coincidía con la letra → primer "Iniciar" abortaba | Conservar `lineasCalculadas`, modo, fuente y `tapSyncSession` y restaurarlos tras `clearStorage()` |
+| **BUG-E** | Baja | `karaoke.js` | H17 pendiente: `smoothPitch()` devolvía `stored` sin pitch → punto y rastro congelados en silencio | `smoothPitch()` devuelve `-1` si `current <= 0` |
+| **BUG-F** | Baja | `estudio.js` | Paso 7 de `validarYCorregirTiempos()` reintroducía solapamientos al ampliar palabras rápidas a 0,2 s | Limitar `nuevoEnd` por `nextStart` (`Math.min` si `nextStart > start`) |
+| **BUG-G** | Baja | `estudio.js` | Regex `/\[?\s*KARAOKE\]?\$/i` con `\$` escapado (dólar literal) no limpiaba "KARAOKE" final | `/\[?\s*KARAOKE\]?$/i` (línea 2342) |
+| **BUG-H** | Baja | `biblioteca.js` | `saveManualFileToLibrary()` esperaba el import de `estudio.js` antes de deshabilitar Guardar; "Limpiar" re-habilitaba el botón durante la subida | Flag `subidaManualEnCurso`, bloqueo antes del primer `await` (import dentro del `try`), "Limpiar" oculto durante la subida y guarda en `clearUploadSelection()` |
+| **MEJORA-1** | — | `karaoke.js` | `publishVoicePreview()` habilitaba "Mezclar" antes de validar secuencia y con blob vacío | Salida temprana si `!blob`; `mixBtn.disabled = !enableMix` tras la comprobación de secuencia |
+| **MEJORA-2** | — | `karaoke.js` | `closeKaraokeCaptureCtx()` anulaba las referencias de módulo aunque un cierre tardío coincidiera con un contexto nuevo | Capturar `ctx` y solo anular si `karaokePitchDetectionAudioCtx === ctx` tras el `await` |
+| **MEJORA-3** | — | `estudio.js` | Solo `reprocesarKaraokesExistentes` tenía candado; las demás operaciones masivas podían pisarse | `reprocesandoKaraokes` compartido en reprocesar, restaurar, convertir y auditar, con liberación en `finally` |
