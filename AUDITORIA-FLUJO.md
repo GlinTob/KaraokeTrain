@@ -19,10 +19,11 @@
 - **Estado actual (2026-12-14):** el `safeAdd("convertirALineaAPalabraBtn", "click", …)` fue restaurado; `convertirLineaAPalabra()` ya solo se ejecuta al hacer clic en el botón, no en cada carga. El bloque 550–631 (safeAdds restantes e `iniciarAplicacion()`) corre a nivel de módulo de forma intencional: `<script type="module">` es defer, `safeAdd` es idempotente y `initSettings` tiene guarda. Verificado con `node --check script.js` (exit code 0).
 - **Nota histórica (estado previo, corregido):** antes faltaba la apertura `safeAdd(...)`, `convertirLineaAPalabra()` se ejecutaba en cada carga (toast fantasma) y el botón `convertirALineaAPalabraBtn` estaba sin listener.
 
-**H2 — Falta re-validación de sesión tras el último `await` de arranque de grabación**
+**H2 — Falta re-validación de sesión tras el último `await` de arranque de grabación** ✅ **APLICADO**
 - **Ubicación:** `modules/karaoke.js` → `startKaraokeRecording()` — líneas **1484–1523**.
 - **Causa raíz:** el último chequeo `sesionInicio !== karaokeStartSession` está en la línea 1484, **antes** de `await track.play()` (1492, verificado). Si `destroyKaraoke()` o un segundo arranque llegan durante ese await (ventana real: salir del tab justo al iniciar), la función continúa: pone estado "🎤 ¡Grabando!" (1514), `karaokeRecordingActive = true` (1520) sin grabadora viva y re-armea `programarLoop()` (1523).
 - **Solución exacta:** tras la línea 1496 (cierre del `try` de play), añadir `if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();`.
+- **Estado actual (2026-12-14):** aplicado — re-check de sesión tras `await track.play()`. Verificado con `node --check modules/karaoke.js`.
 
 **H3 — Doble arranque por `restartKaraokeRecording()` sin guard → fuga de stream de micrófono** *(posible, alta probabilidad en uso normal)*
 - **Ubicación:** `modules/karaoke.js` → `restartKaraokeRecording()` (1824–1846, verificado: sin ningún guard) y `startKaraokeRecording()` (1130–1237).
@@ -41,26 +42,29 @@
 - **Causa raíz:** las esperas de 2 s (`karaokeBlobReadyPromise`, 2324) y hasta 10 s del dúo (2333) ocurren **antes** de `btn.disabled = true` (2368). Dos ejecuciones simultáneas: la segunda revoca la objectURL de la primera (`karaokeMixUrl`, 2545) dejando roto el `<audio>`/link ya renderizados, y se renderiza dos veces.
 - **Solución exacta:** al inicio de `mixKaraoke()`, guard `if (btn?.disabled) return;` + `btn.disabled = true` de inmediato; envolver el cuerpo en `try/finally` (el `finally` existente en 2594 ya re-habilita), moviendo los `return` tempranos (2342–2362) dentro de ese try.
 
-**H6 — `loadKaraokeSong()` no comprueba grabación en curso**
+**H6 — `loadKaraokeSong()` no comprueba grabación en curso** ✅ **APLICADO**
 - **Ubicación:** `modules/karaoke.js` → `loadKaraokeSong()` — 2174–2183.
 - **Causa raíz:** cambiar de tema con la toma grabando pausa la pista y llama `discardKaraokeVoicePreview()` mientras el MediaRecorder sigue vivo; el `onstop` posterior construye el blob con chunks de la sesión vieja y "Mezclar" combina **voz vieja + pista nueva** (el bug que el comentario de 999–1002 dice prevenir). Tampoco aborta arranques en vuelo (no incrementa `karaokeStartSession`).
 - **Solución exacta:** al inicio de `loadKaraokeSong(id)`, antes de `limpiarVariablesMonitor()`:
   `if (karaokeRecordingActive || (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive")) { stopKaraokeRecording(); await Promise.race([karaokeBlobReadyPromise, new Promise(r => setTimeout(r, 2000))]); } karaokeStartSession++;`
+- **Estado actual (2026-12-14):** aplicado — parada de toma activa + `karaokeStartSession++` al inicio. Verificado con `node --check modules/karaoke.js`.
 
 **H7 — `loadVocalGateProcessor(ctx, 4000)` ignora el timeout**
 - **Ubicación:** `modules/karaoke.js:948` vs `modules/worklets.js:142` (`loadVocalGateProcessor(audioContext)` solo toma 1 parámetro; `addModuleOnce` hardcodea 15 s en línea 99; verificado).
 - **Causa raíz:** la intención documentada (karaoke.js 946–947: "4 s: la vista previa es interactiva") no se aplica: si `addModule` cuelga, la vista previa de voz tarda 15 s en publicarse.
 - **Solución exacta:** en `worklets.js`: `export async function loadVocalGateProcessor(audioContext, timeoutMs = 15000)` y `return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate, timeoutMs);`; en `addModuleOnce(audioContext, url, processorName, timeoutMs = 15000)` usar el parámetro en el `setTimeout` de la línea 99. `?v=3` intacto; los llamadores sin 2.º argumento (`karaoke.js:816` y `:2512`) no se ven afectados. Nota: `cambiar-tono.js` **no** llama esta función (solo usa `loadPitchShifterProcessor`).
 
-**H8 — Watchdog del dúo degrada a P1 aunque P2 esté activo y pueda llegar**
+**H8 — Watchdog del dúo degrada a P1 aunque P2 esté activo y pueda llegar** ✅ **APLICADO**
 - **Ubicación:** `modules/karaoke.js` → `scheduleFinalizeWatchdog()` — 1083–1106.
 - **Causa raíz:** si tras 8 s llega solo P1 pero `karaokeDuoP2Active` es true (P2 tardío), la primera rama (1090) publica P1 como final y pone `karaokeDuoCombined = true`; cuando llegue el `onstop` de P2, `tryFinalizeDuoVoice()` (1043) sale por `karaokeDuoCombined` → **la voz P2 se pierde**. Además, si ambos blobs existen pero sin combinar, ninguna rama coincide y el watchdog expira sin hacer nada.
 - **Solución exacta:** en 1090 cambiar la condición a `if (karaokeRecordedBlob && !karaokeRecordedBlob2 && !karaokeDuoP2Active)`; añadir rama final `else if (karaokeRecordedBlob && karaokeRecordedBlob2 && !karaokeDuoCombined) { tryFinalizeDuoVoice(); }`; si `karaokeDuoP2Active && !karaokeRecordedBlob2`, reprogramar el watchdog 8 s más antes de degradar.
+- **Nota:** En AGENTS.md 2026-12-15 se refiere a este fix como **K6** (K6≡H8). `karaokeWatchdogReintentos` reseteado al iniciar grabación.
 
-**H9 — Sin watchdog en modo NO dúo**
+**H9 — Sin watchdog en modo NO dúo** ✅ **APLICADO**
 - **Ubicación:** `modules/karaoke.js` → `stopKaraokeRecording()` — 1733–1738.
 - **Causa raíz:** `scheduleFinalizeWatchdog()` solo se llama si `karaokeDuoSplitMode`. Si el `onstop` de un MediaRecorder solo no llega, `releaseKaraokeCaptureStreams()` nunca se ejecuta → tracks del mic abiertos (LED encendido) hasta cerrar la pestaña, y el blob nunca se publica.
 - **Solución exacta:** quitar el `else if (karaokeDuoSplitMode)` de la línea 1735 y extender el watchdog al modo no-dúo (misma lógica: sin blob a los 8 s y sin recorders → liberar streams y avisar).
+- **Nota:** En AGENTS.md 2026-12-15 se refiere a este fix como **K1** (K1≡H9).
 
 **H10 — `loop()` no revalida la sesión tras los `await detectPitch`**
 - **Ubicación:** `modules/karaoke.js` → `loop()` — 1574–1668 (awaits en 1625/1637).
@@ -108,10 +112,11 @@
 - **Ubicación:** `modules/karaoke.js:26` y `2617`.
 - **Solución exacta:** eliminar ambas líneas (se declara y resetea pero nunca se lee).
 
-**H19 — Cierre síncrono del AudioContext con recorder aún finalizando** *(posible, solo no-dúo con mic 2)*
+**H19 — Cierre síncrono del AudioContext con recorder aún finalizando** *(posible, solo no-dúo con mic 2)* ✅ **APLICADO**
 - **Ubicación:** `modules/karaoke.js` → `stopKaraokeRecording()` 1740–1743.
 - **Causa raíz:** en no-dúo con mic2, `streamParaGrabar` nace de `createMediaStreamDestination` de `karaokePitchDetectionAudioCtx` (1309); cerrar el contexto con `pendingA = true` puede terminar el track antes de vaciar el buffer del MediaRecorder (depende del navegador).
 - **Solución exacta:** cerrar el contexto dentro del `onstop` del recorder P1 (junto a `releaseKaraokeCaptureStreams()`), o `if (!pendingA) close()` en `stopKaraokeRecording()`.
+- **Estado actual (2026-12-14):** aplicado — el cierre del contexto se movió al `onstop` del recorder P1. Verificado con `node --check modules/karaoke.js`.
 
 **H20 — `loadAvailableMics` triplicado en el arranque** ✅ **APLICADO**
 - **Ubicación:** `script.js` (arranque vía `initSettings` → `config.js:344`, y llamada redundante en `script.js` nivel de módulo).
@@ -128,9 +133,6 @@
 **H23 — `alert()` en vez de `toast()`** ✅ **APLICADO**
 - **Ubicación:** todos los archivos del plan.
 - **Estado actual (2026-12-15):** 0 `alert()` restantes en el código. Se migraron por lotes: `cambiar-tono.js` (14), `afinador.js` (1), `config.js` (1), `estudio.js` (1); los de `karaoke.js` ya se habían migrado el 2026-12-14. Verificado con `grep alert\(` (0 coincidencias activas).
-
-**H24 — `AGENTS.md` desactualizado (documentación, no código)** ✅ **APLICADO**
-- **Estado actual (2026-12-14/15):** `AGENTS.md` y `ARQUITECTURA.md` ya reflejan `vocal-gate ?v=3`, sin `EMOJI_OPTIONS`, cadena `mixKaraoke` real y `UMBRAL_DB=-32`. El gap `emoji1/emoji2` quedó cerrado con emojis fijos (P1 `⚛️/🤖`, P2 `🐱/🤔`).
 
 **H25 — `karaokeLiveLyrics`: DOM faltante (feature muerta)** *(detectado en la auditoría cruzada; **opción b aplicada**)*
 - **Ubicación:** referencias en `script.js` (`applyKaraokeTheme`, antes 323–335), `config.js` → `inicializarEscenarioDesdeMemoria()` (antes 284–286 y 293–296), `karaoke.js:2169` (comentario falso) y listener `karaokeThemeChanged` de `karaoke.js` (antes 2682–2686); listado como ID existente del tab Karaoke en `ARQUITECTURA.md` §4.2.
@@ -211,20 +213,20 @@
 - **Solución:** Durante el loop de palabras, se rastrea la palabra activa y su estado `isCorrect`. El punto de voz ahora se colorea: verde (`#22c55e`) si está afinado, naranja (`#f59e0b`) si está desafinado, color del trail si no hay palabra activa de referencia. Además, se dibuja un pequeño indicador debajo del punto mostrando la nota objetivo.
 - **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` pasa.
 
-**B10 — Los micrófonos captan mucho ruido ambiente**
+**B10 — Los micrófonos captan mucho ruido ambiente** ✅ **APLICADO (2026-12-14)**
 - **Ubicación:** `modules/karaoke.js` (MIC_SILENCE_THRESHOLD, pitchInputGain, loop de pitch) y `modules/vocal-gate-processor.js` (UMBRAL_DB).
-- **Causa raíz:** cuatro factores hacían que el ruido ambiente se captara como si fuera voz:
+- **Estado anterior (antes del fix):** cuatro factores hacían que el ruido ambiente se captara como si fuera voz:
   1. `MIC_SILENCE_THRESHOLD = 0.005` era demasiado bajo: las barras de nivel mostraban ruido como sonido.
   2. `pitchInputGain.gain.value = 3` amplificaba 3x el ruido ambiente en el análisis de pitch, provocando notas fantasma en silencio.
   3. No había umbral de RMS antes de llamar a `detectPitch`: se intentaba detectar pitch incluso con solo ruido de fondo.
   4. `UMBRAL_DB = -38` en el vocal-gate era bajo: el ruido ambiente apenas se atenuaba en el mix final.
 - **Consecuencia:** el usuario oía y veía ruido ambiente constante, y el analizador de pitch mostraba notas incluso sin cantar.
-- **Solución:**
+- **Estado actual (tras fix 2026-12-14):**
   1. `MIC_SILENCE_THRESHOLD` subido de 0.005 a 0.015.
   2. `pitchInputGain` bajado de 3 a 2 (P1 y P2).
   3. Añadido `PITCH_RMS_THRESHOLD = 0.01` y función `quickRms()`: si el RMS del mic está por debajo, no se llama a `detectPitch` (se asigna -1 directamente).
-  4. `UMBRAL_DB` del vocal-gate subido de -38 dB a -32 dB: el ruido ambiente se atenúa más en el mix.
-- **✅ APLICADO (2026-12-14):** `node --check modules/karaoke.js` y `node --check modules/vocal-gate-processor.js` pasan.
+  4. `UMBRAL_DB` del vocal-gate subido de -38 dB a -32 dB: el ruido ambiente se atenúa más en el mix (ver `vocal-gate-processor.js:27`).
+- **Verificación:** `node --check modules/karaoke.js` y `node --check modules/vocal-gate-processor.js` pasan.
 
 ---
 
@@ -298,32 +300,33 @@
 
 ## 3. Plan de Acción Sugerido (del más crítico al más simple)
 
-1. **`script.js` 545–548 (H1):** añadir la apertura `safeAdd("convertirALineaAPalabraBtn", "click", async () => {` antes de la 546 y su cierre `});` antes del `});` actual de 548. **No tocar** el resto de la estructura (550–631 puede quedarse a nivel de módulo: funciona). → `node --check script.js`. ✅ **APLICADO** (2026-12-14).
-2. **`karaoke.js:1496` (H2):** re-check `sesionInicio !== karaokeStartSession` tras el `await track.play()`. ✅ **APLICADO**
-3. **`karaoke.js` (H3):** flag `karaokeStartInFlight` con `try/finally` en `startKaraokeRecording()`. ✅ **APLICADO**
-4. **`estudio.js` (H4):** aplicar `escapeHTML()` a los nombres del `sinVozListEl.innerHTML`. ✅ **APLICADO** (2026-12-15).
-5. **`karaoke.js:2174` (H6):** `loadKaraokeSong()`: parar toma activa (+esperar blob con timeout de 2 s) e incrementar `karaokeStartSession` al inicio. ✅ **APLICADO**
-6. **`karaoke.js:2319` (H5):** `mixKaraoke()`: guard de reentrada + `btn.disabled` al inicio con `try/finally`; de paso capturar `voiceBlob` local (H16) y limpiar `resultDiv` en el return de silencio (B2). ✅ **APLICADO**
-7. **`worklets.js` (H7):** `timeoutMs` paramétrico en `addModuleOnce`/`loadVocalGateProcessor`. → `node --check modules/worklets.js`. ✅ **APLICADO**
-8. **`karaoke.js:1083/1733` (H8, H9):** watchdog dúo: rama para ambos-blobs, no degradar a P1 si `karaokeDuoP2Active`, y extender el watchdog al modo no-dúo. ✅ **APLICADO**
-9. **`karaoke.js:1574` (H10):** `loop()`: re-check de `sesion` tras cada await + `finally` con guard de sesión. ✅ **APLICADO**
-10. **`afinador.js:853–856` (H11):** eliminar el nullear de `onchange` en `destroy()`. ✅ **APLICADO**
-11. **`config.js:764+` (H12):** token de sesión por micrófono en `testMicrophone` + `toast` en el `alert` de la 776. ✅ **APLICADO**
-12. **`karaoke.js:1420` (H14):** borrar la llamada muerta a `tryFinalizeDuoVoice()` (B1). ✅ **APLICADO**
-13. **`karaoke.js:1740` (H19):** mover el `close()` del contexto de captura al `onstop` cuando no haya pendientes. ✅ **APLICADO**
-14. **`karaoke.js:103/26` (B3, B4):** reset de `smoothedPitchP1/P2` en el toggle Dúo Split y borrar `smoothedPitchSolo`; rastro del pentagrama usa el mismo `smoothPitch()` que el punto (M2/B3). ✅ **APLICADO**
-15. **`estudio.js` (H26):** `TapSyncManager.recordTap()` + `syncToLegacy()`, `saveToStorage()` sin `syncFromLegacy()`, `finish()` + `syncToLegacy()` → `node --check modules/estudio.js`. ✅ **APLICADO** (2026-12-14).
-16. **Limpieza (H20, H13, H22, H23, H21):** `script.js` (llamada redundante `loadAvailableMics` borrada), `estudio.js:427–429` (guard falso `validateState` borrado), `estudio.js` (función muerta `restaurarTapSyncDesdeSession` borrada), `alert()` → `toast()` por lotes (0 `alert()` restantes), `libraryStoppingIntencionalmente` borrada de `biblioteca.js`. ✅ **APLICADO** (2026-12-15).
-17. **Documentación (H24):** ✅ corregido en `AGENTS.md` y `ARQUITECTURA.md` (reescritura UTF-8 + `EMOJI_OPTIONS` borrado + `vocal-gate ?v=3` + cadena `mixKaraoke` real + `UMBRAL_DB` −38→−32). Gap `emoji1/emoji2`: **decidido = emojis fijos** y aplicado en `karaoke.js` (ver §4).
-17. **Verificación final:** `node --check` en cada archivo modificado; smoke test en navegador (carga sin toast fantasma, botón "Convertir a palabras (voz)" operativo, tab Afinador responde al cambiar nota tras "Detener", reinicio sin LED de mic huérfano).
-18. **Deploy:** entregar los archivos al usuario para que los suba él mismo a GitHub/Vercel (no commitear ni pushear desde aquí).
+> **Nota:** Todos los ítems abajo están ✅ **APLICADOS**. Para detalle de cada fix, ver §1 (Bugs y Riesgos) por ID.
+
+1. **H1** — `script.js` 545–548: restaurar `safeAdd("convertirALineaAPalabraBtn")` → ver §1 H1
+2. **H2** — `karaoke.js:1496`: re-check sesión tras `await track.play()` → ver §1 H2
+3. **H3** — `karaoke.js`: flag `karaokeStartInFlight` en `startKaraokeRecording()` → ver §1 H3
+4. **H4** — `estudio.js`: `escapeHTML()` en `sinVozListEl.innerHTML` → ver §1 H4
+5. **H5** — `karaoke.js:2319`: guard reentrada + `btn.disabled` inmediato en `mixKaraoke()` → ver §1 H5
+6. **H6** — `karaoke.js:2174`: `loadKaraokeSong()` parar toma activa + `karaokeStartSession++` → ver §1 H6
+7. **H7** — `worklets.js`: `timeoutMs` paramétrico en `addModuleOnce`/`loadVocalGateProcessor` → ver §1 H7
+8. **H8/H9** — `karaoke.js:1083/1733`: watchdog dúo (no degradar si P2 activo) + extendido a no-dúo → ver §1 H8, H9
+9. **H10** — `karaoke.js:1574`: re-check sesión en `loop()` tras awaits → ver §1 H10
+10. **H11** — `afinador.js:853–856`: eliminar nullear `onchange` en `destroy()` → ver §1 H11
+11. **H12** — `config.js:764+`: token sesión en `testMicrophone` → ver §1 H12
+12. **H14** — `karaoke.js:1420`: borrar llamada muerta `tryFinalizeDuoVoice()` → ver §1 H14
+13. **H19** — `karaoke.js:1740`: mover `close()` contexto a `onstop` recorder P1 → ver §1 H19
+14. **B3/B4** — `karaoke.js:103/26`: reset `smoothedPitchP1/P2` en toggle Dúo + borrar `smoothedPitchSolo` → ver §1 B3, B4
+15. **H26** — `estudio.js`: 3 cambios en `TapSyncManager` (`syncToLegacy` en `recordTap`/`finish`, sin `syncFromLegacy` en `saveToStorage`) → ver §1 H26
+16. **Limpieza H20/H13/H22/H23/H21** — `script.js`, `estudio.js`, `biblioteca.js`: `alert→toast`, código muerto, flags → ver §1 H20, H13, H22, H23, H21
+17. **Fix adicional 2026-12-15** — `estudio.js`: guarda temprana en `convertirKaraokesLineaAPalabraExistentes()` respeta start-end originales → ver §1 (adicional tras A7)
+18. **Verificación final:** `node --check` en cada archivo modificado; smoke test navegador
+19. **Deploy:** entregar archivos al usuario para subida GitHub/Vercel
 
 ---
 
 ## 4. Pendientes por profundizar
 
-- **Emoji1/emoji2 del monitor karaoke — RESUELTO (2026-12-14):** decisión del usuario = **emoticonos fijos** (P1 `⚛️/🤖`, P2 `🐱/🤔`). `drawAvatarBlock()` de `karaoke.js` ahora los tiene hardcodeados (se eliminó la lectura muerta `info.emoji1/emoji2`); `EMOJI_OPTIONS` nunca existió (grep = 0) y `getAvatarForUser` no devuelve esos campos. No hay selector de UI; si en el futuro se quiere personalización, requiere diseño en el tab Config.
+- **Emoji1/emoji2 del monitor karaoke — RESUELTO (2026-12-14):** decisión del usuario = **emoticonos fijos** (P1 `⚛️/🤖`, P2 `🐱/🤔`). `drawAvatarBlock()` de `karaoke.js` ahora los tiene hardcodeados (se eliminó la lectura muerta `info.emoji1/emoji2`); `getAvatarForUser` no devuelve esos campos. No hay selector de UI; si en el futuro se quiere personalización, requiere diseño en el tab Config.
 - **Proxy `/api/db/*` en Vercel:** opción elegida para el warning CORS de `Authorization`, **no implementada**. Todas las llamadas pasan por `db` de `biblioteca.js`/`cloudflare-storage.js` (mismo cliente), así que el cambio se centraliza, pero toca `vercel.json` + un endpoint nuevo — fuera del alcance de esta auditoría (solo lectura).
 - **Tests auditivos de micrófono:** los criterios del harness (`npm.cmd test`) cubren el pitch-shifter sin browser; el comportamiento auditivo real (gate, cadena de limpieza, latencia) solo se puede validar con el usuario en el navegador. Conviene una prueba manual con el checklist del §3 paso 17.
-- **`alert()` → `toast()`:** ✅ migrado por lotes (0 `alert()` restantes en código; ver H23).
 - **Límite de gravedad no auditado a fondo:** `estudio.js` (~4232 líneas) se leyó completo, pero el pipeline de análisis de pitch (`analyzePitchForTimedWords` y helpers, 1031–1491) solo se revisó a nivel de flujo, no numérico (NaN/ventanas vacías). Si hay intereses en ese flujo concreto, merece una segunda pasada dedicada.

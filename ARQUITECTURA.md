@@ -59,13 +59,17 @@ index.html
 
 ### 2.2 Imports pelados (sin `?v=`) — **uniformes en todo el repo, sin doble instancia**
 
-| Archivo | Importadores |
-|---|---|
-| `modules/utils.js` | `script.js`, `config.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `estudio.js`, `karaoke.js` |
-| `modules/estudio.js` | `script.js` (20×), `biblioteca.js` (2×) |
-| `modules/audio-controller.js` | `afinador.js`, `cambiar-tono.js`, `estudio.js`, `karaoke.js` |
+| Archivo | Importadores | Tipo |
+|---|---|---|
+| `modules/utils.js` | `script.js`, `config.js`, `biblioteca.js`, `cambiar-tono.js`, `afinador.js`, `estudio.js`, `karaoke.js` | Estático |
+| `modules/estudio.js` | `script.js` (20× †), `biblioteca.js` (2× †) | **Dinámico (lazy)** |
+| `modules/audio-controller.js` | `afinador.js`, `cambiar-tono.js`, `estudio.js`, `karaoke.js` | Estático |
 
 > **Anti doble-instancia**: cada archivo debe importarse con el MISMO `?v=` en todos los importadores. Mezclar `./x.js` con `./x.js?v=N` ejecuta el módulo DOS veces. Verificado 2026-12-05: no hay mezclas — todos los `?v=` son uniformes por archivo.
+>
+> † = import dinámico (lazy) vía `await import("./modules/estudio.js")` SIN `?v=`. `estudio.js` se importa **siempre dinámicamente** desde `script.js` y `biblioteca.js` (gap documentado uniforme, sin doble instancia). `estudio.js` a su vez importa `karaoke.js?v=18` **estáticamente** (línea 24).
+>
+> Nota: `audio-controller.js` se importa pelado (uniforme), pero **instancia su Worker con `?v=2` internamente** (línea 5 de `audio-controller.js`: `new URL("./audio-processor-worker.js?v=2", import.meta.url)`). No hay doble instancia porque el Worker se carga vía `new URL()` una sola vez por proceso.
 
 ### 2.3 Imports estáticos por archivo
 
@@ -364,7 +368,7 @@ Singleton con Worker (`audio-processor-worker.js?v=2`), promesas pendientes con 
 - **Afinador:** `agujaCanvas`, `targetNote`, `currentNoteDisplay`, `centsDisplay`, `guideText`, `repeatGuideBtn`, `recordBtn`, `afinadorDifficulty`.
 - **Estudio:** `studioChecklistCard` (`checkPista/checkVoz/checkLetra`), `studioTrackSelect`, `loadStudioTrackBtn`, `player`, `studioStatus`, `voiceLibrarySelect`, `loadSelectedVoiceBtn`, `selectedVoicePlayer/Status`, `textLibrarySelect`, `loadSelectedTextBtn`, `selectedTextContainer/Status`, `lyricsText`, `applyCorrectedLyricsBtn`, bloque Tap-Sync completo: `tapSyncSection`, `toggleAutoScrollBtn`, `tapSyncMethodSelect`, `tapSyncSourceSelect`, `tapSyncStatus`, `startTapSyncBtn`, `cancelTapSyncBtn`, `tapSyncActive`, `tapPartP1Btn`/`P2`/`Duo` (+`data-testid` `tap-part-*`), `tapCurrentLine`, `tapProgress`, `tapBeatBtn`, `editarTiempoInput`, `aplicarEditarTiempoBtn`, `deshacerTapBtn`, `tapSyncResult`, `applyTapSyncBtn`, `redoTapSyncBtn`, `convertirALineaAPalabraBtn`, `convertirKaraokesLineaAPalabraBtn`, `convertirKaraokesStats`, `convertirKaraokesRepetirTodos` (checkbox «Repetir proceso a todos los karaokes»), `auditarKaraokesExistentesBtn`, `auditarKaraokesStats`.
 - **Biblioteca:** `librarySearchInput`, `clearLibrarySearchBtn`, `selectLibraryFileBtn`, `libraryFileInput`, `libraryFileChosenText`, `libraryFileType`, `uploadProgressContainer/Bar/Text`, `uploadFilesList`, `uploadOptions`, `saveLibraryFileBtn`, `clearUploadBtn`, `uploadStatus`, `libraryCount`, `libraryList`, `bibliotecaStats`.
-- **Karaoke:** `karaokeTrackSelect`, `karaokeDuoSplitToggleBtn` (+`data-testid`), `karaokeStartBtn`, `karaokeStopBtn`, `karaokeRestartBtn`, `karaokeCanvas`, `karaokeStatus`, `karaokeScore`, `karaokeMonitorChk`, `karaokeMonitorVol`, `karaokeTrack` (`<audio>`), `karaokeSoloMicIndicator`, `karaokeMic1Level`, `karaokeDuoIndicator`, `karaokeDuoMic1Level/2`, `karaokeVoicePlayer`, `karaokeMixBtn`, `karaokeMixResult`. (El teleprompter de letras **no tiene contenedor DOM**: se dibuja en el canvas vía `drawLyricsBar`; el antiguo ID `karaokeLiveLyrics` fue eliminado — ver `AUDITORIA-FLUJO.md` H25.)
+- **Karaoke:** `karaokeTrackSelect`, `karaokeDuoSplitToggleBtn` (+`data-testid`), `karaokeStartBtn`, `karaokeStopBtn`, `karaokeRestartBtn`, `karaokeCanvas`, `karaokeStatus`, `karaokeScore`, `karaokeMonitorChk`, `karaokeMonitorVol`, `karaokeTrack` (`<audio>`), `karaokeSoloMicIndicator`, `karaokeMic1Level`, `karaokeDuoIndicator`, `karaokeDuoMic1Level/2`, `karaokeVoicePlayer`, `karaokeMixBtn`, `karaokeMixResult`. (El teleprompter de letras **no tiene contenedor DOM**: se dibuja en el canvas vía `drawLyricsBar`.)
 - **Config:** `verBienvenidaBtn`, `avatarUserPanelP1/P2`, `avatarCategoryTabsP1/P2`, `avatarGridP1/P2`, `micCount`, `refreshMicsBtn`, `mic1Select`, `mic1LevelFill`, `mic1Status`, `testMic1Btn`, `stopMic1TestBtn`, `mic2Group`, `mic2Select`, `mic2LevelFill`, `mic2Status`, `testMic2Btn`, `stopMic2TestBtn`, `themeGrid`, `karaokeThemeGrid`.
 - **Cambiar tono:** `pitchKaraokeSelect`, `loadPitchKaraokeBtn`, `pitchLoadStatus`, `pitchSemitones`, `pitchCurrentDisplay`, `pitchPlayBtn`, `pitchStopBtn`, `pitchPlayStatus`, `pitchSaveName`, `pitchSaveBtn`, `pitchSendToKaraokeBtn`, `pitchSaveStatus`.
 - **Dinámicos:** `saveMixToLibBtn` (creado en `mixKaraoke`), `file-<i>-<nombre>` (cola de subida), `confirm-*` (diálogos).
@@ -405,21 +409,7 @@ Destrucción: releaseKaraokeCaptureStreams() (track.stop + close), destroyKaraok
 
 ### 5.2 Mezcla offline (`mixKaraoke`, karaoke.js:2314)
 
-`mixKaraoke()` lleva guard de reentrada (`if (btn?.disabled) return;`) y `btn.disabled = true` inmediato al inicio, con `try/finally` que re-habilita el botón también en retornos tempranos (validaciones).
-
-```
-OfflineAudioContext (decode) → buildMixRender(ctx, withGate):
-  PISTA:  bufferSource → trackGain (valor adaptativo 0.3–1.2 según RMS, fórmula línea 2448) → destination
-          (SIN compresor de pista: comprimirla causaba bombeo — decisión documentada)
-  VOZ:    bufferSource → voiceNorm (computeVoiceNormGain, estático ×0.25–16, target 0.06)
-       → buildVoiceCleanupChain: highpass 90 Hz → peaking 280 Hz −3.5 → peaking 3500 Hz +2
-       → [vocal-gate-processor (worklet, ?v=3)  |  fallback: sin gate]
-       → DynamicsCompressor (−16, knee 12, ratio 2.5, attack 5 ms, release 300 ms)
-       → voiceGain 0.55 → destination
-  Render → normalización estática de máster (peak → ×0.25–4 hacia 0.89 = −1 dBFS) → encodeWavToBlob
-  finally: cierra contextos; botón se rehabilita
-```
-> Nota: los valores anteriores coinciden con el código actual (verificado 2026-12-05/14). `AGENTS.md` quedó **alineado con esta cadena el 2026-12-14** (antes describía una versión antigua: gate −24/−50, compresor −18/ratio 4/gain 0.65, pista compresor −14 — ver `AUDITORIA-FLUJO.md` H24).
+Ver cadena completa en `AGENTS.md` § Módulos clave → `karaoke.js` `mixKaraoke` (voz: norm → EQ → gate → compressor → gain 0.55; pista: trackGain adaptativo sin compresor; máster: norm -1 dBFS).
 
 ### 5.3 Cambiar tono
 
@@ -440,15 +430,7 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 
 ---
 
-## 6. Reglas de cache-busting (`?v=`) — resumen operativo
-
-> **Fuente canónica:** `AGENTS.md` (sección «Cache-busting»). Si este resumen difiere de allí, **manda `AGENTS.md`**.
-
-Las reglas se aplican tal como están definidas en `AGENTS.md`: `vercel.json` envía `Cache-Control: no-cache, must-revalidate` para `*.js`, `*.css`, `*.html` y `/` (no hay que subir `?v=` al editar); no agregar `?v=` a imports nuevos si el resto del repo usa ruta pelada; y si se versiona un archivo, usar el MISMO `?v=` en todos los importadores (incluido `index.html` y `new URL(...)` de workers/worklets).
-
----
-
-## 7. Infraestructura y deploy
+## 6. Infraestructura y deploy
 
 - **Vercel**: repo público `GlinTob/KaraokeTrain` → Vercel. **El usuario sube los cambios él mismo** (no hay git/gh local ni credenciales). No commitear/pushear salvo petición explícita.
 - **CSP** (`vercel.json`): `script-src` incluye 2 hashes `sha256` (los inline scripts de `index.html`) + `cdn.jsdelivr.net`; `connect-src` permite `*.supabase.co`, `*.workers.dev`, `*.r2.dev`, Google Fonts; `worker-src 'self' blob:`; `Permissions-Policy: microphone=(self)`.
@@ -467,14 +449,9 @@ Las reglas se aplican tal como están definidas en `AGENTS.md`: `vercel.json` en
 ## 9. Gotchas verificados (2026-12-05)
 
 1. **`npm.cmd`**, **`separador/`** y **`.env`**: ver `AGENTS.md` Gotchas (canónico allí).
-2. **Módulos eliminados** (sep-2026): `vocal-processor.js`, `vocal-settings.js`, `liveAudioService.js` — **sin referencias residuales** en el código (grep 2026-12-05: 0 coincidencias). No reintroducir.
-3. **CORS Supabase** → opción elegida: proxy `/api/db/*` en Vercel (NO implementado aún; no insistir con otras vías) — canónico en `AGENTS.md` (detalle en §5.6).
-4. **`AGENTS.md` alineado (2026-12-14):** `vocal-gate ?v=3`, sin `EMOJI_OPTIONS` y cadena `mixKaraoke` real (antes describía versiones antiguas — ver `AUDITORIA-FLUJO.md` H24). Gap `emoji1/emoji2` **cerrado el 2026-12-14**: emojis fijos por decisión (P1 `⚛️/🤖`, P2 `🐱/🤔`) hardcodeados en `drawAvatarBlock()` de `karaoke.js` (ver §4 de AUDITORIA).
-5. **Estructura rota en `script.js`** (líneas 545–548): el handler `DOMContentClosed` cierra antes de tiempo y `convertirLineaAPalabra()` se ejecuta en cada carga; el botón `convertirALineaAPalabraBtn` quedó sin listener. **Fix aplicado** (2026-12-14, ver `AUDITORIA-FLUJO.md` H1).
-6. **Verificación local**: `node --check` pasa en los 15 `.js` de la raíz/`modules` (2026-12-05) — recuerda que `node --check` valida sintaxis, no este tipo de errores estructurales (el punto 5 pasa `node --check`).
-7. **Worklets sin browser**: `npm.cmd test` → `scripts/pitch-harness.cjs`. Criterios sano: pitch ≈ `f0·ratio` (± ~4 Hz), ripple < ~2 %, sin NaN. Tests auditivos (micrófono) los hace el usuario.
-8. **`tapSyncParts` no se guardaba (H26, 2026-12-14)**: `TapSyncManager.recordTap()` actualizaba su estado interno pero no sincronizaba a legacy `tapSyncParts`; `saveToStorage()` llamaba `syncFromLegacy()` antes de guardar (sobrescribiendo estado correcto con legacy vacío); `finish()` no sincronizaba al terminar. Resultado: `finishTapSync()` leía `tapSyncParts` legacy y todos los taps caían en "P1". Fix: 3 cambios quirúrgicos (ver `AUDITORIA-FLUJO.md` H26).
-9. **Dibujo de barras/letras en pentagrama (B1–B6, M2–M6, 2026-12-14):** (B1) `ensureTextLineTimings` repartía uniformemente si `track.duration` no estaba listo → guarda temprana si `totalDuration` no es finito/>1; llamada prematura en `loadKaraokeSong` eliminada. (B3) `ensureTextLineTimings` podía destruir ajustes de `retimeLinesToVoicedSpan` → mitigado por B1. (B4) `drawRegion` texto con offset fijo `y+5` → baseline dinámica `y + Math.min(h/2+2, pHeight/2-2)`. (B5) `getActiveSegmentIndex` límites inclusivos → excluyentes (`currentTime < en`). (B6) `groupFlatWordsIntoSegments` `hasRealStart` con `(w.start||0)!==0` → `Number.isFinite(w.start) && w.start > 0`. (M1) `finishTapSync()`, `convertirKaraokesLineaAPalabraExistentes()`, `auditarYCorregirKaraokesExistentes()` llaman `renderKaraokeLyrics(karaokeSegments)` tras `updateLibraryItemsFromSupabase()`.
+2. **Worklets sin browser**: `npm.cmd test` → `scripts/pitch-harness.cjs`. Criterios sano: pitch ≈ `f0·ratio` (± ~4 Hz), ripple < ~2 %, sin NaN. Tests auditivos (micrófono) los hace el usuario.
+3. **`tapSyncParts` no se guardaba (H26, 2026-12-14)**: `TapSyncManager.recordTap()` actualizaba su estado interno pero no sincronizaba a legacy `tapSyncParts`; `saveToStorage()` llamaba `syncFromLegacy()` antes de guardar (sobrescribiendo estado correcto con legacy vacío); `finish()` no sincronizaba al terminar. Resultado: `finishTapSync()` leía `tapSyncParts` legacy y todos los taps caían en "P1". Fix: 3 cambios quirúrgicos (ver `AUDITORIA-FLUJO.md` H26).
+4. **Dibujo de barras/letras en pentagrama (B1–B6, M2–M6, 2026-12-14):** (B1) `ensureTextLineTimings` repartía uniformemente si `track.duration` no estaba listo → guarda temprana si `totalDuration` no es finito/>1; llamada prematura en `loadKaraokeSong` eliminada. (B3) `ensureTextLineTimings` podía destruir ajustes de `retimeLinesToVoicedSpan` → mitigado por B1. (B4) `drawRegion` texto con offset fijo `y+5` → baseline dinámica `y + Math.min(h/2+2, pHeight/2-2)`. (B5) `getActiveSegmentIndex` límites inclusivos → excluyentes (`currentTime < en`). (B6) `groupFlatWordsIntoSegments` `hasRealStart` con `(w.start||0)!==0` → `Number.isFinite(w.start) && w.start > 0`. (M1) `finishTapSync()`, `convertirKaraokesLineaAPalabraExistentes()`, `auditarYCorregirKaraokesExistentes()` llaman `renderKaraokeLyrics(karaokeSegments)` tras `updateLibraryItemsFromSupabase()`.
 10. **Auditoría y corrección de karaokes (A1–A5, 2026-12-14):** (A1) `flattenKaraokeWords` dejaba `renglon: null` en palabras sin renglón cuando `todasConRenglon` era true → asigna renglones por gaps temporales (>1.5s). (A2) `validarYCorregirTiempos` no garantizaba `end > start` al final → paso 9 de saneamiento final. (A3) `groupWordsToKaraokeSegments` no validaba `end > start` en palabras normalizadas → forzar `end = start + 0.3` si es necesario. (A4) `auditarYCorregirKaraokesExistentes` no actualizaba `tapModeStyle` → establece `"palabra"` tras corregir un karaoke en modo "línea". (A5) `descargarBackupKaraokes` omitía campos críticos → añade `type, date, file_url, file_path, metadata` al payload.
 11. **Dibujo de barras/letras — centrado y karaokes viejos (B7–B8, 2026-12-14):** (B7) `drawRegion` usaba `textBaseline = "alphabetic"` + offset fijo → texto desalineado; ahora `textBaseline = "middle"` y Y = centro exacto de la barra. (B8) `ensureTextLineTimings` destruía tiempos reales de palabras individuales al solo verificar `span` de segmentos → ahora también verifica `hasVariedWordTimes` de palabras. `normalizeKaraokeSegments` no creaba `words[]` para segmentos vacíos → ahora divide `seg.text` en palabras con tiempos proporcionales.
 12. **`auditarYCorregirKaraokesExistentes` convierte modo Línea a Palabra (A6, 2026-12-14):** ahora detecta karaokes en modo "línea" (`tapModeStyle === "linea"` o sin definir) aunque no tengan problemas de tiempo, y los incluye en el flujo de corrección cambiando `tapModeStyle` a `"palabra"` al guardar. El diálogo de confirmación muestra cuántos se convertirán.

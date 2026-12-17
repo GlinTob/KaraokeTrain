@@ -59,6 +59,11 @@ async function cleanupTab(tabId, navAhora) {
           document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
         }
       } catch (e) {}
+      // BUG-05 fix: limpiar window.activeTapPlayer (referencia a <audio> que puede morir)
+      if (window.activeTapPlayer) {
+        try { window.activeTapPlayer.pause(); window.activeTapPlayer.removeAttribute("src"); window.activeTapPlayer.load(); } catch (e) {}
+        window.activeTapPlayer = null;
+      }
       document.querySelectorAll("audio").forEach((a) => {
         try { a.pause(); } catch (e) {}
       });
