@@ -2,7 +2,7 @@
 
 > **Alcance:** Análisis profundo de lógica, flujo de datos y ciclo de vida de audio/DOM en los módulos principales (`karaoke.js`, `estudio.js`, `audio-controller.js`, `audio-processor-worker.js`, `vocal-gate-processor.js`, `pitch-shifter-processor.js`, `worklets.js`, `script.js`, `config.js`, `afinador.js`, `cambiar-tono.js`, `biblioteca.js`).
 > **Modo:** Solo lectura (skill `auditar-flujo`). No se modifican archivos durante la auditoría.
-> **Nota:** Esta versión refleja el estado **tras aplicar los fixes** (2026-12-16). Los bugs marcados como ✅ **FIJADO** han sido corregidos en el código y verificado con `node --check`.
+> **Nota:** Esta versión refleja el estado **tras aplicar los fixes** (2026-12-16; BUG-01 aplicado el 2026-12-17). Los bugs marcados como ✅ **FIJADO** han sido corregidos en el código y verificado con `node --check`.
 
 ---
 
@@ -10,7 +10,7 @@
 
 ### ALTA — Ciclo de vida de audio y memoria
 
-#### BUG-01: `audio-controller.js` — Singleton compartido causa contención entre módulos tiempo-real y offline
+#### BUG-01: `audio-controller.js` — Singleton compartido causa contención entre módulos tiempo-real y offline ✅ **FIJADO**
 - **Ubicación:** `modules/audio-controller.js` líneas 272–284 (`getAudioController` / `destroyAudioController`)
 - **Causa raíz:** `getAudioController()` reutiliza la misma instancia global salvo que `isTerminated` sea true. `destroyAudioController()` solo se llama en casos "excepcionales" (comentario línea 279). El comentario línea 13–16 dice: *"se mantiene el singleton vivo durante toda la sesión... para evitar romper las promesas en vuelo del afinador y otros consumidores"*.
 - **Problema real:**
@@ -19,7 +19,9 @@
   3. El contador `_timeoutStrikes` (líneas 86–90) termina el worker tras 2 timeouts seguidos, afectando a **todos** los consumidores a la vez.
   4. `karaoke.js` línea 1935 comenta: *"NO destruimos el singleton de audio controller aquí. El worker se comparte con el afinador y otros módulos. Destruirlo rompería sus promesas en vuelo"*.
 - **Solución exacta:** Refactorizar a **pool de workers** o instancias dedicadas por módulo. Mínimo: separar `detectPitch` (tiempo real, baja latencia) de `encodeWavToBlob`/`mixAudio` (offline, pesado) en workers distintos. Ver `AGENTS.md` línea 16–17: *"Si en el futuro algún módulo necesita workers dedicados, refactorizar a un pool"*.
-- **Estado:** 🔄 **PENDIENTE** (requiere refactor mayor — ver MEJORA-1)
+- **Fix aplicado (2026-12-17):** `AudioControllerRouter` en `modules/audio-controller.js` mantiene dos `AudioProcessorController` con creación perezosa: canal `realtime` (`detectPitch`) y canal `offline` (resto de comandos). Cada canal tiene su propio worker, `pendingRequests`, timeout y contador `_timeoutStrikes`; si un canal muere (`onerror` o doble timeout), `_channel()` recrea solo ese canal. `getAudioController()` devuelve el router como façade (misma API pública) y `destroyAudioController()` / `terminate()` cierran ambos canales.
+- **Verificación (2026-12-17):** `node --check modules/audio-controller.js` ✅ + prueba con `Worker` simulado (separación de canales, recreación individual, `terminate` y `execute` directo) ✅.
+- **Estado:** ✅ **FIJADO (2026-12-17)** — ver MEJORA-1
 
 #### BUG-02: `vocal-gate-processor.js` — Coeficiente de envolvente se vuelve 0 si `blockSize = 0` (congelando el gate) ✅ **FIJADO**
 - **Ubicación:** `modules/vocal-gate-processor.js` línea 73 (`blockSize`)
@@ -107,11 +109,12 @@
 
 ## 2. MEJORAS SEGURAS (Alto impacto, compatibles con AGENTS.md)
 
-### MEJORA-1: Pool de Workers dedicados por tipo de tarea (Rompe BUG-01)
+### MEJORA-1: Pool de Workers dedicados por tipo de tarea (Rompe BUG-01) ✅ **APLICADA**
 - **Qué resuelve:** Contención entre `detectPitch` (tiempo real, 60 fps, baja latencia) y `encodeWavToBlob`/`mixAudio` (offline, segundos, pesado) en el mismo worker singleton.
-- **Archivos:** `audio-controller.js` (refactor), `audio-processor-worker.js` (split en `pitch-worker.js` + `offline-worker.js`), `karaoke.js`, `afinador.js`, `cambiar-tono.js`, `estudio.js`.
-- **Compatibilidad:** Mantiene `getAudioController()` como façade; internamente enruta a worker según `command`. No toca `?v=` ni phase vocoder. `AGENTS.md` línea 16–17 ya prevé esto.
-- **Estado:** 🔄 **PENDIENTE** (refactor mayor)
+- **Archivos:** solo `modules/audio-controller.js` (refactor). Se reutiliza `audio-processor-worker.js?v=2` en dos instancias (no hizo falta dividir el archivo del worker); los consumidores (`karaoke.js`, `afinador.js`, `cambiar-tono.js`, `estudio.js`) no se tocaron.
+- **Implementación:** `AudioControllerRouter` (línea 279) con canales `realtime` (`REALTIME_COMMANDS = new Set(["detectPitch"])`, línea 277) y `offline`; creación perezosa, recreación por canal si muere, y `terminate()` conjunto.
+- **Compatibilidad:** Mantiene `getAudioController()` como façade (misma API pública: `mixAudio`, `detectPitch`, `encodeWavToBlob`, etc.) y enruta internamente según `command`. No toca `?v=` ni phase vocoder.
+- **Estado:** ✅ **APLICADA 2026-12-17** — ver BUG-01
 
 ### MEJORA-2: Guarda `blockSize > 0` en `vocal-gate-processor.js:_envCoef` (Rompe BUG-02) ✅ **APLICADA**
 - **Qué resuelve:** Gate congelado en `OfflineAudioContext` al final del render si bloque tamaño 0.
@@ -137,9 +140,9 @@
 | 4 | `afinador.js:stopAfinador` cerrar `audioContext` y tracks | ✅ **YA EXISTÍA** | BUG-06 — código ya lo hacía |
 | 5 | `script.js:cleanupTab("estudio")` limpiar `activeTapPlayer` | ✅ **HECHO** | BUG-05 fijado |
 | 6 | `pitch-shifter-processor.js` resetear `timeCursor` | ✅ **HECHO** | BUG-07 fijado |
-| 7 | Pool de workers dedicados (`audio-controller.js`) | 🔄 **PENDIENTE** | BUG-01 / MEJORA-1 (refactor mayor) |
+| 7 | Pool de workers dedicados (`audio-controller.js`) | ✅ **HECHO (2026-12-17)** | BUG-01 / MEJORA-1 — `AudioControllerRouter` realtime/offline |
 
-**Resumen:** 6 de 7 bugs fijados (4 con cambios, 2 ya implementados). Solo queda BUG-01 (pool de workers) que requiere refactor mayor planificado.
+**Resumen:** 7 de 7 bugs fijados (5 con cambios, 2 ya implementados).
 
 ---
 
