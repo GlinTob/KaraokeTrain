@@ -270,13 +270,14 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (Array.isArray(textSegments)) {
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-      // Ventana de visibilidad coherente con el nuevo sistema de coordenadas
-      if (seg.start > currentTime + LOOKAHEAD_SECONDS || seg.end < currentTime - LOOKBEHIND_SECONDS) return;
-      const words = seg.words || [];
       (seg.words || []).forEach(w => {
-        if (w.end < currentTime - LOOKBEHIND_SECONDS || w.start > currentTime + LOOKAHEAD_SECONDS) return;
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
-        if (x < pentagramStartX || x > pentagramEndX) return;
+        // Recorte geométrico con lo que ya existe en el sistema de coordenadas:
+        // fuera del pentagrama (izquierda) o del canvas (derecha) no se pinta;
+        // el ancho ya se pinza a maxPx más abajo. (2026-12-18: eliminado el
+        // pre-filtro temporal LOOKAHEAD/LOOKBEHIND — redundante con este recorte
+        // y además usaba identificadores nunca definidos → ReferenceError.)
+        if (x < pentagramStartX || x > canvas.width) return;
         // SOLO usar w.midi propio de la palabra. NO caer a seg.midi (nota media de línea).
         // Si no hay midi válido, la barra se dibuja en gris neutro y no tiene banda de tolerancia.
         const hasValidMidi = Number.isFinite(w.midi) && w.midi > 0 && w.midi < 128;
