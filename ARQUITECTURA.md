@@ -1,6 +1,6 @@
 # ARQUITECTURA.md — Mapa técnico de KaraokeTrain
 
-> Última actualización: 2026-12-18 (fix de identificadores indefinidos en `drawRegion`; eliminada la conversión de sesión `convertirLineaAPalabra`; checkbox «Repetir a todos» preselecciona en el modal — §9 #34) · 2026-12-17 (refresco completo de índice + fixes de la auditoría de código 2026-12-16; 2.ª actualización 2026-12-17: fixes BUG-A..H y MEJORAS 1–3 de la auditoría de flujo, índice y líneas re-indexadas) · 2026-12-14 (auditoría cruzada: §1, §2.1/2.2, §3.1, §3.4/3.5/3.7/3.10/3.12/3.13, §4.1/4.2, §5.2, §6, §9) · 2026-12-05 (creación inicial).
+> Última actualización: 2026-12-18 (fix de identificadores indefinidos en `drawRegion`; clave de sol en canal propio + línea de disparo al 25 % + rastro alineado con las barras; eliminada la conversión de sesión `convertirLineaAPalabra`; checkbox «Repetir a todos» preselecciona en el modal — §9 #34–35) · 2026-12-17 (refresco completo de índice + fixes de la auditoría de código 2026-12-16; 2.ª actualización 2026-12-17: fixes BUG-A..H y MEJORAS 1–3 de la auditoría de flujo, índice y líneas re-indexadas) · 2026-12-14 (auditoría cruzada: §1, §2.1/2.2, §3.1, §3.4/3.5/3.7/3.10/3.12/3.13, §4.1/4.2, §5.2, §6, §9) · 2026-12-05 (creación inicial).
 > Documento vivo mantenido por el skill `mapear-proyecto`. Si el usuario pide actualizar el índice tras agregar funciones/archivos, actualizar solo esa sección.
 > Regla de contexto: este archivo existe para **no tener que releer el repo completo**. Si algo cambia en el código, actualizar la sección afectada.
 
@@ -249,7 +249,7 @@ Estado: `db` (cliente Supabase), `subidaManualEnCurso` (flag anti-doble subida, 
 | 4215 | `export async function auditarYCorregirKaraokesExistentes()` | auditoría y corrección masiva de karaokes guardados (B2, M1, A4 aplicados; candado compartido, MEJORA-3) |
 | 4448 | `async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false)` | selección/confirmación de karaokes a convertir (usada por auditoría y conversión masiva). 2026-12-18 (A7): con `repetirTodos` **preselecciona todos** |
 
-### 3.6 `modules/karaoke.js` (2997 líneas)
+### 3.6 `modules/karaoke.js` (3033 líneas)
 
 **Estado** (líneas 13–91): segmentos/letras, historiales de pitch (`pitchHistory*`, `smoothedPitch*`), streams (`karaokeStream`, `karaokeStream2`), recorders (`karaokeMediaRecorder`, `karaokeMediaRecorder2`), blobs (`karaokeRecordedBlob*`), promesa `karaokeBlobReadyPromise` (FIX #24: espera el `onstop`), score (`scoreData`), modo dúo (`karaokeDuoSplitMode`, `karaokeDuoP2Active`, `karaokeDuoCombined`), sesiones anti-carrera (`karaokeStartSession`, `karaokeLoopSession`), `window.karaokeMediaRecorder` (91).
 
@@ -257,7 +257,7 @@ Estado: `db` (cliente Supabase), `subidaManualEnCurso` (flag anti-doble subida, 
 |---|---|---|
 | 37 | `resetBlobReadyPromise()` | nueva promesa de blob |
 | 93 | `export function toggleKaraokeDuoSplitMode()` | alterna modo dúo |
-| 118–619 | render del monitor: `obtenerPaleta` (118), `drawKaraokeMonitor` (136 — `smoothPitch()` devuelve `-1` sin pitch, BUG-E/H17), `drawRegion` (195), `getAvatarForUser` (403), `drawAvatarBlock` (417), `getActiveSegmentIndex` (516), `drawLyricsBar` (538), `quickRms` (585), `setBarWidth` (596), `updateDuoLevels` (616) | canvas por frame |
+| 118–655 | render del monitor: `obtenerPaleta` (118), `drawKaraokeMonitor` (136 — `smoothPitch()` devuelve `-1` sin pitch, BUG-E/H17), `drawRegion` (195 — clave de sol en canal propio, línea de disparo al 25 %, rastro con la escala de las barras), `getAvatarForUser` (438), `drawAvatarBlock` (452), `getActiveSegmentIndex` (551), `drawLyricsBar` (573), `quickRms` (621), `setBarWidth` (632), `updateDuoLevels` (652) | canvas por frame |
 | 622–721 | utilidades: `escHtml` (622), `targetMidiAt` (626), `accumulateScore` (663), `starStr` (676), `summarizeScore` (681), `renderScoreboard` (699) | puntuación |
 | 724/730 | `buildMicConstraints(micId)` / `requestMicStream(micId)` | `getUserMedia` con manejo de errores |
 | 754 | `export function rmsOfAudioBuffer(buffer)` | RMS global |
@@ -286,6 +286,7 @@ Estado: `db` (cliente Supabase), `subidaManualEnCurso` (flag anti-doble subida, 
 | 2911 | `limpiarVariablesMonitor()` | reset de variables |
 | 2938/2967 | `renderKaraokeLyrics(segments)` / `updateKaraokeHighlight(currentTime)` | pinta/resalta letras (expuestos en `window`) |
 | | **Fix dibujo B1–B6 / M2–M6 (2026-12-14):** `ensureTextLineTimings` guarda temprana contra `duration` no válida; `groupFlatWordsIntoSegments` `hasRealStart` robusto (`w.start > 0`); `getActiveSegmentIndex` límites excluyentes (`currentTime < en`); `drawRegion` baseline dinámica del texto (`y + Math.min(h/2+2, pHeight/2-2)`); removida llamada prematura a `ensureTextLineTimings` en `loadKaraokeSong` antes de `loadedmetadata`. |
+| | **Nota (2026-12-18):** tras el fix de pentagrama en `drawRegion` (clave de sol + línea de disparo + rastro), los números de línea de esta tabla **posteriores a la 203 se desplazan +36**; la fila `118–655` del monitor ya está re-indexada. Las filas siguientes conservan la numeración anterior (súmales 36). |
 
 ### 3.7 `modules/afinador.js` (1289 líneas)
 
@@ -492,6 +493,8 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
    Verificación: `node --check modules/karaoke.js` + `npm.cmd test` (pitch-shifter 463.0 Hz, vocal-gate sane, NaN 0).
 
 34. **Identificadores indefinidos en `drawRegion()` + eliminación de la conversión de sesión + checkbox A7 (2026-12-18):** (a) La ventana de visibilidad usaba `LOOKAHEAD_SECONDS`, `LOOKBEHIND_SECONDS` y `pentagramEndX`, **nunca declarados en ningún archivo del repo** → `ReferenceError` en el primer frame con `textSegments`, tragado por el try/catch de B-e: se veían pentagrama/etiquetas/clave pero NO barras, rastro, punto de voz ni teleprompter. Fix usando lo que ya existía: eliminado el pre-filtro temporal (redundante — el recorte geométrico `x < pentagramStartX || x > canvas.width` cubre ambos lados) y `pentagramEndX` sustituido por `canvas.width`; borrada la `const words` sin usar. (b) **Eliminada** `convertirLineaAPalabra()` (botón «Convertir a palabras (voz)» + listener en `script.js` + función en `estudio.js`, 247 líneas): no persistía nada (solo memoria/monitor) y no cambiaba `tapModeStyle`; la única conversión que escribe en Supabase es la masiva (UPDATE in-place de la misma fila). (c) El checkbox «Repetir proceso a todos los karaokes» (A7) ahora **preselecciona todos** en el modal: `seleccionarKaraokesParaConvertir(karaokes, repetirTodos)` (antes el flag solo cambiaba el texto de confirmación y el modal seguía dejando solo Línea por defecto). Verificación: `node --check` en los 3 `.js` + `npm.cmd test`. Prueba manual en navegador pendiente (barras/rastro/punto/teleprompter con letras; modal con checkbox marcado).
+
+35. **Pentagrama: clave de sol en canal propio, línea de disparo al 25 % y rastro alineado con las barras (2026-12-18, 2.ª parte):** en `modules/karaoke.js` `drawRegion()`: (a) la línea roja estaba fija en `x=130` (7 % de 1800 → solo ~0,4 s de historia visible); ahora va a ~25 % del ancho (`Math.round(canvas.width * 0.25)`) y los ~7 s de letra futura se recalculan sobre el espacio restante (`pixelsPerSecond = (canvas.width - dynLineX - 20) / 7`); (b) la clave de sol (centro en `x≈15`, mientras las barras se recortaban en `x=35`: las palabras pasadas se pintaban **debajo** del símbolo) se mide con `ctx.measureText()` y se le reserva un canal propio entre las etiquetas de nota y el inicio del pentagrama (`clefX = noteLabelsX + 8 + clefW/2`, `pentagramStartX = noteLabelsX + clefW + 18`); barras y rastro se recortan tras ella y no la pisan; (c) el rastro usa la **misma escala horizontal** que las barras (`pxPerMs = pixelsPerSecond / 1000`, antes `PX_PER_MS = 0.18` fijo, ~11 % más lento que las notas) y su Y se pinza con el mismo margen `DOT_R` que el punto (el extremo del rastro coincide con el dot también en C2/C6). **Revisado (petición del usuario):** punto y rastro **sí comparten el mismo suavizado** — `smoothPitch()` calcula `p1Smoothed`/`p2Smoothed` una vez por frame en `drawKaraokeMonitor`, `pushPitch()` guarda ese valor ya suavizado en `pitchHistory*` y `drawRegion()` recibe ese mismo `pVal` para el punto; no existe historial crudo en paralelo. Verificación: `node --check modules/karaoke.js` (pasa); prueba visual en navegador pendiente.
 
 ---
 
