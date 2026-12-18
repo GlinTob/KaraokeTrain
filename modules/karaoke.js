@@ -194,14 +194,36 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
-  const PX_PER_MS = 0.18; // ~180 px/s: el rastro cubre ~2 s hacia la izquierda
   const DOT_R = 9;
   const ctx = canvas.getContext("2d");
   const pHeight = pBottom - pTop;
-  const pixelsPerSecond = (canvas.width - 150) / 7;
-  const dynLineX = 130 + avatarBlockW;
-  const pentagramStartX = 35 + avatarBlockW;
   const noteLabelsX = 28 + avatarBlockW;
+
+  // FIX (2026-12-18): la clave de sol se centraba en x≈15 y las barras se
+  // recortaban en x=35, así que las notas ya cantadas se dibujaban POR DEBAJO
+  // del símbolo. Ahora se mide el glifo real y se le reserva un canal propio
+  // entre las etiquetas de nota y el inicio del pentagrama: barras y rastro
+  // empiezan después de la clave y nunca la tapan.
+  let clefW = 0;
+  let clefFont = "";
+  if (!etiqueta) {
+    clefFont = `bold ${Math.round(pHeight * 0.42)}px "Segoe UI Symbol", "Noto Music", Arial`;
+    ctx.font = clefFont;
+    clefW = Math.ceil(ctx.measureText("\uD834\uDD1E").width);
+  }
+  const clefX = noteLabelsX + 8 + clefW / 2;
+  const pentagramStartX = noteLabelsX + (clefW > 0 ? clefW + 18 : 7);
+
+  // FIX (2026-12-18): la línea de disparo estaba fija en x=130 (7 % de 1800)
+  // y solo dejaba ~0,4 s de historia visible. Ahora va a ~25 % del ancho para
+  // que quepan el rastro de 2 s y varias palabras ya cantadas a la izquierda.
+  const dynLineX = Math.max(Math.round(canvas.width * 0.25), pentagramStartX + 90);
+  // Mantener ~7 s de letra futura entre la línea de disparo y el borde derecho.
+  const pixelsPerSecond = (canvas.width - dynLineX - 20) / 7;
+  // El rastro usa la MISMA escala horizontal que las barras (antes 0,18 px/ms
+  // fijos, ~11 % más lentos que las notas): así el trazo queda alineado con la
+  // nota que se estaba cantando.
+  const pxPerMs = pixelsPerSecond / 1000;
 
   // FIX: escala del pentagrama sin medios tonos: solo las notas naturales de
   // la escala de Do mayor, de C3 (48) a E5 (76). Los sostenidos/bemoles caen
@@ -250,13 +272,12 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   }
 
   // Símbolo de pentagrama (clave de sol) en modo solitario; en dúo ese
-  // espacio izquierdo lo ocupan los avatares. Se sitúa entre las etiquetas
-  // de nota y la línea de disparo, detrás de las barras.
+  // espacio izquierdo lo ocupan los avatares. Se sitúa en su canal propio,
+  // entre las etiquetas de nota y el inicio del pentagrama.
   if (!etiqueta) {
     const clefY = (pTop + pBottom) / 2;
-    const clefX = pentagramStartX - 20; // a la izquierda del pentagrama
     ctx.fillStyle = paleta.lineas;
-    ctx.font = `bold ${Math.round(pHeight * 0.42)}px "Segoe UI Symbol", "Noto Music", Arial`;
+    ctx.font = clefFont;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("\uD834\uDD1E", clefX, clefY);
@@ -361,11 +382,14 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (!(f && f > 0)) { started = false; continue; }
       const age = tNow - (entry && typeof entry === "object" && entry.t ? entry.t : tNow);
       if (age > 2000) continue;
-      const x = dynLineX - age * PX_PER_MS;
+      const x = dynLineX - age * pxPerMs;
       // continue (no break): el historial va de viejo a nuevo; las muestras
       // viejas quedan fuera de pantalla pero las recientes sí son visibles.
       if (x < pentagramStartX) continue;
-      const yPos = midiToY(12 * Math.log2(f / 440) + 69);
+      // Mismo pitch suavizado que el punto (`pVal`) y mismo pinzado vertical
+      // dentro de la región: el extremo del rastro coincide con el punto
+      // también en C2/C6.
+      const yPos = Math.min(pBottom - DOT_R, Math.max(pTop + DOT_R, midiToY(12 * Math.log2(f / 440) + 69)));
       if (!started) { ctx.moveTo(x, yPos); started = true; }
       else { ctx.lineTo(x, yPos); }
     }
