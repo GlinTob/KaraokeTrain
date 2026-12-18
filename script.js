@@ -581,10 +581,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // --- EVENTOS ESTUDIO (tap-sync) ---
-  safeAdd("convertirALineaAPalabraBtn", "click", async () => {
-    const { convertirLineaAPalabra } = await import("./modules/estudio.js");
-    if (typeof convertirLineaAPalabra === "function") convertirLineaAPalabra();
-  });
+  // (2026-12-18: eliminado el listener de convertirALineaAPalabraBtn — la
+  // conversión de sesión "Convertir a palabras (voz)" se retiró porque no
+  // persistía nada; existe solo la conversión masiva de karaokes guardados.)
 
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
     console.log("🎼 [script.js] clic en convertir karaokes existentes");
