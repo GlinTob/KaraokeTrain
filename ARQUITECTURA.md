@@ -1,6 +1,6 @@
 # ARQUITECTURA.md — Mapa técnico de KaraokeTrain
 
-> Última actualización: 2026-12-18 (fix de identificadores indefinidos en `drawRegion`; clave de sol en canal propio + línea de disparo al 25 % + rastro alineado con las barras; eliminada la conversión de sesión `convertirLineaAPalabra`; checkbox «Repetir a todos» preselecciona en el modal — §9 #34–35) · 2026-12-17 (refresco completo de índice + fixes de la auditoría de código 2026-12-16; 2.ª actualización 2026-12-17: fixes BUG-A..H y MEJORAS 1–3 de la auditoría de flujo, índice y líneas re-indexadas) · 2026-12-14 (auditoría cruzada: §1, §2.1/2.2, §3.1, §3.4/3.5/3.7/3.10/3.12/3.13, §4.1/4.2, §5.2, §6, §9) · 2026-12-05 (creación inicial).
+> Última actualización: 2026-12-18 (fix de identificadores indefinidos en `drawRegion`; clave de sol en canal propio + línea de disparo al 25 % + rastro alineado con las barras; **loop de preview rAF + recorte lateral de barras**; eliminada la conversión de sesión `convertirLineaAPalabra`; checkbox «Repetir a todos» preselecciona en el modal — §9 #34–36) · 2026-12-17 (refresco completo de índice + fixes de la auditoría de código 2026-12-16; 2.ª actualización 2026-12-17: fixes BUG-A..H y MEJORAS 1–3 de la auditoría de flujo, índice y líneas re-indexadas) · 2026-12-14 (auditoría cruzada: §1, §2.1/2.2, §3.1, §3.4/3.5/3.7/3.10/3.12/3.13, §4.1/4.2, §5.2, §6, §9) · 2026-12-05 (creación inicial).
 > Documento vivo mantenido por el skill `mapear-proyecto`. Si el usuario pide actualizar el índice tras agregar funciones/archivos, actualizar solo esa sección.
 > Regla de contexto: este archivo existe para **no tener que releer el repo completo**. Si algo cambia en el código, actualizar la sección afectada.
 
@@ -249,7 +249,7 @@ Estado: `db` (cliente Supabase), `subidaManualEnCurso` (flag anti-doble subida, 
 | 4215 | `export async function auditarYCorregirKaraokesExistentes()` | auditoría y corrección masiva de karaokes guardados (B2, M1, A4 aplicados; candado compartido, MEJORA-3) |
 | 4448 | `async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false)` | selección/confirmación de karaokes a convertir (usada por auditoría y conversión masiva). 2026-12-18 (A7): con `repetirTodos` **preselecciona todos** |
 
-### 3.6 `modules/karaoke.js` (3033 líneas)
+### 3.6 `modules/karaoke.js` (3108 líneas)
 
 **Estado** (líneas 13–91): segmentos/letras, historiales de pitch (`pitchHistory*`, `smoothedPitch*`), streams (`karaokeStream`, `karaokeStream2`), recorders (`karaokeMediaRecorder`, `karaokeMediaRecorder2`), blobs (`karaokeRecordedBlob*`), promesa `karaokeBlobReadyPromise` (FIX #24: espera el `onstop`), score (`scoreData`), modo dúo (`karaokeDuoSplitMode`, `karaokeDuoP2Active`, `karaokeDuoCombined`), sesiones anti-carrera (`karaokeStartSession`, `karaokeLoopSession`), `window.karaokeMediaRecorder` (91).
 
@@ -257,36 +257,36 @@ Estado: `db` (cliente Supabase), `subidaManualEnCurso` (flag anti-doble subida, 
 |---|---|---|
 | 37 | `resetBlobReadyPromise()` | nueva promesa de blob |
 | 93 | `export function toggleKaraokeDuoSplitMode()` | alterna modo dúo |
-| 118–655 | render del monitor: `obtenerPaleta` (118), `drawKaraokeMonitor` (136 — `smoothPitch()` devuelve `-1` sin pitch, BUG-E/H17), `drawRegion` (195 — clave de sol en canal propio, línea de disparo al 25 %, rastro con la escala de las barras), `getAvatarForUser` (438), `drawAvatarBlock` (452), `getActiveSegmentIndex` (551), `drawLyricsBar` (573), `quickRms` (621), `setBarWidth` (632), `updateDuoLevels` (652) | canvas por frame |
-| 622–721 | utilidades: `escHtml` (622), `targetMidiAt` (626), `accumulateScore` (663), `starStr` (676), `summarizeScore` (681), `renderScoreboard` (699) | puntuación |
-| 724/730 | `buildMicConstraints(micId)` / `requestMicStream(micId)` | `getUserMedia` con manejo de errores |
-| 754 | `export function rmsOfAudioBuffer(buffer)` | RMS global |
-| 765 | `export function singingRmsOfBuffer(buffer)` | **RMS p90** por ventanas 100 ms (ignora silencios) |
-| 792 | `export function computeVoiceNormGain(buffer)` | ganancia ESTÁTICA → `VOICE_WORK_RMS` (0.06), tope ×16 |
-| 798 | `peakOfBuffer` / 813 `applyStaticGain` | pico / ganancia fija in-place |
-| 824 | `combineDuoVoiceBlobs(blob1, blob2)` | mezcla WAVs P1+P2 con balance (+12 dB al más bajito) |
-| 925 | `revokePreviewUrl()` | revoca objectURL |
-| 937 | `buildVoiceCleanupChain(ctx, sourceNode)` | **EQ anti-tubo**: highpass 90 Hz (Q 0.707) → peaking 280 Hz −3.5 dB → peaking 3500 Hz +2 dB |
-| 961 | `renderVoicePreview(ctx, decoded, withGate)` | render de preview (norm + EQ + gate + 0.55) |
-| 989 | `applyVoiceCleanupToBlob(blob)` | aplica cadena de limpieza a blob (gate en contexto propio) |
-| 1033 | `publishVoicePreview(blob, enableMix)` / 1066 `discardKaraokeVoicePreview()` | preview en DOM; **MEJORA-1:** `publishVoicePreview()` sale si `!blob` y habilita "Mezclar" solo tras la comprobación de secuencia |
-| 1087–1261 | `duoStatus` (1087), `clearFinalizeWatchdog` (1093), `closeKaraokeCaptureCtx` (1103 — **MEJORA-2:** solo anula referencias si el ctx cerrado sigue vigente), `tryFinalizeDuoVoice` (1120 — **BUG-A:** captura sesión/blobs y revalida tras `combineDuoVoiceBlobs()` y en `catch`), `scheduleFinalizeWatchdog` (1177), `logStreamInfo` (1245), `setKaraokeStartEnabled` (1256), `abortKaraokeStartError` (1261) | control de sesión dúo |
-| 1267 | `export async function startKaraokeRecording()` | **orquesta la grabación**: limpia sesiones anteriores, priming de pista (mute→play→pause→0), `getUserMedia` por mic, MediaRecorders, rAF `loop` |
-| 1732/1743 | `programarLoop(sesion)` / `loop(sesion)` | bucle por frame: pitch (autocorr vía analyser) + render + score |
-| 1871 | `releaseKaraokeCaptureStreams()` | `track.stop()` + cierra ctx de captura |
-| 1882 | `export function stopKaraokeRecording()` | para recorders, publica blob vía promesa |
-| 1993 | `clearMixResult()` | limpia resultado de mezcla |
-| 2002 | `export function destroyKaraoke()` | **destrucción total del tab** (llamada por `cleanupTab`) |
-| 2029 | `export async function restartKaraokeRecording()` | reinicia toma |
-| 2064 | `export function syncKaraokeMonitor(currentTime)` | sincroniza monitor con la pista (`window.syncKaraokeMonitor`) |
-| 2071–2349 | normalización de letras: `normalizeKaraokeSegments` (2071), `groupWordsByLineIntoSegments` (2177), `groupFlatWordsIntoSegments` (2237), `createSegmentFromWords` (2314), `ensureTextLineTimings` (2349) | segmentos → tiempo |
-| 2453/2459 | `cargarLetrasEnMonitor()` / `export async function loadKaraokeSong(id)` | carga canción (pista + letras + select) |
-| 2577 | `loadTrackOptionsInKaraoke()` | llena select de pistas karaoke |
-| **2604** | **`export async function mixKaraoke()`** | **mezcla offline** — ver §5 |
-| 2911 | `limpiarVariablesMonitor()` | reset de variables |
-| 2938/2967 | `renderKaraokeLyrics(segments)` / `updateKaraokeHighlight(currentTime)` | pinta/resalta letras (expuestos en `window`) |
+| 118–725 | render del monitor: `obtenerPaleta` (118), `drawKaraokeMonitor` (136 — `smoothPitch()` devuelve `-1` sin pitch, BUG-E/H17), loop de preview `startKaraokePreviewLoop`/`stopKaraokePreviewLoop`/`refreshKaraokePreviewOnce` (195–250, **nuevo 2026-12-18**: repinta cada rAF fuera de grabación), `drawRegion` (252 — clave de sol en canal propio, línea de disparo al 25 %, rastro con la escala de las barras, recorte lateral en vez de descarte), `getAvatarForUser` (507), `drawAvatarBlock` (521), `getActiveSegmentIndex` (620), `drawLyricsBar` (642), `quickRms` (690), `setBarWidth` (701), `updateDuoLevels` (721) | canvas por frame |
+| 727–828 | utilidades: `escHtml` (727), `targetMidiAt` (731), `accumulateScore` (768), `starStr` (781), `summarizeScore` (786), `renderScoreboard` (804) | puntuación |
+| 829/835 | `buildMicConstraints(micId)` / `requestMicStream(micId)` | `getUserMedia` con manejo de errores |
+| 859 | `export function rmsOfAudioBuffer(buffer)` | RMS global |
+| 870 | `export function singingRmsOfBuffer(buffer)` | **RMS p90** por ventanas 100 ms (ignora silencios) |
+| 897 | `export function computeVoiceNormGain(buffer)` | ganancia ESTÁTICA → `VOICE_WORK_RMS` (0.06), tope ×16 |
+| 903 / 918 | `peakOfBuffer` / `applyStaticGain` | pico / ganancia fija in-place |
+| 929 | `combineDuoVoiceBlobs(blob1, blob2)` | mezcla WAVs P1+P2 con balance (+12 dB al más bajito) |
+| 1030 | `revokePreviewUrl()` | revoca objectURL |
+| 1042 | `buildVoiceCleanupChain(ctx, sourceNode)` | **EQ anti-tubo**: highpass 90 Hz (Q 0.707) → peaking 280 Hz −3.5 dB → peaking 3500 Hz +2 dB |
+| 1066 | `renderVoicePreview(ctx, decoded, withGate)` | render de preview (norm + EQ + gate + 0.55) |
+| 1094 | `applyVoiceCleanupToBlob(blob)` | aplica cadena de limpieza a blob (gate en contexto propio) |
+| 1138 / 1171 | `publishVoicePreview(blob, enableMix)` / `discardKaraokeVoicePreview()` | preview en DOM; **MEJORA-1:** `publishVoicePreview()` sale si `!blob` y habilita "Mezclar" solo tras la comprobación de secuencia |
+| 1192–1371 | `duoStatus` (1192), `clearFinalizeWatchdog` (1198), `closeKaraokeCaptureCtx` (1208 — **MEJORA-2:** solo anula referencias si el ctx cerrado sigue vigente), `tryFinalizeDuoVoice` (1225 — **BUG-A:** captura sesión/blobs y revalida tras `combineDuoVoiceBlobs()` y en `catch`), `scheduleFinalizeWatchdog` (1282), `logStreamInfo` (1350), `setKaraokeStartEnabled` (1361), `abortKaraokeStartError` (1366) | control de sesión dúo |
+| 1372 | `export async function startKaraokeRecording()` | **orquesta la grabación**: limpia sesiones anteriores, detiene el preview rAF, priming de pista (mute→play→pause→0), `getUserMedia` por mic, MediaRecorders, rAF `loop` |
+| 1840/1851 | `programarLoop(sesion)` / `loop(sesion)` | bucle por frame: pitch (autocorr vía analyser) + render + score |
+| 1979 | `releaseKaraokeCaptureStreams()` | `track.stop()` + cierra ctx de captura |
+| 1990 | `export function stopKaraokeRecording()` | para recorders, publica blob vía promesa |
+| 2101 | `clearMixResult()` | limpia resultado de mezcla |
+| 2110 | `export function destroyKaraoke()` | **destrucción total del tab** (llamada por `cleanupTab`; también detiene el preview rAF) |
+| 2140 | `export async function restartKaraokeRecording()` | reinicia toma |
+| 2175 | `export function syncKaraokeMonitor(currentTime)` | sincroniza monitor con la pista (`window.syncKaraokeMonitor`) |
+| 2182–2563 | normalización de letras: `normalizeKaraokeSegments` (2182), `groupWordsByLineIntoSegments` (2288), `groupFlatWordsIntoSegments` (2348), `createSegmentFromWords` (2425), `ensureTextLineTimings` (2460) | segmentos → tiempo |
+| 2564/2570 | `cargarLetrasEnMonitor()` / `export async function loadKaraokeSong(id)` | carga canción (pista + letras + select) |
+| 2688 | `loadTrackOptionsInKaraoke()` | llena select de pistas karaoke |
+| **2715** | **`export async function mixKaraoke()`** | **mezcla offline** — ver §5 |
+| 3022 | `limpiarVariablesMonitor()` | reset de variables |
+| 3049/3078 | `renderKaraokeLyrics(segments)` / `updateKaraokeHighlight(currentTime)` | pinta/resalta letras (expuestos en `window`) |
 | | **Fix dibujo B1–B6 / M2–M6 (2026-12-14):** `ensureTextLineTimings` guarda temprana contra `duration` no válida; `groupFlatWordsIntoSegments` `hasRealStart` robusto (`w.start > 0`); `getActiveSegmentIndex` límites excluyentes (`currentTime < en`); `drawRegion` baseline dinámica del texto (`y + Math.min(h/2+2, pHeight/2-2)`); removida llamada prematura a `ensureTextLineTimings` en `loadKaraokeSong` antes de `loadedmetadata`. |
-| | **Nota (2026-12-18):** tras el fix de pentagrama en `drawRegion` (clave de sol + línea de disparo + rastro), los números de línea de esta tabla **posteriores a la 203 se desplazan +36**; la fila `118–655` del monitor ya está re-indexada. Las filas siguientes conservan la numeración anterior (súmales 36). |
+| | **Nota (2026-12-18):** índice re-indexado completo tras los fixes de dibujo, el loop de preview rAF y el recorte lateral de barras (`karaoke.js` = 3108 líneas). |
 
 ### 3.7 `modules/afinador.js` (1289 líneas)
 
@@ -455,7 +455,7 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 
 ---
 
-## 9. Gotchas verificados (2026-12-05 · actualizado 2026-12-17)
+## 9. Gotchas verificados (2026-12-05 · actualizado 2026-12-18)
 
 1. **`npm.cmd`**, **`separador/`** y **`.env`**: ver `AGENTS.md` Gotchas (canónico allí).
 2. **Worklets sin browser**: `npm.cmd test` → `scripts/pitch-harness.cjs`. Criterios sano: pitch ≈ `f0·ratio` (± ~4 Hz), ripple < ~2 %, sin NaN. Tests auditivos (micrófono) los hace el usuario.
@@ -495,6 +495,8 @@ Carga pista/voz/letra → `analyzePitchForTimedWords` (detectWordMidi por palabr
 34. **Identificadores indefinidos en `drawRegion()` + eliminación de la conversión de sesión + checkbox A7 (2026-12-18):** (a) La ventana de visibilidad usaba `LOOKAHEAD_SECONDS`, `LOOKBEHIND_SECONDS` y `pentagramEndX`, **nunca declarados en ningún archivo del repo** → `ReferenceError` en el primer frame con `textSegments`, tragado por el try/catch de B-e: se veían pentagrama/etiquetas/clave pero NO barras, rastro, punto de voz ni teleprompter. Fix usando lo que ya existía: eliminado el pre-filtro temporal (redundante — el recorte geométrico `x < pentagramStartX || x > canvas.width` cubre ambos lados) y `pentagramEndX` sustituido por `canvas.width`; borrada la `const words` sin usar. (b) **Eliminada** `convertirLineaAPalabra()` (botón «Convertir a palabras (voz)» + listener en `script.js` + función en `estudio.js`, 247 líneas): no persistía nada (solo memoria/monitor) y no cambiaba `tapModeStyle`; la única conversión que escribe en Supabase es la masiva (UPDATE in-place de la misma fila). (c) El checkbox «Repetir proceso a todos los karaokes» (A7) ahora **preselecciona todos** en el modal: `seleccionarKaraokesParaConvertir(karaokes, repetirTodos)` (antes el flag solo cambiaba el texto de confirmación y el modal seguía dejando solo Línea por defecto). Verificación: `node --check` en los 3 `.js` + `npm.cmd test`. Prueba manual en navegador pendiente (barras/rastro/punto/teleprompter con letras; modal con checkbox marcado).
 
 35. **Pentagrama: clave de sol en canal propio, línea de disparo al 25 % y rastro alineado con las barras (2026-12-18, 2.ª parte):** en `modules/karaoke.js` `drawRegion()`: (a) la línea roja estaba fija en `x=130` (7 % de 1800 → solo ~0,4 s de historia visible); ahora va a ~25 % del ancho (`Math.round(canvas.width * 0.25)`) y los ~7 s de letra futura se recalculan sobre el espacio restante (`pixelsPerSecond = (canvas.width - dynLineX - 20) / 7`); (b) la clave de sol (centro en `x≈15`, mientras las barras se recortaban en `x=35`: las palabras pasadas se pintaban **debajo** del símbolo) se mide con `ctx.measureText()` y se le reserva un canal propio entre las etiquetas de nota y el inicio del pentagrama (`clefX = noteLabelsX + 8 + clefW/2`, `pentagramStartX = noteLabelsX + clefW + 18`); barras y rastro se recortan tras ella y no la pisan; (c) el rastro usa la **misma escala horizontal** que las barras (`pxPerMs = pixelsPerSecond / 1000`, antes `PX_PER_MS = 0.18` fijo, ~11 % más lento que las notas) y su Y se pinza con el mismo margen `DOT_R` que el punto (el extremo del rastro coincide con el dot también en C2/C6). **Revisado (petición del usuario):** punto y rastro **sí comparten el mismo suavizado** — `smoothPitch()` calcula `p1Smoothed`/`p2Smoothed` una vez por frame en `drawKaraokeMonitor`, `pushPitch()` guarda ese valor ya suavizado en `pitchHistory*` y `drawRegion()` recibe ese mismo `pVal` para el punto; no existe historial crudo en paralelo. Verificación: `node --check modules/karaoke.js` (pasa); prueba visual en navegador pendiente.
+
+36. **Monitor: repintado continuo fuera de grabación (rAF de preview) + recorte lateral de barras (2026-12-18, 3.ª parte):** en `modules/karaoke.js`: (a) **loop de preview** (`startKaraokePreviewLoop`/`stopKaraokePreviewLoop`/`refreshKaraokePreviewOnce`, líneas 195–250): fuera de la grabación el canvas solo se repintaba con `timeupdate` (~4 Hz en Chrome) → a ~190 px/s las barras saltaban ~47 px por actualización. Ahora se engancha una sola vez a `#karaokeTrack` (`play` → rAF que llama `drawKaraokeMonitor(track.currentTime, -1, -1)` cada frame; `pause`/`ended` → detiene y repinta una vez; `seeked` → repintado puntual). No corre durante `karaokeRecordingActive`/`karaokeStartInFlight` (manda `programarLoop()` de la toma; evita que un preview con pitch −1 borre el punto/rastro en vivo). `startKaraokeRecording()` detiene el preview al entrar y `destroyKaraoke()` también (no repinta un canvas oculto). El listener `timeupdate` de `script.js` sigue como respaldo (idempotente). (b) **recorte lateral de barras** en `drawRegion()`: antes `if (x < pentagramStartX) return;` descartaba la palabra entera en cuanto su INICIO cruzaba el borde izquierdo, así que una nota larga desaparecía a mitad; ahora se calcula el tramo visible `[max(x, pentagramStartX), min(x + rawWidth, canvas.width - 10)]` y se dibuja solo esa parte (barra, banda de tolerancia, borde y texto). El texto se ancla al centro de la barra **completa** (`x + rawWidth / 2`) y se recorta con `ctx.clip()` al rectángulo visible (con +6 px verticales para no cortar ascendentes/descendentes), de modo que no invade palabras vecinas y sale de pantalla acompañando a la barra. Verificación: `node --check modules/karaoke.js` y `script.js` (pasan); prueba visual en navegador pendiente (barras fluidas a 60/120 Hz, seek/pausa, notas largas saliendo por la izquierda, grabación sin doble dibujo).
 
 ---
 
