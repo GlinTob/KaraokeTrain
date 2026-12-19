@@ -192,6 +192,63 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   drawLyricsBar(canvas, ctx, currentTime);
 }
 
+// FIX (2026-12-18): fuera de la grabación el monitor solo se repintaba con
+// `timeupdate` (~4 Hz): las barras avanzaban a saltos de ~47 px y parecían
+// desfasadas. Este loop de preview repinta cada frame mientras la pista suena;
+// durante la toma manda `programarLoop()` y este loop queda apagado.
+let karaokePreviewRafId = null;
+
+function getKaraokeTrackElement() {
+  return $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+}
+
+function stopKaraokePreviewLoop() {
+  if (karaokePreviewRafId) {
+    cancelAnimationFrame(karaokePreviewRafId);
+    karaokePreviewRafId = null;
+  }
+}
+
+function startKaraokePreviewLoop() {
+  if (karaokePreviewRafId) return;
+  // No competir con la toma: durante el arranque/grabación dibuja el loop de
+  // grabación (y un preview con pitch -1 borraría el punto/rastro en vivo).
+  if (karaokeRecordingActive || karaokeStartInFlight) return;
+  const tick = () => {
+    karaokePreviewRafId = null;
+    if (karaokeRecordingActive || karaokeStartInFlight) return;
+    const track = getKaraokeTrackElement();
+    if (!track || track.paused || track.ended) return;
+    drawKaraokeMonitor(track.currentTime || 0, -1, -1);
+    karaokePreviewRafId = requestAnimationFrame(tick);
+  };
+  karaokePreviewRafId = requestAnimationFrame(tick);
+}
+
+// Repintado puntual (pausa, fin de pista o seek): deja el canvas congelado en
+// el tiempo exacto aunque el loop de preview no esté corriendo.
+function refreshKaraokePreviewOnce() {
+  if (karaokeRecordingActive || karaokeStartInFlight) return;
+  const track = getKaraokeTrackElement();
+  drawKaraokeMonitor(track ? (track.currentTime || 0) : 0, -1, -1);
+}
+
+// Enganchar una sola vez a los eventos del reproductor del karaoke. El
+// elemento es estático en index.html; el módulo se importa con el DOM listo.
+const karaokePreviewTrackEl = getKaraokeTrackElement();
+if (karaokePreviewTrackEl) {
+  karaokePreviewTrackEl.addEventListener("play", startKaraokePreviewLoop);
+  karaokePreviewTrackEl.addEventListener("pause", () => {
+    stopKaraokePreviewLoop();
+    refreshKaraokePreviewOnce();
+  });
+  karaokePreviewTrackEl.addEventListener("ended", () => {
+    stopKaraokePreviewLoop();
+    refreshKaraokePreviewOnce();
+  });
+  karaokePreviewTrackEl.addEventListener("seeked", refreshKaraokePreviewOnce);
+}
+
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
   const DOT_R = 9;
@@ -293,22 +350,24 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
       (seg.words || []).forEach(w => {
         const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
-        // Recorte geométrico con lo que ya existe en el sistema de coordenadas:
-        // fuera del pentagrama (izquierda) o del canvas (derecha) no se pinta;
-        // el ancho ya se pinza a maxPx más abajo. (2026-12-18: eliminado el
-        // pre-filtro temporal LOOKAHEAD/LOOKBEHIND — redundante con este recorte
-        // y además usaba identificadores nunca definidos → ReferenceError.)
-        if (x < pentagramStartX || x > canvas.width) return;
+        // Ancho real de la barra (start→end). Sin tope por segundos: solo se
+        // recorta a la zona visible del pentagrama/canvas. Mínimo 2 px ≈ 11 ms.
+        const rawWidth = Math.max(2, (w.end - w.start) * pixelsPerSecond);
+        if (!Number.isFinite(x) || !Number.isFinite(rawWidth)) return;
+        // Recorte geométrico (2026-12-18): antes, si el INICIO de la palabra ya
+        // había pasado `pentagramStartX`, la barra se descartaba entera y una
+        // nota larga desaparecía a mitad. Ahora se dibuja solo la parte visible:
+        // la barra sale de pantalla deslizándose de forma natural.
+        const rightLimit = canvas.width - 10;
+        const visibleLeft = Math.max(x, pentagramStartX);
+        const visibleRight = Math.min(x + rawWidth, rightLimit);
+        if (visibleRight <= visibleLeft) return;
+        const width = visibleRight - visibleLeft;
         // SOLO usar w.midi propio de la palabra. NO caer a seg.midi (nota media de línea).
         // Si no hay midi válido, la barra se dibuja en gris neutro y no tiene banda de tolerancia.
         const hasValidMidi = Number.isFinite(w.midi) && w.midi > 0 && w.midi < 128;
         const targetMidi = hasValidMidi ? w.midi : null;
         const y = targetMidi !== null ? midiToY(targetMidi) : (pTop + pBottom) / 2;
-        // Ancho de la barra respetando start-end reales EXACTOS.
-        // Límite solo por pantalla (no por segundos). Mínimo 2 px ≈ 11 ms.
-        const rawWidth = (w.end - w.start) * pixelsPerSecond;
-        const maxPx = Math.max(1, canvas.width - x - 10);
-        const width = Math.max(2, Math.min(rawWidth, maxPx));
         const h = Math.max(10, pHeight / 14);
         const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
@@ -319,7 +378,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           const yB = midiToY(targetMidi - tol);
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-          ctx.fillRect(x, yT, width, bandH);
+          ctx.fillRect(visibleLeft, yT, width, bandH);
         }
 
         let barColor = paleta.barraFutura;
@@ -346,8 +405,8 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
 
         ctx.fillStyle = barColor;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(x, y - h / 2, width, h, 5);
-        else ctx.fillRect(x, y - h / 2, width, h);
+        if (ctx.roundRect) ctx.roundRect(visibleLeft, y - h / 2, width, h, 5);
+        else ctx.fillRect(visibleLeft, y - h / 2, width, h);
         ctx.fill();
 
         if (isActive || !isPast) {
@@ -361,7 +420,17 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.textAlign = "center";
         // "middle": el texto queda exactamente centrado verticalmente en la barra
         ctx.textBaseline = "middle";
-        ctx.fillText(w.word || w.text || "", x + width / 2, y);
+        // El texto se ancla al centro de la barra COMPLETA (no al tramo visible)
+        // y se recorta horizontalmente al tramo visible: así no invade palabras
+        // vecinas cuando la barra es más estrecha que su texto, y acompaña a la
+        // barra al salir por el borde izquierdo. El margen vertical evita cortar
+        // ascendentes/descendentes en regiones bajas (dúo).
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(visibleLeft, y - h / 2 - 6, width, h + 12);
+        ctx.clip();
+        ctx.fillText(w.word || w.text || "", x + rawWidth / 2, y);
+        ctx.restore();
       });
     });
   }
@@ -1303,6 +1372,9 @@ function abortKaraokeStartError() {
 export async function startKaraokeRecording() {
   if (karaokeStartInFlight) return;
   karaokeStartInFlight = true;
+  // El loop de preview deja de pintar en cuanto empieza el arranque: durante
+  // la toma (y el priming de la pista) dibuja `programarLoop()` con pitch real.
+  stopKaraokePreviewLoop();
   // K6: contador del watchdog limpio en cada arranque (una toma nueva no debe
   // heredar los reintentos agotados de una toma anterior degradada).
   karaokeWatchdogReintentos = 0;
@@ -2040,6 +2112,9 @@ export function destroyKaraoke() {
   // si no, el inicio seguía adelante y quedaba grabando con la pestaña oculta
   // (LED de mic encendido sin UI para apagarlo).
   karaokeStartSession++;
+  // El preview no debe seguir repintando un canvas oculto ni competir con una
+  // toma que pudiera arrancar en otra navegación.
+  stopKaraokePreviewLoop();
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
   const recA = karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive";
   const recB = karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive";
