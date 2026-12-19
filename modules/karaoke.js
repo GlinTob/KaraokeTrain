@@ -1134,6 +1134,13 @@ async function applyVoiceCleanupToBlob(blob) {
 // Secuencia para que una publicación vieja (que termine después de una más
 // reciente) no pise la vista previa vigente.
 let previewCleanupSeq = 0;
+// M2: epoch por toma. discardKaraokeVoicePreview() lo incrementa; los onstop
+// capturan el valor al crear el recorder y, si cambió, la toma ya fue
+// descartada (cambio de tema / nuevo arranque): no deben resucitar blobs ni
+// re-habilitar "Mezclar". Ojo: NO usar previewCleanupSeq para esto — en dúo el
+// onstop de P1 llama a publishVoicePreview (que lo incrementa) y rompería el
+// chequeo del onstop de P2.
+let karaokeTakeEpoch = 0;
 
 async function publishVoicePreview(blob, enableMix = true) {
   if (!blob) return; // MEJORA-1: no publicar vacío ni habilitar "Mezclar"
@@ -1170,6 +1177,7 @@ async function publishVoicePreview(blob, enableMix = true) {
 // karaoke, "Mezclar" podía usar la voz vieja con la pista nueva.
 function discardKaraokeVoicePreview() {
   previewCleanupSeq++; // invalida cualquier publishVoicePreview en vuelo
+  karaokeTakeEpoch++; // M2: invalida los onstop de la toma descartada
   revokePreviewUrl();
   const voicePlayer = $("karaokeVoicePlayer");
   if (voicePlayer) {
@@ -1183,7 +1191,12 @@ function discardKaraokeVoicePreview() {
   karaokeRecordedBlob2 = null;
   karaokeDuoP2Active = false;
   karaokeDuoCombined = false;
-  clearFinalizeWatchdog();
+  clearMixResult();
+  // M3: no borrar el watchdog si aún hay recorders pendientes de onstop —
+  // era el único rescate posible de sus streams/contexto (si el onstop nunca
+  // llega, quedaban abiertos con el LED del mic encendido para siempre).
+  // (En startKaraokeRecording se limpia aparte, incondicionalmente.)
+  if (!karaokeMediaRecorder && !karaokeMediaRecorder2) clearFinalizeWatchdog();
   const mixBtn = $("karaokeMixBtn");
   if (mixBtn) mixBtn.disabled = true;
   clearMixResult();
@@ -1284,7 +1297,15 @@ function scheduleFinalizeWatchdog() {
   karaokeFinalizeTimeout = setTimeout(() => {
     karaokeFinalizeTimeout = null;
     if (karaokeDuoCombined) return;
-    if (karaokeMediaRecorder || karaokeMediaRecorder2) return;
+    // M3: comprobar ESTADO y no referencia. Si stop() se ejecutó pero el
+    // onstop nunca llega (el caso exacto para el que existe este watchdog),
+    // el recorder queda con estado "inactive" y la referencia no se anula
+    // nunca: con el chequeo viejo el callback salía sin rescatar Y sin
+    // re-armarse → streams/ctx del mic abiertos para siempre.
+    const pendiente = (r) => r && r.state !== "inactive";
+    if (pendiente(karaokeMediaRecorder) || pendiente(karaokeMediaRecorder2)) return;
+    // No rescatar recursos mientras otra toma está en pleno arranque.
+    if (karaokeStartInFlight) return;
     // K1: modo no-dúo — SOLO rescate (nunca republicar): si no llegó el blob,
     // liberar streams/contexto y avisar; si llegó, el onstop ya lo hizo todo.
     if (!karaokeDuoSplitMode) {
@@ -1413,6 +1434,9 @@ export async function startKaraokeRecording() {
     karaokeMediaRecorder2 = null;
     // Invalida la toma anterior completa: blob, preview en vuelo y mezcla.
     discardKaraokeVoicePreview();
+    // M3: al arrancar una toma nueva, cualquier watchdog de la anterior queda
+    // obsoleto (si no, podría "rescatar" liberando los streams de ESTA toma).
+    clearFinalizeWatchdog();
     resetBlobReadyPromise();
     duoPitchTurn = 0;
     scoreData = { P1: [], P2: [] };
@@ -1644,6 +1668,8 @@ export async function startKaraokeRecording() {
       karaokeDuoP2Active = false;
       karaokeDuoCombined = false;
       const sessionChunks = karaokeChunks;
+      // M2: epoch vigente al crear el recorder (capturado por los onstop).
+      const epochAlCrear = karaokeTakeEpoch;
       karaokeMediaRecorder = new MediaRecorder(streamParaGrabar);
       window.karaokeMediaRecorder = karaokeMediaRecorder;
       const recorder = karaokeMediaRecorder;
@@ -1662,6 +1688,25 @@ export async function startKaraokeRecording() {
         // Solo actúa si ESTE recorder sigue siendo el actual (un onstop
         // tardío de un "Volver a intentar" no debe pisar la sesión nueva).
         if (karaokeMediaRecorder !== recorder) return;
+        // M2: si la toma fue descartada mientras terminaba (cambio de tema /
+        // arranque nuevo), NO resucitar blobs viejos ni re-habilitar "Mezclar".
+        if (epochAlCrear !== karaokeTakeEpoch) {
+          if (karaokeMediaRecorder === recorder) karaokeMediaRecorder = null;
+          window.karaokeMediaRecorder = null;
+          if (karaokeBlobReadyResolve) { karaokeBlobReadyResolve(); karaokeBlobReadyResolve = null; }
+          // Liberar solo si no hay un arranque en vuelo usando ya esos recursos.
+          if (!karaokeStartInFlight) {
+            releaseKaraokeCaptureStreams();
+            if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
+              try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
+              karaokePitchDetectionAudioCtx = null;
+              karaokePitchDetectionAnalyser = null;
+              karaokeSplitAnalyser2 = null;
+            }
+            if (!karaokeMediaRecorder && !karaokeMediaRecorder2) clearFinalizeWatchdog();
+          }
+          return;
+        }
         if (sessionChunks.length) {
           karaokeRecordedBlob = new Blob(sessionChunks, { type: recorder.mimeType || "audio/webm" });
           console.log("🎤 Voz P1 finalizada:", sessionChunks.length, "chunks,", karaokeRecordedBlob.size, "bytes, mime:", recorder.mimeType || "audio/webm");
@@ -1725,6 +1770,11 @@ export async function startKaraokeRecording() {
           };
           karaokeMediaRecorder2.onstop = () => {
             if (karaokeMediaRecorder2 !== recorderB) return;
+            // M2: toma ya descartada — no revivir la voz P2.
+            if (epochAlCrear !== karaokeTakeEpoch) {
+              karaokeMediaRecorder2 = null;
+              return;
+            }
             if (sessionChunksB.length) {
               karaokeRecordedBlob2 = new Blob(sessionChunksB, { type: recorderB.mimeType || "audio/webm" });
               console.log("🎤 Voz P2 finalizada:", sessionChunksB.length, "chunks,", karaokeRecordedBlob2.size, "bytes, mime:", recorderB.mimeType || "audio/webm");
@@ -1762,7 +1812,10 @@ export async function startKaraokeRecording() {
     // caliente; esto la lanza al punto de partida correcto).
     try {
       if (track) { track.pause(); track.currentTime = 0; }
-      track.volume = 0.5;
+      // M4: respetar la atenuación del Monitoreo (0.35, línea ~1655). El 0.5
+      // incondicional la pisaba 160 líneas después: la pista sonaba fuerte
+      // durante toda la toma y la voz monitorizada quedaba enterrada.
+      track.volume = karaokeMonitorOn ? 0.35 : 0.5;
       await track.play();
     } catch (e) {
       trackPlaybackFailed = true;
@@ -2579,12 +2632,6 @@ export async function loadKaraokeSong(id) {
     karaokeStartSession++;
     limpiarVariablesMonitor();
 
-    // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
-    // voz vieja con la pista nueva y una preview en vuelo podría aparecer
-    // sobre el tema recién cargado. Recargar el MISMO tema conserva la toma.
-    const esMismoTema = karaokeLoadedItem && String(karaokeLoadedItem.id) === String(id);
-    if (!esMismoTema) discardKaraokeVoicePreview();
-
     const item = await getLibraryItemsByIdFromSupabase(id);
     if (mySeq !== karaokeLoadSeq) return;
     if (!item) {
@@ -2607,6 +2654,26 @@ export async function loadKaraokeSong(id) {
       toast("⚠️ Este karaoke no tiene audio en la nube.");
       return;
     }
+
+    // M1: durante el await de Supabase pudo arrancar una toma (el botón
+    // "Iniciar" sigue habilitado mientras se descarga el registro). Pararla y
+    // esperar su blob ANTES de tocar la pista/letra, igual que el bloque H6 de
+    // arriba; si no, la toma seguiría grabando con la pista cambiada a mitad.
+    if (karaokeRecordingActive || (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive")) {
+      stopKaraokeRecording();
+      await Promise.race([karaokeBlobReadyPromise, new Promise(r => setTimeout(r, 2000))]);
+    }
+    // Invalida arranques en vuelo que hayan comenzado durante el fetch.
+    karaokeStartSession++;
+    if (mySeq !== karaokeLoadSeq) return;
+
+    // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
+    // voz vieja con la pista nueva y una preview en vuelo podría aparecer
+    // sobre el tema recién cargado. Recargar el MISMO tema conserva la toma.
+    // M1: el descarte va DESPUÉS de la parada de arriba, para que un onstop
+    // tardío (≤2 s) haya publicado antes de limpiarse.
+    const esMismoTema = karaokeLoadedItem && String(karaokeLoadedItem.id) === String(id);
+    if (!esMismoTema) discardKaraokeVoicePreview();
 
     karaokeLoadedItem = item;
     karaokeSelectedTrackBlob = urlAudioCloud;
