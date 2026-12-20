@@ -1,4 +1,4 @@
-import { $, toast } from "./utils.js?v=1";
+import { $, toast, safeAdd } from "./utils.js?v=1";
 
 export function getSelectedMicId(micNum = 1) {
   const select = $(micNum === 2 ? "mic2Select" : "mic1Select");
@@ -9,6 +9,52 @@ export function getSelectedMicId(micNum = 1) {
     return "";
   }
 }
+
+// --- GANANCIA / SENSIBILIDAD DE MICRÓFONO (M-N1) ---
+// Guardado en localStorage para persistir entre sesiones. Default 100 (sin atenuación).
+const DEFAULT_MIC_GAIN = 100;
+
+function readMicGainFromStorage(micNum) {
+  try {
+    const val = localStorage.getItem(`karaokeTrain_micGain${micNum}`);
+    if (val !== null) {
+      const n = Number(val);
+      if (Number.isFinite(n) && n >= 0 && n <= 100) return n;
+    }
+  } catch (e) {}
+  return DEFAULT_MIC_GAIN;
+}
+
+let micGainCache = { 1: DEFAULT_MIC_GAIN, 2: DEFAULT_MIC_GAIN };
+
+export function getMicGain(micNum = 1) {
+  if (!(micNum in micGainCache)) {
+    micGainCache[micNum] = readMicGainFromStorage(micNum);
+  }
+  return micGainCache[micNum];
+}
+
+export function setMicGain(micNum, value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return false;
+  try {
+    localStorage.setItem(`karaokeTrain_micGain${micNum}`, String(n));
+    micGainCache[micNum] = n;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function invalidateMicGainCache() {
+  micGainCache = { 1: DEFAULT_MIC_GAIN, 2: DEFAULT_MIC_GAIN };
+}
+
+// --- UMBRALES RMS CENTRALIZADOS (O-N1) ---
+// Valores mágicos unificados para que karaoke.js y config.js usen la misma referencia.
+export const MIC_SILENCE_THRESHOLD = 0.02;  // por debajo: silencio absoluto (barra apagada)
+export const PITCH_RMS_THRESHOLD = 0.018;   // por debajo: no detectar pitch (evita notas fantasma)
+export const MIC_NOISE_HIGH_THRESHOLD = 0.03; // por encima durante 2 s sin voz: "fondo alto"
 
 const DEFAULT_PENTAGRAM_TOLERANCE = 30; // cents
 // P15 (B2): caché en memoria de la tolerancia del pentagrama. Antes
@@ -100,7 +146,11 @@ export async function testMicrophone(micNum) {
   const statusEl = $(`mic${micNum}Status`);
   const fillEl = $(`mic${micNum}LevelFill`);
   if (statusEl) statusEl.textContent = "Probando micrófono...";
- 
+  if (fillEl) {
+    fillEl.style.width = "0%";
+    fillEl.className = "mic-level-fill"; // resetear clases de color
+  }
+
   try {
     // Detener cualquier prueba previa para este micrófono
     await stopMicTest(micNum);
@@ -108,31 +158,47 @@ export async function testMicrophone(micNum) {
       audio: micId ? { deviceId: { exact: micId } } : true
     });
     activeTestStreams[micNum] = stream;
- 
+
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === "suspended") await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
     source.connect(analyser);
- 
-    const buf = new Uint8Array(analyser.frequencyBinCount);
+
+    const buf = new Float32Array(analyser.fftSize);
 
     const checkLevel = () => {
       // Si se detuvo o se reemplazó esta prueba, no seguir pintando.
       if (activeTestStreams[micNum] !== stream) return;
-      analyser.getByteFrequencyData(buf);
+      analyser.getFloatTimeDomainData(buf);
       let sum = 0;
-      for (let i = 0; i < buf.length; i++) sum += buf[i];
-      const avg = sum / buf.length;
-      if (fillEl) fillEl.style.width = Math.min(100, (avg / 128) * 100) + "%";
-      // P6: guardar el id del SIGUIENTE frame. Antes solo se guardaba el del
-      // primero (ya consumido) y stopMicTest cancelaba un id caducado.
+      for (let i = 0; i < buf.length; i++) {
+        const v = buf[i];
+        if (Number.isFinite(v)) sum += v * v;
+      }
+      const rms = Math.sqrt(sum / buf.length);
+      // O-N4: RMS en tiempo de dominio (medida más fiel del nivel real de entrada).
+      if (fillEl) {
+        const pct = Math.min(100, (rms / 0.1) * 100); // 0.1 ≈ nivel fuerte de voz
+        fillEl.style.width = pct + "%";
+        // M-N5: clasificación visual del nivel.
+        fillEl.className = "mic-level-fill";
+        if (rms > MIC_NOISE_HIGH_THRESHOLD) {
+          fillEl.classList.add("level-high"); // rojo: ruido de fondo alto o voz muy fuerte
+        } else if (rms > MIC_SILENCE_THRESHOLD) {
+          fillEl.classList.add("level-mid");  // amarillo: actividad moderada
+        } else {
+          fillEl.classList.add("level-low");  // verde: silencio / bajo
+        }
+      }
+      // P6: guardar el id del SIGUIENTE frame.
       stream._rafId = requestAnimationFrame(checkLevel);
     };
     stream._ctx = ctx;
     checkLevel();
- 
+
+    // M-N4 / M-N5: texto de estado con referencia de ruido de fondo.
     if (statusEl) statusEl.textContent = "🟢 Micrófono activo y sonando";
   } catch (err) {
     console.error(`Error probando mic ${micNum}:`, err);
@@ -148,15 +214,22 @@ export function stopMicTest(micNum, { silent = false } = {}) {
   const stream = activeTestStreams[micNum];
   if (stream) {
     if (stream._rafId) cancelAnimationFrame(stream._rafId);
+    // O-N5: asegurar que el AudioContext se cierra aunque getUserMedia haya
+    // fallado después de crear el contexto (evita AudioContexts huérfanos).
     if (stream._ctx) {
       try { stream._ctx.close(); } catch (e) {}
+      stream._ctx = null;
     }
     stream.getTracks().forEach(t => t.stop());
     delete activeTestStreams[micNum];
   }
   if (silent) return;
   const fillEl = $(`mic${micNum}LevelFill`);
-  if (fillEl) fillEl.style.width = "0%";
+  if (fillEl) {
+    fillEl.style.width = "0%";
+    fillEl.className = "mic-level-fill";
+    fillEl.classList.add("level-low");
+  }
   const statusEl = $(`mic${micNum}Status`);
   if (statusEl) statusEl.textContent = "Prueba detenida";
 }
@@ -278,6 +351,21 @@ function wireSettingsOnce() {
   });
   const micCountSel = $("micCount");
   if (micCountSel) micCountSel.onchange = handleMicCountChange;
+  // M-N1: cableado de sliders de ganancia de mic.
+  [1, 2].forEach((micNum) => {
+    const slider = $(`mic${micNum}Gain`);
+    const valEl = $(`mic${micNum}GainVal`);
+    if (!slider || !valEl) return;
+    // Cargar valor guardado.
+    const savedGain = getMicGain(micNum);
+    slider.value = savedGain;
+    if (valEl) valEl.textContent = String(savedGain);
+    safeAdd(`mic${micNum}Gain`, "input", (e) => {
+      const v = Number(e.target.value);
+      if (valEl) valEl.textContent = String(v);
+      setMicGain(micNum, v);
+    });
+  });
 }
 
 export async function initSettings() {

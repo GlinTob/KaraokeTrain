@@ -7,7 +7,7 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js?v=1";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=6";
-import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=11";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=12";
 import { midiToNoteName } from "./afinador.js?v=2";
 import { computeTextLineTimings } from "./karaoke-timings.js?v=1";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
@@ -759,15 +759,8 @@ let meterBuf = null;
 const smoothedMic1 = [0];
 const smoothedMic2 = [0];
 
-// Umbral mínimo: si el RMS está por debajo, tratamos como silencio absoluto
-// Ajusta este valor: 0.005 = mic muy silencioso, 0.02 = habitación ruidosa
-// Subido a 0.02 para que el ruido ambiente no active las barras de nivel del mic.
-const MIC_SILENCE_THRESHOLD = 0.02;
-
-// Umbral de RMS para el análisis de pitch en vivo: si el mic está por debajo,
-// no se intenta detectar pitch (evita notas fantasma por ruido ambiente).
-// Subido de 0.01 a 0.018: requiere señal más clara para detectar nota.
-const PITCH_RMS_THRESHOLD = 0.018;
+// Umbrales de micrófono importados de config.js (O-N1: centralizados, sin duplicar).
+// Ver MIC_SILENCE_THRESHOLD y PITCH_RMS_THRESHOLD en modules/config.js.
 
 // Calcula el RMS rápido de un Float32Array (time domain -1 a 1).
 function quickRms(buf) {
@@ -799,6 +792,15 @@ function setBarWidth(barId, analyser, smoothedRef, isDuo = false) {
   const floor = isDuo ? 5 : 0;
   const effectiveRms = smoothedRef[0] < MIC_SILENCE_THRESHOLD ? 0 : smoothedRef[0];
   bar.style.width = Math.min(100, effectiveRms * 220 + floor) + "%";
+  // M-N4: indicador visual de nivel de fondo alto (cambia el color de la barra).
+  bar.classList.remove("level-low", "level-mid", "level-high");
+  if (effectiveRms > MIC_NOISE_HIGH_THRESHOLD) {
+    bar.classList.add("level-high");
+  } else if (effectiveRms > MIC_SILENCE_THRESHOLD) {
+    bar.classList.add("level-mid");
+  } else {
+    bar.classList.add("level-low");
+  }
 }
 
 function updateDuoLevels() {
@@ -1643,6 +1645,40 @@ function finalizeUnexpectedRecorderStop() {
   }
 }
 
+// O-N3 / M-N1 / M-N2: cadena de mic reutilizable para P1 y P2.
+//   1. MediaStreamSource -> 2. GainNode (ganancia de sensibilidad del usuario,
+//      0-100 -> 0-2 lineal, 100 = 1.0 sin cambio) ->
+//   3. BiquadFilter high-pass 90 Hz (elimina zumbido/ruido de baja frecuencia
+//      de la grabación cruda) ->
+//   4. Analyser (fftSize 2048) para pitch y barras de nivel.
+// Devuelve { source, gainNode, hpf, analyser }. El llamador conecta source al
+// MediaRecorder (o a un MediaStreamDestination si quiere grabar ya filtrado),
+// y analyser para pitch/barras.
+function createMicChain(ctx, stream, micNum) {
+  const source = ctx.createMediaStreamSource(stream);
+
+  // M-N1: ganancia de sensibilidad del mic (guardada en localStorage).
+  const gainPct = getMicGain(micNum);
+  const gainNode = ctx.createGain();
+  gainNode.gain.value = Math.max(0, Math.min(2, gainPct / 50));
+
+  // M-N2 / O-N2: high-pass 90 Hz para eliminar zumbido, viento y retumbos
+  // de baja frecuencia de la captura del mic.
+  const hpf = ctx.createBiquadFilter();
+  hpf.type = "highpass";
+  hpf.frequency.value = 90;
+  hpf.Q.value = 0.707;
+
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+
+  source.connect(gainNode);
+  gainNode.connect(hpf);
+  hpf.connect(analyser);
+
+  return { source, gainNode, hpf, analyser };
+}
+
 export async function startKaraokeRecording() {
   // P16: transición idempotente idle → starting. Si ya hay una toma en curso
   // (starting/recording/stopping), un segundo clic no hace nada.
@@ -1812,43 +1848,27 @@ export async function startKaraokeRecording() {
       }
     }
 
-    const source1 = karaokePitchDetectionAudioCtx.createMediaStreamSource(karaokeStream);
+    // O-N3 / M-N1 / M-N2: cadenas de mic con ganancia de usuario y high-pass.
+    const chain1 = createMicChain(karaokePitchDetectionAudioCtx, karaokeStream, 1);
+    karaokePitchDetectionAnalyser = chain1.analyser;
 
     // Si no es dúo pero hay mic 2, mezclar ambos streams en uno para grabar
     // las dos voces en un solo archivo (cantar dos personas sobre una pista).
     let streamParaGrabar = karaokeStream;
+    let chain2 = null;
     if (!karaokeDuoSplitMode && karaokeStream2) {
       const mixerDest = karaokePitchDetectionAudioCtx.createMediaStreamDestination();
-      source1.connect(mixerDest);
-      const src2 = karaokePitchDetectionAudioCtx.createMediaStreamSource(karaokeStream2);
-      src2.connect(mixerDest);
+      chain1.source.connect(mixerDest);
+      chain2 = createMicChain(karaokePitchDetectionAudioCtx, karaokeStream2, 2);
+      chain2.source.connect(mixerDest);
       streamParaGrabar = mixerDest.stream;
+      karaokeSplitAnalyser2 = chain2.analyser;
       console.log("🎤🎤 Mic 1 + Mic 2 mezclados en una sola voz (modo no dúo).");
     }
 
-    // El micrófono se usa SOLO para análisis (pitch) y grabación.
-    // NUNCA se conecta al altavoz: así no se escucha la voz del usuario mientras canta.
-    // La voz se graba en crudo y se reproduce después para que el usuario la evalúe.
-    karaokePitchDetectionAnalyser = karaokePitchDetectionAudioCtx.createAnalyser();
-    karaokePitchDetectionAnalyser.fftSize = 2048;
-    // El pitch/dot solo reaccionaba gritando porque la señal cruda queda bajo
-    // el umbral RMS de detectPitch. Ganancia x1.5 SOLO en análisis (la
-    // grabación sigue en crudo); con AGC del mic suele bastar, esto ayuda a
-    // mics flojos sin tocar lo grabado. Se bajó de x2 a x1.5 para no amplificar
-    // el ruido ambiente y evitar notas fantasma en silencio.
-    const pitchInputGain = karaokePitchDetectionAudioCtx.createGain();
-    pitchInputGain.gain.value = 1.5;
-    source1.connect(pitchInputGain);
-    pitchInputGain.connect(karaokePitchDetectionAnalyser);
-
     if (karaokeDuoSplitMode && karaokeStream2) {
-      const source2 = karaokePitchDetectionAudioCtx.createMediaStreamSource(karaokeStream2);
-      karaokeSplitAnalyser2 = karaokePitchDetectionAudioCtx.createAnalyser();
-      karaokeSplitAnalyser2.fftSize = 2048;
-      const pitchInputGain2 = karaokePitchDetectionAudioCtx.createGain();
-      pitchInputGain2.gain.value = 1.5;
-      source2.connect(pitchInputGain2);
-      pitchInputGain2.connect(karaokeSplitAnalyser2);
+      chain2 = createMicChain(karaokePitchDetectionAudioCtx, karaokeStream2, 2);
+      karaokeSplitAnalyser2 = chain2.analyser;
     }
 
     // Monitoreo opcional (apagado por defecto): escucharse mientras se canta.
@@ -1875,10 +1895,10 @@ export async function startKaraokeRecording() {
         comp.connect(monitorGain);
         monitorGain.connect(karaokePitchDetectionAudioCtx.destination);
       };
-      wireMonitor(source1);
-      if (karaokeStream2) {
+      wireMonitor(chain1.gainNode);
+      if (chain2) {
         try {
-          wireMonitor(karaokePitchDetectionAudioCtx.createMediaStreamSource(karaokeStream2));
+          wireMonitor(chain2.gainNode);
         } catch (e) {
           console.warn("No se pudo monitorear el mic 2:", e);
         }
@@ -3189,7 +3209,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=21);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=22?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).

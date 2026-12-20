@@ -24,9 +24,10 @@
 // este nodo: así el umbral significa lo mismo con cualquier micrófono y el AGC
 // del navegador puede quedar apagado (el AGC era otra fuente de bombeo).
 
-const UMBRAL_DB = -32;   // encima: ganancia 1 (la voz cantada no se toca). Subido
-                        // de -38 dB para que el ruido ambiente se atenúe más.
-const PISO_DB = -18;     // atenuación máxima del ambiente (antes -55: cortaba la voz)
+const UMBRAL_DB = -38;   // encima: ganancia 1 (la voz cantada no se toca). Bajado
+                        // de -32 dB para atenuar más el ruido ambiente de fondo.
+const PISO_DB = -30;     // atenuación máxima del ambiente (antes -18: residuo audible
+                        // en silencio; -30 dB deja casi sin ruido de fondo).
 const RATIO = 2.5;       // expansor 2.5:1 => 1.5 dB de atenuación por dB bajo el umbral
 
 const ATTACK_S = 0.01;    // env sube rápido: abre en la primera sílaba
