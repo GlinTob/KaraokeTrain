@@ -16,12 +16,13 @@ import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName }
 // vuelo del afinador y otros consumidores. Si en el futuro algún módulo
 // necesita workers dedicados, refactorizar a un pool.
 import { getAudioController } from "./audio-controller.js?v=1";
-// FIX #12: import ESTÁTICO de karaoke.js (misma ruta ?v=19 que usan script.js,
+// FIX #12: import ESTÁTICO de karaoke.js (misma ruta ?v= que usan script.js,
 // biblioteca y cambiar-tono → sin doble instancia). Antes se llamaba a
 // window.renderKaraokeLyrics / window.cargarLetrasEnMonitor con guard
 // "typeof === function": si la pestaña Karaoke nunca se había abierto,
 // karaoke.js no existía y la letra "se cargaba" en silencio sin pintarse.
-import { renderKaraokeLyrics, cargarLetrasEnMonitor } from "./karaoke.js?v=20";
+// O5/T6: se retiró cargarLetrasEnMonitor() (era un no-op).
+import { renderKaraokeLyrics } from "./karaoke.js?v=21";
 
 /** 
  * MÓDULO ESTUDIO — Sincronizador de Letras (Tap-Sync), Segmentación de Renglones e Inyección a Supabase
@@ -755,7 +756,6 @@ export async function loadSelectedVoiceFromLibrary() {
       lyricsText.value = item.textoPlano;
     }
 
-    cargarLetrasEnMonitor();
     refreshStudioChecklist();
 
   } catch (error) {

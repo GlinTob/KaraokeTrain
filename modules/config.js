@@ -1,4 +1,4 @@
-import { $, toast, safeAdd } from "./utils.js?v=1";
+import { $, toast } from "./utils.js?v=1";
 
 export function getSelectedMicId(micNum = 1) {
   const select = $(micNum === 2 ? "mic2Select" : "mic1Select");
@@ -180,19 +180,28 @@ const TEMAS_KARAOKE = [
   { id: "theme-retrowave", nombre: "Retrowave" },
 ];
 
-// Renderiza tarjetas de tema en un grid (.theme-grid) y las cablea con
-// safeAdd. Al hacer clic guarda en localStorage, actualiza data-theme (si
-// appTheme) y dispara el evento indicado para que karaoke.js repinte el canvas.
+// Renderiza tarjetas de tema en un grid (.theme-grid). El id es ÚNICO por grid
+// (M1: antes ambos grids generaban "theme-<id>" y getElementById solo
+// encontraba el primero: el selector de Escenario quedaba sin listeners y el
+// de Temas escribía además karaokeTrain_stage). El clic se cablea sobre el
+// ELEMENTO (O3), no por id: los nodos son nuevos en cada render, así que no
+// hay duplicación de listeners y no se depende de getElementById.
+// Al hacer clic guarda en localStorage, actualiza data-theme (si appTheme),
+// refresca las tarjetas activas EN SITIO (O2: sin vaciar el grid) y dispara
+// el evento indicado para que karaoke.js repinte el canvas.
 export function renderThemeOptions(gridId, storageKey, eventName, appTheme = false) {
   const grid = $(gridId);
   if (!grid) return;
-  const saved = localStorage.getItem(storageKey);
+  // M2: storage bloqueado (SecurityError) no debe abortar el render de los
+  // grids ni el resto de initSettings().
+  let saved = null;
+  try { saved = localStorage.getItem(storageKey); } catch (e) { saved = null; }
   const activeId = saved || TEMAS_KARAOKE[0].id;
   grid.innerHTML = "";
   TEMAS_KARAOKE.forEach((t) => {
     const card = document.createElement("div");
     const isActive = t.id === activeId;
-    card.id = `theme-${t.id}`;
+    card.id = `${gridId}-${t.id}`; // M1: id único por grid
     card.className = `theme-card${isActive ? " active" : ""}`;
     card.setAttribute("role", "button");
     card.setAttribute("aria-pressed", isActive ? "true" : "false");
@@ -214,7 +223,7 @@ export function renderThemeOptions(gridId, storageKey, eventName, appTheme = fal
       <div class="theme-card-check">${isActive ? "✔ Activo" : ""}</div>
     `;
     grid.appendChild(card);
-    safeAdd(card.id, "click", () => {
+    card.addEventListener("click", () => { // O3: listener sobre el elemento
       try { localStorage.setItem(storageKey, t.id); } catch (e) {}
       if (appTheme) {
         try {
@@ -223,8 +232,16 @@ export function renderThemeOptions(gridId, storageKey, eventName, appTheme = fal
         } catch (e) {}
       }
       window.dispatchEvent(new CustomEvent(eventName, { detail: { tema: t.id } }));
-      // Re-render para reflejar la nueva tarjeta activa.
-      renderThemeOptions(gridId, storageKey, eventName, appTheme);
+      // O2: actualizar solo el estado activo del grid (antes se re-renderizaba
+      // el grid completo: churn de DOM, pérdida de foco y re-registro de
+      // listeners en cada clic).
+      grid.querySelectorAll(".theme-card").forEach((c) => {
+        const on = c.getAttribute("data-tema") === t.id;
+        c.classList.toggle("active", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+        const chk = c.querySelector(".theme-card-check");
+        if (chk) chk.textContent = on ? "✔ Activo" : "";
+      });
       toast(`Tema aplicado: ${t.nombre}`, "info", 2000);
     });
   });
@@ -265,16 +282,9 @@ function wireSettingsOnce() {
 
 export async function initSettings() {
   wireSettingsOnce();
-  await loadAvailableMics();
-  const micCountSel = $("micCount");
-  if (micCountSel) {
-    try {
-      const saved = localStorage.getItem("karaokeTrain_micCount");
-      if (saved) micCountSel.value = saved;
-    } catch (e) {}
-  }
-  toggleMic2Visibility();
-  // Temas visuales y escenario de karaoke (grids vacíos en index.html).
+  // M2/O1: pintar la UI de temas ANTES de enumerar micrófonos. Un fallo o una
+  // lentitud de enumerateDevices() (contexto no seguro, permiso colgado) no
+  // puede dejar los dos grids vacíos.
   renderThemeOptions("themeGrid", "karaokeTrain_theme", "karaokeThemeChanged", true);
   renderThemeOptions("karaokeThemeGrid", "karaokeTrain_stage", "karaokeThemeChanged", false);
   // Aplicar el tema guardado al DOM de la app (data-theme) en cada entrada.
@@ -285,6 +295,20 @@ export async function initSettings() {
       document.body.setAttribute("data-theme", savedTheme);
     }
   } catch (e) {}
+  // M2: aislar la parte de hardware para que un fallo aquí no aborte initSettings().
+  try {
+    await loadAvailableMics();
+  } catch (e) {
+    console.warn("initSettings: no se pudo enumerar los micrófonos:", e);
+  }
+  const micCountSel = $("micCount");
+  if (micCountSel) {
+    try {
+      const saved = localStorage.getItem("karaokeTrain_micCount");
+      if (saved) micCountSel.value = saved;
+    } catch (e) {}
+  }
+  toggleMic2Visibility();
 }
 
 export function destroyConfig() {

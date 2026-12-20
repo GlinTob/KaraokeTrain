@@ -1,6 +1,6 @@
 import { getAudioController } from './audio-controller.js?v=1';
 import { $, toast, safeAdd } from './utils.js?v=1';
-import { getSelectedMicId } from './config.js?v=10';
+import { getSelectedMicId } from './config.js?v=11';
 
 /**
  * AFINADOR VOCAL — eje vertical fijo, punto neón, chispas, explosión y ondas

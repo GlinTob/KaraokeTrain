@@ -7,7 +7,7 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js?v=1";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=6";
-import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=10";
+import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=11";
 import { midiToNoteName } from "./afinador.js?v=2";
 import { computeTextLineTimings } from "./karaoke-timings.js?v=1";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
@@ -106,6 +106,15 @@ const karaokeRec = {
 };
 function setRecPhase(nextPhase) {
   if (karaokeRec.phase !== nextPhase) karaokeRec.phase = nextPhase;
+  syncStopButton();
+}
+// O4: el botón "Detener" solo está habilitado cuando puede hacer algo (toma
+// en curso o voz ya publicada). En idle sin nada que detener queda gris en
+// lugar de un clic sin efecto percibido (raíz de la percepción "no funciona").
+function syncStopButton() {
+  const b = $("karaokeStopBtn");
+  if (!b) return;
+  b.disabled = !hayTomaActiva() && !karaokeRecordedBlob;
 }
 // P7/P16: única definición de "hay una toma en curso" (cualquier fase distinta
 // de idle: starting, recording o stopping).
@@ -126,6 +135,9 @@ let karaokeStageThemeCache = "theme-clasico";
     karaokeStageThemeCache = localStorage.getItem("karaokeTrain_stage") || "theme-clasico";
   } catch (e) {}
 })();
+
+// O4: estado inicial del botón "Detener" (sin toma ni voz publicada → gris).
+syncStopButton();
 
 // K5: referencia solo al recorder P1; karaokeRec.recorders es la fuente de verdad
 window.karaokeMediaRecorder = null;
@@ -1250,6 +1262,9 @@ async function publishVoicePreview(blob, enableMix = true) {
   } catch (e) {
     console.warn("No se pudo publicar la vista previa de voz:", e);
   }
+  // O4: con voz publicada, "Detener" vuelve a estar habilitado (ofrece
+  // pausar la vista previa / avisar que la toma ya estaba detenida).
+  syncStopButton();
 }
 
 // Descarta la toma anterior (blob, vista previa y mezcla) al cargar otro tema o
@@ -1285,6 +1300,8 @@ function discardKaraokeVoicePreview() {
   clearMixResult();
   const mixBtn = $("karaokeMixBtn");
   if (mixBtn) mixBtn.disabled = true;
+  // O4: sin voz publicada y sin toma activa, "Detener" vuelve a gris.
+  syncStopButton();
 }
 
 function duoStatus(text) {
@@ -2254,14 +2271,29 @@ async function loop(sesion = karaokeLoopSession) {
 
 export async function stopKaraokeRecording() {
   // P16: transiciones idempotentes de la máquina de estados.
-  // idle: no hay toma; solo se avisa si además no hay voz lista.
+  // idle: no hay toma. M3: dar feedback en TODOS los subcasos (antes, con la
+  // toma ya finalizada, la función retornaba sin nada visible y el botón
+  // parecía roto).
   if (karaokeRec.phase === REC_PHASE.IDLE) {
-    if (!karaokeRecordedBlob) toast("No hay grabación en curso.", "info");
+    const vp = $("karaokeVoicePlayer");
+    if (vp && !vp.paused) {
+      try { vp.pause(); } catch (e) {}
+      toast("Vista previa de voz detenida.", "info", 2000);
+      return;
+    }
+    if (karaokeRecordedBlob) {
+      toast("La grabación ya estaba detenida.", "info", 2000);
+      return;
+    }
+    toast("No hay grabación en curso.", "info");
     return;
   }
   // stopping: un segundo stop no repite paradas ni mensajes. Si hay una parada
-  // en curso, esperar a que se resuelva (K1/K2).
+  // en curso, esperar a que se resuelva (K1/K2). C6: feedback inmediato para
+  // que el usuario no vea un botón "mudo" mientras espera el onstop/watchdog.
   if (karaokeRec.phase === REC_PHASE.STOPPING) {
+    const st = $("karaokeStatus");
+    if (st && !st.textContent.includes("Deteniendo")) st.textContent = "⏹️ Deteniendo…";
     return await new Promise((resolve) => {
       // Si ya hay una promesa de parada pendiente, cerrarla y crear una nueva
       // para que el llamador actual se resuelva con la misma limpieza.
@@ -2668,13 +2700,9 @@ function createSegmentFromWords(words) {
 
 // P2: el cálculo de tiempos de letra vive en modules/karaoke-timings.js
 // (computeTextLineTimings), función pura y testeable con Node.
-
-// El teleprompter de letra se dibuja directamente en el canvas desde
-// drawKaraokeMonitor → drawLyricsBar(). No se crea DOM para las letras.
-export function cargarLetrasEnMonitor() {
-  // No-op deliberado: no se crea DOM para las letras (ver comentario arriba).
-}
-window.cargarLetrasEnMonitor = cargarLetrasEnMonitor;
+// O5/T6: se retiró cargarLetrasEnMonitor() (no-op): el teleprompter se dibuja
+// directamente en el canvas desde drawKaraokeMonitor → drawLyricsBar() y no
+// se crea DOM para las letras.
 
 let karaokeLoadSeq = 0;
 export async function loadKaraokeSong(id) {
@@ -2763,7 +2791,6 @@ export async function loadKaraokeSong(id) {
           textSegments = Array.isArray(karaokeLoadedLyrics) ? karaokeLoadedLyrics : [];
         }
         try {
-          cargarLetrasEnMonitor();
           drawKaraokeMonitor(track.currentTime || 0, -1, -1);
         } catch (err) {
           console.warn("⚠️ No se pudo dibujar el monitor tras cargar la letra:", err);
@@ -2796,8 +2823,6 @@ export async function loadKaraokeSong(id) {
       textSegments = [];
       karaokeLoadedLyrics = [];
     }
-
-    cargarLetrasEnMonitor();
 
     drawKaraokeMonitor(0, -1, -1);
 
@@ -3164,7 +3189,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=20?v=18);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).
@@ -3183,8 +3208,6 @@ export function renderKaraokeLyrics(segments) {
   // Reutilizar el normalizador central para aceptar ambos formatos.
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
   textSegments = computeTextLineTimings(normalizeKaraokeSegments(segments), track?.duration);
-
-  cargarLetrasEnMonitor();
 
   // Repintar el canvas en t=0 con pitch neutro. Si el karaoke ya está abierto,
   // usamos el currentTime del reproductor para que el monitor se sincronice
