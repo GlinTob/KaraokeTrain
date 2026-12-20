@@ -4,6 +4,6 @@
   "name": "karaoketrain",
   "version": "1.0.0",
   "scripts": {
-    "test": "node scripts/pitch-harness.cjs"
+    "test": "node scripts/check-syntax.cjs && node scripts/check-versions.cjs && node scripts/pitch-harness.cjs"
   }
 }

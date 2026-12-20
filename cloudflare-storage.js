@@ -35,6 +35,19 @@ function getCloudflareConfig() {
   return { baseUrl: normalized };
 }
 
+// P12: token Bearer para /api/upload y /api/delete. Se lee de una global
+// (window.CLOUDFLARE_UPLOAD_TOKEN) o de una variable de entorno Vite; nunca se
+// registra en consola.
+function getCloudflareUploadToken() {
+  const raw =
+    window.CLOUDFLARE_UPLOAD_TOKEN ||
+    window.VITE_CLOUDFLARE_UPLOAD_TOKEN ||
+    (typeof import.meta !== "undefined" && import.meta.env
+      ? import.meta.env.VITE_CLOUDFLARE_UPLOAD_TOKEN
+      : undefined);
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) return "desconocido";
   if (bytes < 1024) return `${bytes} B`;
@@ -76,6 +89,11 @@ async function uploadFileToCloudflare(
     throw new Error("Cloudflare R2 no configurado. Define CLOUDFLARE_R2_BASE_URL");
   }
 
+  const uploadToken = getCloudflareUploadToken();
+  if (!uploadToken) {
+    throw new Error("Cloudflare R2: falta configurar el token de subida (VITE_CLOUDFLARE_UPLOAD_TOKEN o window.CLOUDFLARE_UPLOAD_TOKEN).");
+  }
+
   const fullFileName = `${tipo}_${fileName}`;
   const size = typeof fileOrBlob?.size === "number" ? fileOrBlob.size : NaN;
   const uploadUrl = `${config.baseUrl}/api/upload?fileName=${encodeURIComponent(fullFileName)}&mimeType=${encodeURIComponent(mimeType)}`;
@@ -93,6 +111,9 @@ async function uploadFileToCloudflare(
   try {
     const response = await fetch(uploadUrl, {
       method: "POST",
+      headers: {
+        Authorization: `Bearer ${uploadToken}`
+      },
       body: fileOrBlob,
       signal: controller.signal
     });
@@ -291,6 +312,12 @@ async function deleteFileFromCloudflare(filePath) {
 
   if (!config || !filePath) return false;
 
+  const uploadToken = getCloudflareUploadToken();
+  if (!uploadToken) {
+    console.warn("⚠️ Cloudflare R2: falta configurar el token de subida; no se puede eliminar el archivo.");
+    return false;
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
@@ -299,6 +326,9 @@ async function deleteFileFromCloudflare(filePath) {
 
     const response = await fetch(deleteUrl, {
       method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${uploadToken}`
+      },
       signal: controller.signal
     });
 

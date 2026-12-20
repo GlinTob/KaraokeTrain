@@ -1,52 +1,130 @@
 // cloudflare-worker.js
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "*",
-  "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, ETag",
-  "Access-Control-Max-Age": "86400",
-  "Vary": "Origin"
-};
+// P12: prefijos de clave que el Worker puede crear (upload) y borrar (delete).
+const ALLOWED_STORAGE_PREFIXES = new Set([
+  "audio",
+  "voz",
+  "pista",
+  "karaoke",
+  "grabacion"
+]);
+
+function normalizeOrigin(value) {
+  return String(value || "").trim().replace(/\/+$/, "");
+}
+
+function parseAllowedOrigins(env) {
+  const raw = env && env.ALLOWED_ORIGINS;
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : String(raw).split(/[\s,]+/);
+  return list.map(normalizeOrigin).filter(Boolean);
+}
+
+// P12: CORS restringido a env.ALLOWED_ORIGINS (lista separada por comas).
+// Si no está definida, solo se admite el mismo origen del Worker (nunca "*").
+function buildCorsHeaders(request, env) {
+  const headers = {
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, Range",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, ETag",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+    "X-Content-Type-Options": "nosniff"
+  };
+
+  const origin = request.headers.get("origin");
+  if (!origin) return headers;
+
+  const allowedOrigins = parseAllowedOrigins(env);
+  const sameOrigin = origin === new URL(request.url).origin;
+  const permitido = allowedOrigins.includes(origin) || (allowedOrigins.length === 0 && sameOrigin);
+  if (permitido) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
+
+function getBearerToken(request) {
+  const header = request.headers.get("authorization") || "";
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match ? match[1].trim() : "";
+}
+
+function timingSafeEqualStrings(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+// P12: upload/delete exigen Bearer <env.UPLOAD_TOKEN>. Devuelve una Response
+// de error si falla, o null si la petición está autorizada.
+function requireUploadAuth(request, env, corsHeaders) {
+  const expected = env && typeof env.UPLOAD_TOKEN === "string" ? env.UPLOAD_TOKEN.trim() : "";
+  if (!expected) {
+    console.error("[AUTH] Falta configurar el secreto UPLOAD_TOKEN del Worker.");
+    return jsonResponse({ error: "Servicio de subida no configurado." }, 503, corsHeaders);
+  }
+  const provided = getBearerToken(request);
+  if (!provided || !timingSafeEqualStrings(provided, expected)) {
+    return jsonResponse({ error: "No autorizado." }, 401, corsHeaders);
+  }
+  return null;
+}
+
+function isAllowedStorageKey(key) {
+  if (typeof key !== "string" || !key || key.includes("..") || key.startsWith("/")) {
+    return false;
+  }
+  const slash = key.indexOf("/");
+  if (slash <= 0) return false;
+  return ALLOWED_STORAGE_PREFIXES.has(key.slice(0, slash));
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const corsHeaders = buildCorsHeaders(request, env);
 
     // PREFLIGHT CORS
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
-        headers: CORS_HEADERS
+        headers: corsHeaders
       });
     }
 
     try {
       if (request.method === "POST" && path === "/api/upload") {
-        return await handleUpload(request, env);
+        return await handleUpload(request, env, corsHeaders);
       }
 
       if (request.method === "DELETE" && path.startsWith("/api/delete/")) {
         const key = decodeURIComponent(path.replace("/api/delete/", ""));
-        return await handleDelete(key, env);
+        return await handleDelete(request, key, env, corsHeaders);
       }
 
       if (request.method === "GET" && path.startsWith("/api/file/")) {
         const key = decodeURIComponent(path.replace("/api/file/", ""));
-        return await handleGetFile(request, key, env);
+        return await handleGetFile(request, key, env, corsHeaders);
       }
 
-      return jsonResponse({ error: "Not found" }, 404);
+      return jsonResponse({ error: "Not found" }, 404, corsHeaders);
     } catch (error) {
       console.error("Worker error:", error);
-      return jsonResponse({ error: error.message || "Worker internal error" }, 500);
+      return jsonResponse({ error: error.message || "Worker internal error" }, 500, corsHeaders);
     }
   }
 };
 
-async function handleUpload(request, env) {
+async function handleUpload(request, env, corsHeaders) {
   const t0 = Date.now();
+
+  const authError = requireUploadAuth(request, env, corsHeaders);
+  if (authError) return authError;
 
   try {
     const url = new URL(request.url);
@@ -64,14 +142,14 @@ async function handleUpload(request, env) {
     const contentLength = parseInt(request.headers.get("content-length") || "0", 10);
     const MAX_BYTES = 100 * 1024 * 1024;
     if (contentLength > MAX_BYTES) {
-      return jsonResponse({ error: `Archivo muy grande (${(contentLength / 1048576).toFixed(1)} MB). Máximo 100 MB: comprime o divide el audio.` }, 413);
+      return jsonResponse({ error: `Archivo muy grande (${(contentLength / 1048576).toFixed(1)} MB). Máximo 100 MB: comprime o divide el audio.` }, 413, corsHeaders);
     }
 
     // Allowlist laxa: audios y texto sí; HTML/ejecutables no (se servirían inline).
     const mt = String(mimeType || "").split(";")[0].trim().toLowerCase();
     const permitido = mt.startsWith("audio/") || mt === "text/plain" || mt === "application/octet-stream";
     if (!permitido) {
-      return jsonResponse({ error: `Tipo no permitido (${mt}). Solo audio y texto.` }, 415);
+      return jsonResponse({ error: `Tipo no permitido (${mt}). Solo audio y texto.` }, 415, corsHeaders);
     }
 
     const cleanName = sanitizeFileName(fileName);
@@ -81,6 +159,10 @@ async function handleUpload(request, env) {
     if (!tipo) {
       const m = /^([a-z]+)_/.exec(cleanName);
       tipo = (m && m[1]) || "audio";
+    }
+    // Debe ser un prefijo que delete también acepte; si no, se usa "audio".
+    if (!ALLOWED_STORAGE_PREFIXES.has(tipo)) {
+      tipo = "audio";
     }
     const safePath = `${tipo}/${Date.now()}-${crypto.randomUUID()}_${cleanName}`;
 
@@ -106,7 +188,7 @@ async function handleUpload(request, env) {
       });
     } catch (err) {
       if (tooLarge) {
-        return jsonResponse({ error: "Archivo muy grande. Máximo 100 MB: comprime o divide el audio." }, 413);
+        return jsonResponse({ error: "Archivo muy grande. Máximo 100 MB: comprime o divide el audio." }, 413, corsHeaders);
       }
       throw err;
     }
@@ -121,28 +203,31 @@ async function handleUpload(request, env) {
       filePath: safePath,
       fileUrl: publicUrl,
       fileName: cleanName
-    }, 200);
+    }, 200, corsHeaders);
   } catch (error) {
     const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
     console.error("[UPLOAD] Error", elapsed, error);
-    return jsonResponse({ error: "No se pudo subir el archivo." }, 500);
+    return jsonResponse({ error: "No se pudo subir el archivo." }, 500, corsHeaders);
   }
 }
 
-async function handleDelete(key, env) {
+async function handleDelete(request, key, env, corsHeaders) {
+  const authError = requireUploadAuth(request, env, corsHeaders);
+  if (authError) return authError;
+
   try {
-    if (!key || !key.trim() || key.includes("..")) {
-      return jsonResponse({ error: "Clave inválida." }, 400);
+    if (!isAllowedStorageKey(key)) {
+      return jsonResponse({ error: "Clave inválida." }, 400, corsHeaders);
     }
     await env.VOCAL_APP_STORAGE.delete(key);
-    return jsonResponse({ success: true }, 200);
+    return jsonResponse({ success: true }, 200, corsHeaders);
   } catch (error) {
     console.error("[DELETE] Error", error);
-    return jsonResponse({ error: "No se pudo eliminar." }, 500);
+    return jsonResponse({ error: "No se pudo eliminar." }, 500, corsHeaders);
   }
 }
 
-async function handleGetFile(request, key, env) {
+async function handleGetFile(request, key, env, corsHeaders) {
   try {
     const rangeHeader = request.headers.get("range");
 
@@ -150,12 +235,12 @@ async function handleGetFile(request, key, env) {
     if (rangeHeader) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
       if (!m) {
-        return new Response("Rango inválido", { status: 416, headers: CORS_HEADERS });
+        return new Response("Rango inválido", { status: 416, headers: corsHeaders });
       }
       // Necesitamos el tamaño total: HEAD via get con solo metadatos.
       const head = await env.VOCAL_APP_STORAGE.head(key);
       if (!head) {
-        return new Response("Archivo no encontrado", { status: 404, headers: CORS_HEADERS });
+        return new Response("Archivo no encontrado", { status: 404, headers: corsHeaders });
       }
       const size = head.size;
       // R2: `bytes=-N` significa "los últimos N bytes". Antes se calculaba
@@ -171,19 +256,20 @@ async function handleGetFile(request, key, env) {
         end = m[2] === "" ? size - 1 : parseInt(m[2], 10);
       }
       if (!Number.isFinite(start) || !Number.isFinite(end) || start >= size || end < start) {
-        return new Response("Rango no satisfacible", { status: 416, headers: CORS_HEADERS });
+        return new Response("Rango no satisfacible", { status: 416, headers: corsHeaders });
       }
       end = Math.min(end, size - 1);
       const object = await env.VOCAL_APP_STORAGE.get(key, { range: { offset: start, length: end - start + 1 } });
       if (!object) {
-        return new Response("Archivo no encontrado", { status: 404, headers: CORS_HEADERS });
+        return new Response("Archivo no encontrado", { status: 404, headers: corsHeaders });
       }
-      const headers = new Headers(CORS_HEADERS);
+      const headers = new Headers(corsHeaders);
       object.writeHttpMetadata(headers);
       if (object.httpEtag) headers.set("ETag", object.httpEtag);
       headers.set("Accept-Ranges", "bytes");
       headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
       headers.set("Content-Length", String(end - start + 1));
+      headers.set("X-Content-Type-Options", "nosniff");
       return new Response(object.body, { status: 206, headers });
     }
 
@@ -192,15 +278,20 @@ async function handleGetFile(request, key, env) {
     if (!object) {
       return new Response("Archivo no encontrado", {
         status: 404,
-        headers: CORS_HEADERS
+        headers: corsHeaders
       });
     }
 
-    const headers = new Headers(CORS_HEADERS);
+    const headers = new Headers(corsHeaders);
     object.writeHttpMetadata(headers);
 
     if (object.httpEtag) headers.set("ETag", object.httpEtag);
     headers.set("Accept-Ranges", "bytes");
+    // P12: Content-Length explícito y nosniff también en la respuesta 200.
+    if (typeof object.size === "number") {
+      headers.set("Content-Length", String(object.size));
+    }
+    headers.set("X-Content-Type-Options", "nosniff");
 
     return new Response(object.body, {
       status: 200,
@@ -208,7 +299,7 @@ async function handleGetFile(request, key, env) {
     });
   } catch (error) {
     console.error("[GET] Error", error);
-    return jsonResponse({ error: error.message || "Read error" }, 500);
+    return jsonResponse({ error: error.message || "Read error" }, 500, corsHeaders);
   }
 }
 
@@ -222,11 +313,11 @@ function sanitizeFileName(fileName) {
     .trim();
 }
 
-function jsonResponse(data, status = 200) {
+function jsonResponse(data, status = 200, corsHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      ...CORS_HEADERS,
+      ...corsHeaders,
       "Content-Type": "application/json"
     }
   });
