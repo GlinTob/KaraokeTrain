@@ -1,4 +1,4 @@
-import { $, toast } from "./utils.js?v=1";
+import { $, toast, safeAdd } from "./utils.js?v=1";
 
 export function getSelectedMicId(micNum = 1) {
   const select = $(micNum === 2 ? "mic2Select" : "mic1Select");
@@ -168,6 +168,68 @@ export function inicializarEscenarioDesdeMemoria() {
   } catch (e) {}
 }
 
+// Lista compartida de temas visuales y escenarios de karaoke.
+// Se reutiliza en config.js (renderThemeOptions) y karaoke.js (obtenerPaleta)
+// para evitar listas divergentes entre módulos.
+const TEMAS_KARAOKE = [
+  { id: "theme-clasico", nombre: "Clásico" },
+  { id: "theme-moderno", nombre: "Moderno" },
+  { id: "theme-disco", nombre: "Disco" },
+  { id: "theme-acustico", nombre: "Acústico" },
+  { id: "theme-fiesta", nombre: "Fiesta" },
+  { id: "theme-retrowave", nombre: "Retrowave" },
+];
+
+// Renderiza tarjetas de tema en un grid (.theme-grid) y las cablea con
+// safeAdd. Al hacer clic guarda en localStorage, actualiza data-theme (si
+// appTheme) y dispara el evento indicado para que karaoke.js repinte el canvas.
+export function renderThemeOptions(gridId, storageKey, eventName, appTheme = false) {
+  const grid = $(gridId);
+  if (!grid) return;
+  const saved = localStorage.getItem(storageKey);
+  const activeId = saved || TEMAS_KARAOKE[0].id;
+  grid.innerHTML = "";
+  TEMAS_KARAOKE.forEach((t) => {
+    const card = document.createElement("div");
+    const isActive = t.id === activeId;
+    card.id = `theme-${t.id}`;
+    card.className = `theme-card${isActive ? " active" : ""}`;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-pressed", isActive ? "true" : "false");
+    card.setAttribute("data-tema", t.id);
+    card.innerHTML = `
+      <div class="theme-preview" aria-hidden="true">
+        <div class="pv-sidebar">
+          <div class="pv-bar" style="background: var(--accent);"></div>
+          <div class="pv-bar" style="background: var(--border);"></div>
+          <div class="pv-bar" style="background: var(--bg-card);"></div>
+        </div>
+        <div class="pv-content">
+          <div class="pv-line" style="background: var(--text-main);"></div>
+          <div class="pv-line" style="background: var(--text-muted);"></div>
+          <div class="pv-line" style="background: var(--border);"></div>
+        </div>
+      </div>
+      <div class="theme-card-name">${t.nombre}</div>
+      <div class="theme-card-check">${isActive ? "✔ Activo" : ""}</div>
+    `;
+    grid.appendChild(card);
+    safeAdd(card.id, "click", () => {
+      try { localStorage.setItem(storageKey, t.id); } catch (e) {}
+      if (appTheme) {
+        try {
+          document.documentElement.setAttribute("data-theme", t.id);
+          document.body.setAttribute("data-theme", t.id);
+        } catch (e) {}
+      }
+      window.dispatchEvent(new CustomEvent(eventName, { detail: { tema: t.id } }));
+      // Re-render para reflejar la nueva tarjeta activa.
+      renderThemeOptions(gridId, storageKey, eventName, appTheme);
+      toast(`Tema aplicado: ${t.nombre}`, "info", 2000);
+    });
+  });
+}
+
 // P3: el cableado de listeners/onchange se hace UNA sola vez por sesión;
 // initSettings() se invoca al arrancar y en cada entrada al tab Config, y
 // antes acumulaba un listener `pagehide` nuevo por llamada.
@@ -212,6 +274,17 @@ export async function initSettings() {
     } catch (e) {}
   }
   toggleMic2Visibility();
+  // Temas visuales y escenario de karaoke (grids vacíos en index.html).
+  renderThemeOptions("themeGrid", "karaokeTrain_theme", "karaokeThemeChanged", true);
+  renderThemeOptions("karaokeThemeGrid", "karaokeTrain_stage", "karaokeThemeChanged", false);
+  // Aplicar el tema guardado al DOM de la app (data-theme) en cada entrada.
+  try {
+    const savedTheme = localStorage.getItem("karaokeTrain_theme");
+    if (savedTheme) {
+      document.documentElement.setAttribute("data-theme", savedTheme);
+      document.body.setAttribute("data-theme", savedTheme);
+    }
+  } catch (e) {}
 }
 
 export function destroyConfig() {

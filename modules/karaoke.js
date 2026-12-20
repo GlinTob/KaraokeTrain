@@ -2316,6 +2316,8 @@ export async function stopKaraokeRecording() {
   } else {
     karaokeWatchdogReintentos = 0;
     scheduleFinalizeWatchdog();
+    // Actualizar UI inmediatamente al detener (no esperar al onstop/watchdog).
+    finishStopUi();
     // La promesa se resolverá en cleanup() (invocado desde onstop o watchdog).
     return new Promise((resolve) => { karaokeStopResolve = resolve; });
   }
