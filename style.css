@@ -1246,6 +1246,11 @@ audio {
   transition: width 0.1s ease;
 }
 
+/* M-N4 / M-N5: colores de nivel de mic (verde = bajo, amarillo = medio, rojo = alto/ruido). */
+.mic-level-fill.level-low { background-color: #22c55e; }
+.mic-level-fill.level-mid { background-color: #eab308; }
+.mic-level-fill.level-high { background-color: #ef4444; }
+
 /* ==========================================
    TEMAS DE APP
 ========================================== */

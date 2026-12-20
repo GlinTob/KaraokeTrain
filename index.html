@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&family=Exo+2:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script>
     (function() {
       window.VITE_SUPABASE_URL = "https://qfvhwbmgeunvgjwmlxjd.supabase.co";
@@ -546,8 +546,15 @@
                 
                 <div class="mic-level-bar">
                   <!-- Esta es la barra que se moverá -->
-                  <div id="mic1LevelFill" class="mic-level-fill"></div>
+                  <div id="mic1LevelFill" class="mic-level-fill level-low"></div>
                 </div>
+                
+                <!-- M-N1: slider de ganancia/sensibilidad del mic -->
+                <label style="display: flex; gap: 8px; align-items: center; margin: 8px 0; color: var(--text-muted); font-size: 14px;">
+                  <span style="min-width: 70px;">Sensibilidad Mic 1:</span>
+                  <input type="range" id="mic1Gain" min="0" max="100" value="100" style="flex: 1;">
+                  <span id="mic1GainVal" style="min-width: 30px; font-variant-numeric: tabular-nums;">100</span>
+                </label>
                 
                 <div class="mic-controls">
                   <span id="mic1Status" class="mic-status">Listo para probar</span>
@@ -566,8 +573,15 @@
                 </div>
                 
                 <div class="mic-level-bar">
-                  <div id="mic2LevelFill" class="mic-level-fill"></div>
+                  <div id="mic2LevelFill" class="mic-level-fill level-low"></div>
                 </div>
+                
+                <!-- M-N1: slider de ganancia/sensibilidad del mic -->
+                <label style="display: flex; gap: 8px; align-items: center; margin: 8px 0; color: var(--text-muted); font-size: 14px;">
+                  <span style="min-width: 70px;">Sensibilidad Mic 2:</span>
+                  <input type="range" id="mic2Gain" min="0" max="100" value="100" style="flex: 1;">
+                  <span id="mic2GainVal" style="min-width: 30px; font-variant-numeric: tabular-nums;">100</span>
+                </label>
                 
                 <div class="mic-controls">
                   <span id="mic2Status" class="mic-status">Listo para probar</span>

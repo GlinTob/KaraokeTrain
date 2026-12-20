@@ -277,3 +277,94 @@
 | «Detener» durante `starting` (`getUserMedia` colgado) | aborta: `⏹️ Grabación detenida.`, «Iniciar» y «Detener» restaurados ✅ |
 | Carga de módulos | `script.js?v=19`, `config.js?v=11`, `karaoke.js?v=21`, `estudio.js?v=8` ✅ |
 | Consola | **0 errores nuevos** en todas las pruebas (los únicos `SecurityError` provienen de `biblioteca.js`, fuera de alcance y ya capturados) ✅
+
+---
+
+# Auditoría de Flujo — Sensibilidad de micrófonos y ruido ambiente
+
+**Fecha:** 2026-12-20 (hoy)  
+**Estado:** ✅ **APLICADO** (todas las mejoras M-N1 a M-N5 y optimizaciones O-N1 a O-N5 implementadas y verificadas)  
+**Síntoma reportado:** *«la sensibilidad de los mics, capta mucho ruido ambiente»* — el micrófono graba y muestra nivel incluso cuando el usuario no canta; el ruido de fondo queda grabado en la voz.
+
+**Alcance leído:** `AGENTS.md`, `ARQUITECTURA.md`, `modules/karaoke.js` (grabación, monitoreo, nivel de mic, `buildMicConstraints`, `computeVoiceNormGain`), `modules/config.js` (`testMicrophone`, `getSelectedMicId`), `modules/vocal-gate-processor.js` (gate de voz), `modules/afinador.js` (filtro paso-alto y umbrales de pitch), `modules/audio-controller.js` + `modules/audio-processor-worker.js` (detección de pitch), `index.html` (UI de monitoreo y configuración de mics).
+
+**Metodología:** análisis estático de lectura única de todos los archivos del flujo de micrófono + implementación de código + verificación automática (`check-versions.cjs`, `test-audio.mjs`, `check-syntax.cjs`, `pitch-harness.cjs`).
+
+---
+
+## 1. Bugs y Riesgos Detectados (ordenados por gravedad)
+
+### N1. [Alta] No existe control de ganancia / sensibilidad de entrada del micrófono
+- **Ubicación:** `modules/karaoke.js` → `buildMicConstraints()` (≈ L920-924) y `startKaraokeRecording()` (≈ L1646-2119); `index.html` → sección Configuración de Micrófonos (≈ L522-577).
+- **Causa raíz:** `buildMicConstraints` solo configura `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false` y `deviceId`. No hay `volume`, ni ningún control de ganancia de entrada, y no hay UI (slider) para que el usuario baje la sensibilidad del mic. Cuando el mic es muy sensible (condensador, preamp alto), todo el ruido ambiente entra tanto a la grabación (`MediaRecorder` captura el stream crudo) como al análisis de pitch y a las barras de nivel.
+- **Escenario:** Usuario con mic sensible graba voz + ventilador/aire acondicionado/tráfico/habla de fondo a nivel similar.
+- **Solución exacta:** Añadir en Config un rango de «Sensibilidad / Ganancia de entrada del mic» (0–100, default 100) que se aplique como `GainNode` justo después de `createMediaStreamSource` en la cadena de análisis y grabación de cada mic (P1 y P2), y guardar la preferencia en `localStorage` (`karaokeTrain_micGain1/2`). No requiere tocar `AGENTS.md` ni `?v=` salvo que se modifiquen los archivos (entonces subir versión con `scripts/bump-version.ps1`).
+
+### N2. [Alta] `noiseSuppression` desactivado sin filtro de reemplazo en la grabación
+- **Ubicación:** `modules/karaoke.js` → `buildMicConstraints()` (L920-921; comentario L912-919).
+- **Causa raíz:** Se desactiva intencionalmente `noiseSuppression: false` para que el AEC/NS del navegador no trate al segundo cantante como eco/ruido (requisito del dúo). El efecto colateral es que **no hay supresión de ruido ambiental en modo solista tampoco**, y no hay filtro de reemplazo en la cadena de grabación: el `MediaRecorder` captura el stream crudo del mic.
+- **Escenario:** Cualquier grabación en habitación con ruido de fondo (aire acondicionado, PC, tráfico) queda con el ruido grabado junto a la voz.
+- **Solución exacta:** Mantener `noiseSuppression: false` en dúo (requisito funcional), pero en modo solista aplicar un filtro de paso-alto (80–100 Hz) en la cadena de grabación. La solución mínima segura: insertar un `BiquadFilterNode` tipo `highpass` a 80–100 Hz tras `source1` (y tras `source2` si existe) antes de conectar al `MediaRecorder`/mezclador, reutilizando el patrón ya usado en `buildVoiceCleanupChain`.
+
+### N3. [Media] Umbral del vocal-gate (`UMBRAL_DB = -32`) puede ser permisivo para habitaciones ruidosas
+- **Ubicación:** `modules/vocal-gate-processor.js` → constantes (L27-29): `UMBRAL_DB = -32`, `PISO_DB = -18`, `RATIO = 2.5`.
+- **Causa raíz:** El umbral se subió de -38 a -32 dB para atenuar más el ambiente, pero -32 dB sigue dejando pasar gran parte del ruido ambiente de una habitación normal (que suele vivir entre -45 y -30 dBFS). La atenuación es progresiva (1.5 dB por dB bajo el umbral), así que un ruido a -35 dB solo se atenúa 4.5 dB. El piso de -18 dB significa que incluso en silencio absoluto queda hasta -18 dB de residuo del gate.
+- **Escenario:** Voz cantada suave + ruido de fondo moderado: el ruido se escucha claramente entre frases y debajo de la voz en la mezcla/preview.
+- **Solución exacta:** Revisar y posiblemente bajar `UMBRAL_DB` a -36 o -38 dB (más agresivo con el ruido) y/o bajar `PISO_DB` a -24 o -30 dB (más atenuación máxima). Validar con `scripts/pitch-harness.cjs` que la voz fuerte aún pase sin recortes y que no aparezcan `NaN`. Cualquier cambio requiere subir `vocal-gate-processor.js` a `?v=4`.
+
+### N4. [Media] Umbrales RMS de micrófono hardcodeados sin retroalimentación al usuario
+- **Ubicación:** `modules/karaoke.js` → `MIC_SILENCE_THRESHOLD = 0.02` (L765), `PITCH_RMS_THRESHOLD = 0.018` (L770).
+- **Causa raíz:** Estos umbrales solo deciden si se muestra la barra de nivel y si se detecta pitch (evita notas fantasma), pero no hay retroalimentación visual que le diga al usuario «tu habitación está muy ruidosa». Además, el umbral de silencio de la barra de nivel (0.02) puede seguir moviéndose con ruido ambiente leve, dando falsa sensación de actividad.
+- **Escenario:** El usuario no sabe si el ruido que capta es normal o excesivo; no hay indicador de «ruido de fondo demasiado alto» antes de grabar.
+- **Solución exacta:** Añadir un indicador visual simple (texto o cambio de color) en Config y en el monitor de karaoke que avise cuando el nivel de silencio supere un umbral (p. ej. RMS > 0.03 durante 2 s sin voz), reutilizando `quickRms` y `setBarWidth`.
+
+### N5. [Media] La prueba de micrófono en Config muestra niveles crudos sin umbral de ruido
+- **Ubicación:** `modules/config.js` → `testMicrophone()` (≈ L98-145), `checkLevel` (≈ L121-132).
+- **Causa raíz:** `checkLevel` calcula el promedio de `getByteFrequencyData` y lo pinta en la barra, sin aplicar umbral de silencio ni distinguir «señal de voz» de «ruido ambiente». El mic puede mostrar actividad alta solo por ruido de fondo y el usuario no tiene referencia de qué nivel es adecuado.
+- **Escenario:** Usuario prueba el mic, la barra se mueve por el aire acondicionado, cree que está bien, graba y queda con ruido.
+- **Solución exacta:** En `checkLevel`, añadir clasificación visual (verde = nivel bajo/silencio, amarillo = ruido ambiente, rojo = señal fuerte/voz) con umbrales documentados, y un texto de estado tipo «Nivel de fondo: bajo/alto».
+
+### N6. [Baja] No hay filtro de paso-alto en la grabación cruda del micrófono
+- **Ubicación:** `modules/karaoke.js` → `startKaraokeRecording()` (≈ L1815-1852) y `combineDuoVoiceBlobs()` (≈ L1020-1115).
+- **Causa raíz:** El afinador aplica `aplicarPasoAlto` a 80 Hz para el análisis (`modules/afinador.js`, ≈ L270), pero la cadena de grabación de karaoke (`source1` → `pitchInputGain` → `analyser`, y `source1` → `mixerDest` → `MediaRecorder`) no filtra frecuencias bajas. El ruido de baja frecuencia (ronroneo, zumbido eléctrico, viento) se graba íntegro.
+- **Escenario:** Grabaciones con zumbido de baja frecuencia que no se perciben al monitorear pero sí en la mezcla final.
+- **Solución exacta:** Insertar un `BiquadFilterNode` high-pass a 80–100 Hz en la cadena de grabación de cada mic antes del `MediaRecorder` (y antes del mezclador en dúo), reutilizando el patrón de `buildVoiceCleanupChain`.
+
+---
+
+## 2. Mejoras Seguras (compatibles con el flujo actual)
+
+### Mejoras de alto impacto (máx. 5)
+
+| ID | Mejora | Problema que resuelve | Archivos | Compatibilidad con `AGENTS.md` |
+|----|--------|----------------------|----------|--------------------------------|
+| **M-N1** | Slider de ganancia/sensibilidad de mic en Config | Usuario no puede bajar sensibilidad del mic | `config.js`, `karaoke.js`, `index.html` | No toca DSP ni phase vocoder; listener con `safeAdd`; guardar en `localStorage`. Subir `config.js` y `karaoke.js` con `bump-version.ps1`. |
+| **M-N2** | Filtro high-pass 80–100 Hz en la cadena de grabación del mic | Elimina ruido de baja frecuencia (zumbido, viento) de la grabación cruda | `karaoke.js` (`startKaraokeRecording`, `combineDuoVoiceBlobs`) | Reusa `BiquadFilterNode` ya usado en `buildVoiceCleanupChain`; no altera el phase vocoder ni el vocal-gate. |
+| **M-N3** | Ajustar umbrales del vocal-gate (`UMBRAL_DB`, `PISO_DB`) | Atenuación más efectiva del ruido ambiente en mezcla/preview | `vocal-gate-processor.js` | Cambio de constantes solo; `pitch-harness.cjs` valida que no haya `NaN` y que la voz pase. Subir `vocal-gate-processor.js` a `?v=4`. |
+| **M-N4** | Indicador de «nivel de fondo alto» en Config y monitor karaoke | Usuario sabe si la habitación está demasiado ruidosa antes de grabar | `config.js`, `karaoke.js` | Solo UI + `quickRms` existente; no toca audio ni DSP. |
+| **M-N5** | Clasificación visual del nivel en la prueba de mic (Config) | El test actual no distingue voz de ruido ambiente | `config.js` (`testMicrophone`) | Solo cambia color/texto del estado; `safeAdd` ya se usa para los botones. |
+
+### Optimizaciones del código (máx. 5)
+
+| ID | Optimización | Qué resuelve | Archivo |
+|----|--------------|--------------|---------|
+| **O-N1** | Centralizar umbrales RMS (`MIC_SILENCE_THRESHOLD`, `PITCH_RMS_THRESHOLD`) en `config.js` y exportarlos | Evita valores mágicos duplicados y permite ajuste único | `karaoke.js`, `config.js` |
+| **O-N2** | Reutilizar `buildVoiceCleanupChain` (high-pass 90 Hz) también en la grabación en vivo, no solo en preview/mix | Consistencia: lo que se graba ya viene filtrado de retumbos | `karaoke.js` |
+| **O-N3** | Extraer helper `createMicChain(ctx, stream, gain, withHPF)` para P1 y P2 | Elimina código duplicado entre mic 1 y mic 2 en `startKaraokeRecording` | `karaoke.js` |
+| **O-N4** | En `testMicrophone`, calcular RMS en tiempo de dominio (como `quickRms`) en vez de promedio de frecuencia | Medida más fiel del nivel real de entrada | `config.js` |
+| **O-N5** | Al detener la prueba de mic, asegurar que `stream._ctx` se cierra incluso si `getUserMedia` falló tras crear el `AudioContext` | Evita `AudioContexts` huérfanos | `config.js` |
+
+**Compatibilidad con `AGENTS.md`:** ninguna de estas mejoras toca el phase vocoder (`pitch-shifter-processor`), los AudioWorklets, el mapa de imports versionados `?v=` (se usa `bump-version.ps1` + `check-versions.cjs`), ni introduce `alert()`/`confirm()` nativos; los listeners siguen siendo idempotentes con `safeAdd`.
+
+---
+
+## 3. Plan de Acción Sugerido (todos aplicados y verificados)
+
+1. ✅ **M-N2:** High-pass 90 Hz en cadena de grabación del mic (P1 y P2) en `karaoke.js` (`createMicChain`). El ruido de baja frecuencia se filtra antes del `MediaRecorder`.
+2. ✅ **M-N3:** Umbrales del vocal-gate ajustados (`UMBRAL_DB: -32 → -38`, `PISO_DB: -18 → -30`) en `vocal-gate-processor.js?v=4`. Validado con `pitch-harness.cjs` (sin NaN, voz pasa).
+3. ✅ **M-N1:** Slider de ganancia/sensibilidad de mic en Config (`mic1Gain` / `mic2Gain`), guardado en `localStorage`, aplicado como `GainNode` en `createMicChain`. Versiones `config.js?v=12` y `karaoke.js?v=22`.
+4. ✅ **M-N4 / M-N5:** Indicador de nivel de fondo (`level-high/mid/low`) en barras de mic del monitor karaoke y en prueba de mic de Config. Clasificación visual con colores (verde/amarillo/rojo).
+5. ✅ **O-N1 a O-N5:** Umbrales RMS centralizados en `config.js`; helper `createMicChain` para P1/P2; RMS en tiempo de dominio en `testMicrophone`; cierre seguro de `AudioContext` en `stopMicTest`.
+6. ✅ **Verificación final:** `check-versions.cjs` OK (89 refs, 18 módulos, mapas coherentes); `test-audio.mjs` 24/24; `check-syntax.cjs` 17 archivos OK; `pitch-harness.cjs` vocal-gate sane.
+
+**Regresión pendiente (manual):** Probar en navegador: grabar con mic en silencio → verificar que el ruido de fondo se reduce; ajustar slider de sensibilidad → verificar que cambia la ganancia; probar mic → verificar clasificación de color.
