@@ -114,7 +114,17 @@ export class AudioProcessorController {
     });
   }
 
-  async mixAudio(buffers, gains = null) {
+  /**
+   * Mezcla varios buffers con ganancias opcionales.
+   * @param {Float32Array[]} buffers
+   * @param {number[]|null} [gains]
+   * @param {{ transfer?: boolean }} [options]
+   *   `transfer: true` mueve los ArrayBuffer al worker (zero-copy) y DETACHA
+   *   los buffers de entrada en el hilo principal (quedan con length 0).
+   *   Por defecto `false`: el worker recibe una copia estructurada y el
+   *   llamador puede seguir reutilizando sus buffers.
+   */
+  async mixAudio(buffers, gains = null, options = {}) {
     if (!Array.isArray(buffers) || buffers.length === 0) {
       throw new Error("mixAudio requiere un array no vacío de buffers.");
     }
@@ -127,12 +137,13 @@ export class AudioProcessorController {
       }
     });
 
-    // Preparar transferibles: los buffers subyacentes (ArrayBuffer) de cada Float32Array.
-    // OJO: transferir un ArrayBuffer DETACHA el buffer en el hilo principal; el llamador
-    // no debe reutilizar los buffers de entrada tras esta llamada. Se deduplican los
-    // ArrayBuffers para evitar que postMessage lance DataCloneError si el mismo buffer
-    // se pasa más de una vez (p.ej. L/R apuntando al mismo ArrayBuffer).
-    const transferables = Array.from(new Set(normalizedBuffers.map(b => b.buffer)));
+    // P14 (B8): transferir un ArrayBuffer DETACHA el buffer en el hilo
+    // principal. Solo se transfiere si el llamador lo pide explícitamente;
+    // por defecto postMessage clona sin detachar. Se deduplican los
+    // ArrayBuffers para evitar DataCloneError si el mismo buffer se repite.
+    const transferables = options && options.transfer
+      ? Array.from(new Set(normalizedBuffers.map(b => b.buffer)))
+      : [];
 
     const result = await this.execute("mix", {
       buffers: normalizedBuffers,
@@ -167,6 +178,10 @@ export class AudioProcessorController {
     return result;
   }
 
+  /**
+   * Clona los canales del AudioBuffer y los transfiere al worker (el
+   * AudioBuffer original nunca se detacha).
+   */
   async encodeWavToBlob(audioBuffer) {
     if (!audioBuffer || !audioBuffer.numberOfChannels) {
       throw new Error("encodeWavToBlob requiere un audioBuffer válido.");
@@ -188,67 +203,103 @@ export class AudioProcessorController {
     return new Blob([result], { type: "audio/wav" });
   }
 
-  async applyGain(buffer, gain) {
+  /**
+   * @param {Float32Array} buffer
+   * @param {number} gain
+   * @param {{ transfer?: boolean }} [options]
+   *   Por defecto `false` (copia estructurada). Con `transfer: true` el
+   *   ArrayBuffer de `buffer` se DETACHA en el hilo principal (length 0).
+   */
+  async applyGain(buffer, gain, options = {}) {
     if (!buffer) throw new Error("applyGain requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
-    // OJO: transferir el buffer de entrada lo DETACHA en el hilo principal.
-    const result = await this.execute("applyGain", { buffer: floatBuffer, gain }, [floatBuffer.buffer]);
+    const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
+    const result = await this.execute("applyGain", { buffer: floatBuffer, gain }, transferables);
 
     return result;
   }
 
-  async applyLowPassFilter(buffer, cutoffFrequency, sampleRate) {
+  /**
+   * @param {Float32Array} buffer
+   * @param {number} cutoffFrequency
+   * @param {number} sampleRate
+   * @param {{ transfer?: boolean }} [options]
+   *   Por defecto `false`. Con `transfer: true` el buffer de entrada queda
+   *   DETACHADO en el hilo principal.
+   */
+  async applyLowPassFilter(buffer, cutoffFrequency, sampleRate, options = {}) {
     if (!buffer) throw new Error("applyLowPassFilter requiere un buffer válido.");
     if (!cutoffFrequency || !sampleRate) {
       throw new Error("applyLowPassFilter requiere cutoffFrequency y sampleRate.");
     }
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
-    // OJO: transferir el buffer de entrada lo DETACHA en el hilo principal.
+    const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
     const result = await this.execute("lowPassFilter", {
       buffer: floatBuffer,
       cutoffFrequency,
       sampleRate
-    }, [floatBuffer.buffer]);
+    }, transferables);
 
     return result;
   }
 
-  async detectSilence(buffer, threshold = 0.01) {
+  /**
+   * @param {Float32Array} buffer
+   * @param {number} [threshold]
+   * @param {{ transfer?: boolean }} [options]
+   *   Por defecto `false`. Con `transfer: true` el buffer de entrada queda
+   *   DETACHADO en el hilo principal.
+   */
+  async detectSilence(buffer, threshold = 0.01, options = {}) {
     if (!buffer) throw new Error("detectSilence requiere un buffer válido.");
 
-    // OJO: transferir el buffer de entrada lo DETACHA en el hilo principal.
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
+    const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
 
     return await this.execute("detectSilence", {
       buffer: floatBuffer,
       threshold
-    }, [floatBuffer.buffer]);
+    }, transferables);
   }
 
-  async normalizeAudio(buffer, targetLevel = 0.9) {
+  /**
+   * @param {Float32Array} buffer
+   * @param {number} [targetLevel]
+   * @param {{ transfer?: boolean }} [options]
+   *   Por defecto `false`. Con `transfer: true` el buffer de entrada queda
+   *   DETACHADO en el hilo principal.
+   */
+  async normalizeAudio(buffer, targetLevel = 0.9, options = {}) {
     if (!buffer) throw new Error("normalizeAudio requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
-    // OJO: transferir el buffer de entrada lo DETACHA en el hilo principal.
+    const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
     const result = await this.execute("normalize", {
       buffer: floatBuffer,
       targetLevel
-    }, [floatBuffer.buffer]);
+    }, transferables);
 
     return result;
   }
 
-  async processInChunks(buffer, chunkSize = 4096) {
+  /**
+   * @param {Float32Array} buffer
+   * @param {number} [chunkSize]
+   * @param {{ transfer?: boolean }} [options]
+   *   Por defecto `false`. Con `transfer: true` el buffer de entrada queda
+   *   DETACHADO en el hilo principal.
+   */
+  async processInChunks(buffer, chunkSize = 4096, options = {}) {
     if (!buffer) throw new Error("processInChunks requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
-    // OJO: transferir el buffer de entrada lo DETACHA en el hilo principal.
+    const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
     const chunks = await this.execute("processChunks", {
       buffer: floatBuffer,
       chunkSize
-    }, [floatBuffer.buffer]);
+    }, transferables);
 
     if (!Array.isArray(chunks)) {
       throw new Error("Respuesta inválida del worker en processInChunks.");
@@ -303,8 +354,8 @@ class AudioControllerRouter {
     return this._channel(name).execute(command, data, transferables, timeoutMs);
   }
 
-  async mixAudio(buffers, gains = null) {
-    return this._channel("offline").mixAudio(buffers, gains);
+  async mixAudio(buffers, gains = null, options = {}) {
+    return this._channel("offline").mixAudio(buffers, gains, options);
   }
 
   async detectPitch(buffer, sampleRate) {
@@ -315,24 +366,24 @@ class AudioControllerRouter {
     return this._channel("offline").encodeWavToBlob(audioBuffer);
   }
 
-  async applyGain(buffer, gain) {
-    return this._channel("offline").applyGain(buffer, gain);
+  async applyGain(buffer, gain, options = {}) {
+    return this._channel("offline").applyGain(buffer, gain, options);
   }
 
-  async applyLowPassFilter(buffer, cutoffFrequency, sampleRate) {
-    return this._channel("offline").applyLowPassFilter(buffer, cutoffFrequency, sampleRate);
+  async applyLowPassFilter(buffer, cutoffFrequency, sampleRate, options = {}) {
+    return this._channel("offline").applyLowPassFilter(buffer, cutoffFrequency, sampleRate, options);
   }
 
-  async detectSilence(buffer, threshold = 0.01) {
-    return this._channel("offline").detectSilence(buffer, threshold);
+  async detectSilence(buffer, threshold = 0.01, options = {}) {
+    return this._channel("offline").detectSilence(buffer, threshold, options);
   }
 
-  async normalizeAudio(buffer, targetLevel = 0.9) {
-    return this._channel("offline").normalizeAudio(buffer, targetLevel);
+  async normalizeAudio(buffer, targetLevel = 0.9, options = {}) {
+    return this._channel("offline").normalizeAudio(buffer, targetLevel, options);
   }
 
-  async processInChunks(buffer, chunkSize = 4096) {
-    return this._channel("offline").processInChunks(buffer, chunkSize);
+  async processInChunks(buffer, chunkSize = 4096, options = {}) {
+    return this._channel("offline").processInChunks(buffer, chunkSize, options);
   }
 
   rejectAllPending(error) {

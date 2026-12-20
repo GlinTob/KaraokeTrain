@@ -1,8 +1,8 @@
-import { $, toast } from "./utils.js";
-import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=4";
-import { loadKaraokeSong } from "./karaoke.js?v=18";
-import { loadPitchShifterProcessor } from "./worklets.js?v=5";
-import { getAudioController } from "./audio-controller.js";
+import { $, toast, safeAdd } from "./utils.js?v=1";
+import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=5";
+import { loadKaraokeSong } from "./karaoke.js?v=20";
+import { loadPitchShifterProcessor } from "./worklets.js?v=6";
+import { getAudioController } from "./audio-controller.js?v=1";
 
 /**
  * MÓDULO CAMBIAR TONO — Modulador de frecuencia por semitonos en archivos de audio decodificados
@@ -16,9 +16,9 @@ export function initCambiarTono() {
   const upSelect = $("pitchUpSelect");
   const downSelect = $("pitchDownSelect");
 
-  if (semiSelect) semiSelect.onchange = onPitchSelectsChange;
-  if (upSelect) upSelect.onchange = onPitchSelectsChange;
-  if (downSelect) downSelect.onchange = onPitchSelectsChange;
+  if (semiSelect) safeAdd("pitchSemitones", "change", onPitchSelectsChange);
+  if (upSelect) safeAdd("pitchUpSelect", "change", onPitchSelectsChange);
+  if (downSelect) safeAdd("pitchDownSelect", "change", onPitchSelectsChange);
 
   onPitchSelectsChange();
 }
@@ -29,6 +29,11 @@ export function destroyCambiarTono() {
   // ignora hasta que corra el finally del arranque anterior) y abortar.
   pitchStartPending = false;
   pitchAbortRequested = true;
+  // C1: resetear banderas anti-reentrada para que, al volver a la pestaña,
+  // "Cargar", "Opciones" y "Enviar al monitor" sigan funcionando.
+  pitchLoadPending = false;
+  pitchOptionsPending = false;
+  sendPending = false;
   stopPitchShifted();
 
   if (pitchAudioContext && pitchAudioContext.state !== "closed") {
@@ -52,13 +57,9 @@ export function destroyCambiarTono() {
   const sendBtn = $("pitchSendToKaraokeBtn");
   if (sendBtn) sendBtn.disabled = true;
 
-  // Limpiar handlers del DOM
-  const semiSelect = $("pitchSemitones");
-  const upSelect = $("pitchUpSelect");
-  const downSelect = $("pitchDownSelect");
-  if (semiSelect) semiSelect.onchange = null;
-  if (upSelect) upSelect.onchange = null;
-  if (downSelect) downSelect.onchange = null;
+  // Los listeners se registran con safeAdd (addEventListener); no hay
+  // handlers de onchange directos que limpiar. safeAdd evita duplicados al
+  // re-entrar al tab (AGENTS.md: idempotencia de eventos).
 }
 
 // Variables de Control de Estado de Audio
@@ -130,10 +131,15 @@ export async function loadPitchKaraokeOptions() {
   if (pitchOptionsPending) return;
   pitchOptionsPending = true;
 
+  // C5: token de sesión para no poblar el select si se cambió de pestaña
+  // mientras se cargaba la lista.
+  const sesion = pitchRenderSession;
+
   try {
     select.innerHTML = `<option value="">Selecciona un archivo karaoke</option>`;
 
     const items = await getLibraryItemsByTypeFromSupabase("karaoke");
+    if (sesion !== pitchRenderSession) return;
 
     if (!items.length) {
       const opt = document.createElement("option");
@@ -199,6 +205,13 @@ export async function loadSelectedPitchKaraoke() {
 
     if (!pitchAudioContext || pitchAudioContext.state === "closed") {
       pitchAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    // C2: si se cambió de pestaña mientras se creaba el contexto, cerrarlo
+    // y abortar para no dejar un AudioContext huérfano en segundo plano.
+    if (sesion !== pitchRenderSession) {
+      pitchAudioContext?.close().catch(() => {});
+      pitchAudioContext = null;
+      return;
     }
 
     try {
@@ -291,10 +304,14 @@ export async function loadSelectedPitchKaraoke() {
 // FIX #28: AudioWorklet es obligatorio para este módulo (preview y render).
 // Sin este chequeo el usuario solo veía "No se pudo cargar el procesador" sin
 // entender nada; en navegadores viejos conviene decirlo claro.
-function audioWorkletNoSoportado() {
+function audioWorkletSoportada() {
   const Ctor = window.AudioContext || window.webkitAudioContext;
-  const soportado = typeof window.AudioWorkletNode !== "undefined"
+  return typeof window.AudioWorkletNode !== "undefined"
     && Ctor && Ctor.prototype && ("audioWorklet" in Ctor.prototype);
+}
+
+function audioWorkletNoSoportado() {
+  const soportado = audioWorkletSoportada();
   if (!soportado) {
     toast("❌ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versión reciente de Chrome, Edge o Firefox.", "error", 6000);
   }
@@ -325,6 +342,13 @@ export async function playPitchShifted() {
   try {
     if (!pitchAudioContext || pitchAudioContext.state === "closed") {
       pitchAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    // C2: si se cambió de pestaña mientras se creaba el contexto, cerrarlo
+    // y abortar para no dejar un AudioContext huérfano en segundo plano.
+    if (sesion !== pitchRenderSession) {
+      pitchAudioContext?.close().catch(() => {});
+      pitchAudioContext = null;
+      return;
     }
 
     try {
@@ -560,16 +584,17 @@ export async function savePitchShiftedToLibrary() {
       if (sendBtn) sendBtn.disabled = false;
     }
 
-    // La subida inserta directo en Supabase (cloudflare-storage.js): invalidar
-    // el cache de Biblioteca para que el próximo render traiga el archivo nuevo.
-    invalidateLibraryCache();
-
-    // FIX #17: la subida no se puede cancelar, pero sí sus efectos en la UI.
-    // Antes el alert/refresh se ejecutaban en otra pestaña tras un destroy.
+    // C6: chequear sesión antes de invalidar el caché: si se cambió de pestaña,
+    // la subida ya no se puede cancelar, pero al menos no se toca la UI ni el
+    // caché de Biblioteca.
     if (renderSession !== pitchRenderSession) {
       console.log("🧹 Subida de tono completada tras cambiar de pestaña: no se refresca la UI.");
       return;
     }
+
+    // La subida inserta directo en Supabase (cloudflare-storage.js): invalidar
+    // el cache de Biblioteca para que el próximo render traiga el archivo nuevo.
+    invalidateLibraryCache();
 
     if (status) status.textContent = "Estado: ¡Guardado en la nube con éxito! ✅";
     toast(`🎯 "${finalName}" guardado correctamente en tu biblioteca.`, "ok");
@@ -642,13 +667,8 @@ export async function renderPitchShiftOffline(audioBuffer, semitones, onProgress
   // FIX #28: el render offline NO tiene fallback sin worklet. Lanzar un error
   // claro (el catch de savePitchShiftedToLibrary lo muestra) en vez de un
   // "addModuleOnce: este AudioContext no soporta AudioWorklet" críptico.
-  {
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    const soportado = typeof window.AudioWorkletNode !== "undefined"
-      && Ctor && Ctor.prototype && ("audioWorklet" in Ctor.prototype);
-    if (!soportado) {
-      throw new Error("Tu navegador no soporta AudioWorklet, necesario para cambiar el tono.");
-    }
+  if (!audioWorkletSoportada()) {
+    throw new Error("Tu navegador no soporta AudioWorklet, necesario para cambiar el tono.");
   }
 
   const ratio = Math.pow(2, semitones / 12);

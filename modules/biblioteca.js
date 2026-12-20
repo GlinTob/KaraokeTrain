@@ -1,4 +1,4 @@
-import { $, toast, confirmDialog } from "./utils.js"; 
+import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
 
 /** 
  * MÓDULO BIBLIOTECA — Gestor de Almacenamiento Remoto, Sincronización Supabase y Cargas R2
@@ -36,6 +36,9 @@ let libraryFetchSeq = 0;
 let libraryListCache = null;
 let libraryListPromise = null;
 let libraryListFetchSeq = 0;
+// Proyección del cache completo (sin campos pesados) para evitar re-mapear
+// en cada llamada a getLibraryListItemsFromSupabase().
+let libraryListProjectedCache = null;
 
 export function invalidateLibraryCache() {
   libraryCache = null;
@@ -47,6 +50,13 @@ export function invalidateLibraryCache() {
   libraryListCache = null;
   libraryListPromise = null;
   libraryListFetchSeq++;
+  libraryListProjectedCache = null;
+
+  // Notificar a módulos dependientes (karaoke, estudio, cambiar-tono) para
+  // que refresquen sus selectores sin necesidad de recargar la pestaña.
+  try {
+    window.dispatchEvent(new Event("libraryChanged"));
+  } catch (e) {}
 }
 
 // Audio en reproducción (solo uno a la vez en Biblioteca).
@@ -254,7 +264,12 @@ function proyectarListaBiblioteca(items) {
 export async function getLibraryListItemsFromSupabase() {
   if (!db) await initSupabase();
 
-  if (libraryCache) return proyectarListaBiblioteca(libraryCache);
+  if (libraryCache) {
+    if (!libraryListProjectedCache) {
+      libraryListProjectedCache = proyectarListaBiblioteca(libraryCache);
+    }
+    return libraryListProjectedCache;
+  }
   if (libraryListCache) return libraryListCache;
   if (libraryListPromise) return libraryListPromise;
 
@@ -405,21 +420,27 @@ export async function deleteLibraryItemsFromSupabase(id) {
       return;
     }
 
-    // 2. Sin otras referencias: borrar PRIMERO el binario en R2. Si falla, se
-    // conserva el registro para reintentar y no queda un binario huérfano.
+    // 2. Sin otras referencias: borrar PRIMERO el registro en Supabase y
+    // luego el binario en R2. Si falla R2, el registro ya se fue (es mejor
+    // tener un binario huérfano temporal que un registro que apunte a nada).
+    // Si falla Supabase, no tocamos R2 y se puede reintentar.
+    const { error: dbErr } = await db.from('library').delete().eq('id', id);
+    if (dbErr) throw new Error(dbErr.message);
+    invalidateLibraryCache();
+
     if (typeof window === 'undefined' || !window.CloudflareStorage) {
-      throw new Error("Sin acceso a R2: no se borra el registro para no dejar huérfano.");
+      console.warn(`Registro con ID ${id} eliminado de Supabase, pero sin acceso a R2 para borrar el binario: ${r2Key}`);
+      return;
     }
     {
       const ok = await window.CloudflareStorage.deleteFileFromCloudflare(r2Key);
-      if (!ok) throw new Error("No se pudo eliminar el binario de R2; el registro se conserva para reintentar.");
-      console.log(`Archivo binario eliminado de Cloudflare R2: ${r2Key}`);
+      if (!ok) {
+        console.warn(`Registro con ID ${id} eliminado, pero no se pudo borrar el binario de R2: ${r2Key}`);
+      } else {
+        console.log(`Archivo binario eliminado de Cloudflare R2: ${r2Key}`);
+      }
     }
 
-    // 3. Luego el registro en Supabase.
-    const { error } = await db.from('library').delete().eq('id', id);
-    if (error) throw new Error(error.message + " (el binario de R2 ya fue eliminado)");
-    invalidateLibraryCache();
     console.log(`Registro con ID ${id} eliminado de Supabase.`);
 
   } catch (error) {
@@ -458,19 +479,34 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
   try {
     // ✅ PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
     // Los selectores solo necesitan columnas de lista, no letras ni transcripciones.
-    let query = db.from('library').select(LIBRARY_LIST_COLUMNS);
-    
-    if (type === "texto" || type === "letra" || type === "letras") {
-      query = query.or(`type.eq.texto,type.eq.letra,type.eq.texto_plano`);
-    } else {
-      query = query.eq('type', type);
+    // Se paginan en bloques de 500 para no traer miles de registros de golpe (M1).
+    const PAGE = 500;
+    let desde = 0;
+    let todos = [];
+
+    for (;;) {
+      let query;
+      if (type === "texto" || type === "letra" || type === "letras") {
+        query = db.from('library').select(LIBRARY_LIST_COLUMNS)
+          .or(`type.eq.texto,type.eq.letra,type.eq.texto_plano`)
+          .order('date', { ascending: false })
+          .range(desde, desde + PAGE - 1);
+      } else {
+        query = db.from('library').select(LIBRARY_LIST_COLUMNS)
+          .eq('type', type)
+          .order('date', { ascending: false })
+          .range(desde, desde + PAGE - 1);
+      }
+
+      const { data, error } = await query;
+      if (error) throw new Error(`Error de Supabase: ${error.message}`);
+      todos = todos.concat(data || []);
+      if (!data || data.length < PAGE) break;
+      desde += PAGE;
     }
 
-    const { data, error } = await query;
-    if (error) throw new Error(`Error de Supabase: ${error.message}`);
-    
-    console.log(`Buscando '${type}': se encontraron ${data.length} coincidencias.`);
-    return data;
+    console.log(`Buscando '${type}': se encontraron ${todos.length} coincidencias.`);
+    return todos;
   } catch (error) {
     console.error(error.message);
     throw error;
@@ -645,6 +681,10 @@ export async function renderLibrary(filter = "todos") {
     // Limpiar aquí (no antes del fetch) para que un render viejo que termine
     // tarde no agregue sus tarjetas sobre las del render nuevo.
     container.innerHTML = "";
+
+    // Mapa id → item para delegación de eventos (sin consultas extra a Supabase)
+    const itemMap = new Map();
+    (library || []).forEach(it => itemMap.set(String(it.id), it));
     // ✅ CORRECCIÓN DE FILTRO: Mapeamos los filtros visuales con los datos reales
     const filteredItems = library.filter(item => {
       if (filter === "todos") return true;
@@ -735,61 +775,11 @@ export async function renderLibrary(filter = "todos") {
         </div>
       `;
 
-      // 4. ✅ CAPTURAR EL CLIC DEL BOTÓN ROSA DE EXPORTACIÓN
-      if (item.isSincronizada || item.type === "karaoke" || filter === "karaoke") {
-        const btnCantar = div.querySelector(".send-to-monitor-btn");
-        if (btnCantar) {
-          btnCantar.addEventListener("click", async (e) => {
-            e.stopPropagation(); // Evita interferencias con otros clics de la tarjeta
-            console.log(`[Biblioteca] Exportando al Monitor Karaoke: ${item.name}`);
-        
-            try {
-              // LLAMAMOS AL PROCESO DE REDIRECCIÓN AUTOMÁTICA
-              await enviarAlMonitorKaraoke(item);
-            } catch (err) {
-              console.error("Error al exportar:", err);
-            }
-          });
-        }
-      }
+      // (el clic de "Cantar" se maneja por delegación al final de renderLibrary)
 
       // ✅ NUEVO: Botón Reproducir para ítems con audio (grabaciones, pistas, voces, etc.)
       if (tieneAudio) {
-        const btnPlay = div.querySelector(".play-library-btn");
-        if (btnPlay) {
-          btnPlay.addEventListener("click", (e) => {
-            e.stopPropagation();
-            console.log(`[Biblioteca] Reproduciendo: ${item.name}`);
-            playLibraryItem(item);
-          });
-        }
-
-        const btnPause = div.querySelector(".pause-library-btn");
-        if (btnPause) {
-          btnPause.addEventListener("click", (e) => {
-            e.stopPropagation();
-            console.log(`[Biblioteca] Pausando: ${item.name}`);
-            pauseLibraryAudio();
-          });
-        }
-
-        const btnStop = div.querySelector(".stop-library-btn");
-        if (btnStop) {
-          btnStop.addEventListener("click", (e) => {
-            e.stopPropagation();
-            console.log(`[Biblioteca] Deteniendo: ${item.name}`);
-            stopLibraryAudio();
-          });
-        }
-
-        const btnDownload = div.querySelector(".download-library-btn");
-        if (btnDownload) {
-          btnDownload.addEventListener("click", (e) => {
-            e.stopPropagation();
-            console.log(`[Biblioteca] Descargando: ${item.name}`);
-            downloadLibraryItem(item);
-          });
-        }
+        // (los clics de audio se manejan por delegación al final de renderLibrary)
       }
 
       container.appendChild(div);
@@ -797,6 +787,33 @@ export async function renderLibrary(filter = "todos") {
 
     // Volver a enlazar los eventos de eliminación a los nuevos botones creados
     asignarEventosBiblioteca(filter);
+
+    // Delegación de eventos en el contenedor (único listener, lee data-id).
+    // Se añade una sola vez: innerHTML no elimina listeners del contenedor padre.
+    if (!container.__libDelegated) {
+      container.addEventListener("click", async (e) => {
+        const btn = e.target.closest("button[data-id]");
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const item = itemMap.get(id);
+        e.stopPropagation();
+
+        if (btn.classList.contains("send-to-monitor-btn")) {
+          if (item) {
+            try { await enviarAlMonitorKaraoke(item); } catch (err) { console.error("Error al exportar:", err); }
+          }
+        } else if (btn.classList.contains("play-library-btn")) {
+          if (item) { await playLibraryItem(item); }
+        } else if (btn.classList.contains("pause-library-btn")) {
+          pauseLibraryAudio();
+        } else if (btn.classList.contains("stop-library-btn")) {
+          stopLibraryAudio();
+        } else if (btn.classList.contains("download-library-btn")) {
+          if (item) { downloadLibraryItem(item); }
+        }
+      });
+      container.__libDelegated = true;
+    }
     
   } catch (err) {
     console.error("Error al renderizar biblioteca:", err);
@@ -900,6 +917,15 @@ export function pauseLibraryPreviews() {
   if (!libraryAudioPlayer) return;
   try { libraryAudioPlayer.pause(); } catch (e) {}
   refreshAudioButtons();
+}
+
+/**
+ * Cancela un temporizador de búsqueda pendiente (debounce) para evitar
+ * renderLibrary() tras cambiar de pestaña antes de que termine el debounce.
+ */
+export function cancelPendingSearch() {
+  clearTimeout(librarySearchTimer);
+  librarySearchTimer = null;
 }
 
 /**
@@ -1025,7 +1051,7 @@ export async function saveManualFileToLibrary() {
     // para que el finally siempre lo re-habilite si algo falla.
     try {
       if (typeof window.segmentarTextoPlano !== "function") {
-        await import("./estudio.js");
+        await import("./estudio.js?v=7");
       }
     } catch (e) {
       console.warn("No se pudo pre-cargar estudio.js:", e);
@@ -1087,7 +1113,7 @@ export async function saveManualFileToLibrary() {
 
         // 🔄 AUTO-CARGA EN ESTUDIO: refrescar y cargar el ítem recién guardado
         try {
-          const estudio = await import("./estudio.js");
+          const estudio = await import("./estudio.js?v=7");
           if (typeof estudio.autoLoadSelectedInEstudio === "function") {
             await estudio.autoLoadSelectedInEstudio(type, saveResult?.id);
           }
@@ -1323,7 +1349,7 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     }
     // Flujo central de carga (no réplica manual): resuelve letra, tiempos
     // (re-timing en loadedmetadata), selector y dataset en un solo lugar.
-    const { loadKaraokeSong } = await import("./karaoke.js?v=18");
+    const { loadKaraokeSong } = await import("./karaoke.js?v=20");
     await loadKaraokeSong(karaokeItem.id);
     // Marcar como ya cargado: entrar al tab recargaría el mismo tema por red.
     const track = document.getElementById("karaokeTrack");

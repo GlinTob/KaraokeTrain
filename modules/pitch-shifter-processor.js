@@ -21,6 +21,10 @@ const NB_OVERLAPS = BLOCK_SIZE / HOP_SIZE;
 const RING_IN = BLOCK_SIZE + HOP_SIZE;
 const SOURCE_LEN = BLOCK_SIZE - HOP_SIZE; // copia / relleno del acumulador OLA
 const BOOST = 2.0; // compensacion de nivel del algoritmo region-shift en R!=1
+// P14 (B9): periodo de acotacion de los contadores headIn/frameStart.
+// RING_IN = 2176 = 17 * HOP_SIZE, asi que restar a ambos el mismo multiplo de
+// RING_IN conserva los indices del anillo y la distancia headIn-frameStart.
+const COUNTER_WRAP_THRESHOLD = 2 ** 31;
 
 function genHannWindow(length) {
   const w = new Float32Array(length);
@@ -335,6 +339,15 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < block; i++) dst[i] = ola[i];
       ola.copyWithin(0, block);
       for (let i = SOURCE_LEN; i < this.N; i++) ola[i] = 0;
+    }
+
+    // 4. P14 (B9): acotar ambos contadores periodicamente sin alterar la fase
+    // ni el buffer pendiente. Se resta el mayor multiplo de RING_IN que no
+    // exceda frameStart (ambos quedan >= 0 y la diferencia se conserva).
+    if (this.headIn > COUNTER_WRAP_THRESHOLD && this.frameStart >= RING_IN) {
+      const wrap = Math.floor(this.frameStart / RING_IN) * RING_IN;
+      this.headIn -= wrap;
+      this.frameStart -= wrap;
     }
 
     return true;

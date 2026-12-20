@@ -1,4 +1,4 @@
-import { $, toast, confirmDialog } from "./utils.js";
+import { $, toast, confirmDialog } from "./utils.js?v=1";
 import {
   getLibraryItemsByTypeFromSupabase,
   getLibraryItemsByIdFromSupabase,
@@ -8,20 +8,20 @@ import {
   insertLibraryItemInSupabase,
   renderLibrary,
   escapeHTML
-} from './biblioteca.js?v=4';
-import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=1";
+} from './biblioteca.js?v=5';
+import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=2";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesión del navegador (no se destruye en
 // flujos normales de karaoke/estudio) para evitar romper las promesas en
 // vuelo del afinador y otros consumidores. Si en el futuro algún módulo
 // necesita workers dedicados, refactorizar a un pool.
-import { getAudioController } from "./audio-controller.js";
-// FIX #12: import ESTÁTICO de karaoke.js (misma ruta ?v=18 que usan script.js,
+import { getAudioController } from "./audio-controller.js?v=1";
+// FIX #12: import ESTÁTICO de karaoke.js (misma ruta ?v=19 que usan script.js,
 // biblioteca y cambiar-tono → sin doble instancia). Antes se llamaba a
 // window.renderKaraokeLyrics / window.cargarLetrasEnMonitor con guard
 // "typeof === function": si la pestaña Karaoke nunca se había abierto,
 // karaoke.js no existía y la letra "se cargaba" en silencio sin pintarse.
-import { renderKaraokeLyrics, cargarLetrasEnMonitor } from "./karaoke.js?v=18";
+import { renderKaraokeLyrics, cargarLetrasEnMonitor } from "./karaoke.js?v=20";
 
 /** 
  * MÓDULO ESTUDIO — Sincronizador de Letras (Tap-Sync), Segmentación de Renglones e Inyección a Supabase
@@ -39,38 +39,14 @@ let selectedTextId = null;
 let voiceLoadSeq = 0;
 let textLoadSeq = 0;
 
-// Variables del Motor Tap-Sync en Tiempo Real
-let tapSyncMode = false;
-let tapSyncLines = [];
-let tapSyncTimestamps = [];
-let tapSyncCurrentIndex = 0;
-let currentTapPart = "P1";
-let tapSyncParts = [];
-// Token de sesión: si el usuario cancela durante los await de arranque, el
-// resolve tardío no debe hacer play() ni re-enganchar el teclado.
-let tapSyncSession = 0;
-// FIX #11: modo de la sesión de taps SOLO en memoria de este módulo. Antes
-// vivía en tapSyncModeType, que loadKaraokeSong (karaoke.js)
-// sobrescribía al cargar una canción: finishTapSync repartía los taps con el
-// modo equivocado (línea→palabra) y guardaba un karaoke corrupto con
-// startTime: 0 en cientos de palabras, marcado como "sincronizado".
-let tapSyncModeType = "linea";
-// E7: fuente RESUELTA de audio de la sesión de taps ("voz" | "pista").
-// startTapSync la calcula al elegir el player (nunca queda "auto": finishTapSync
-// decide avisos y trimLineSilence en función de este valor).
-let tapSyncSource = "auto";
-// Texto EXACTO con el que se calcularon tapSyncLines. En modo palabra la base
-// de palabras sale de aquí (no del textarea actual): si el usuario edita la
-// letra a mitad de sesión, los taps y las palabras ya no se desalinean.
-let tapSyncText = "";
-
-// Clave para persistencia en sessionStorage (no se pierde al recargar la pestaña)
+// Clave para persistencia en localStorage (sobrevive a recargas/cambio de tab)
 const TAP_STORAGE_KEY = "karaokeTrain_tapSync";
 
 // ====================================================================
-// 🗂️ TAPSYNCMANAGER — Gestión de estado y persistencia del tap-sync
-// Encapsula el estado del tap-sync y su persistencia en localStorage.
-// Se sincroniza con las variables legacy del módulo para compatibilidad.
+// 🗂️ TAPSYNCMANAGER — Única fuente de verdad y persistencia del tap-sync
+// P17: todo el estado (modo, líneas, timestamps, índice, partes, modo tipo,
+// fuente, texto y token de sesión) vive SOLO aquí; se eliminó el espejo de
+// variables globales legacy. Cada mutación persiste en localStorage.
 // ====================================================================
 class TapSyncManager {
   constructor() {
@@ -85,32 +61,6 @@ class TapSyncManager {
     this.tapSyncText = "";
     this.tapSyncSession = 0;
     this.storageKey = TAP_STORAGE_KEY;
-  }
-
-  syncFromLegacy() {
-    this.tapSyncMode = tapSyncMode;
-    this.tapSyncLines = tapSyncLines;
-    this.tapSyncTimestamps = tapSyncTimestamps;
-    this.tapSyncCurrentIndex = tapSyncCurrentIndex;
-    this.tapSyncParts = tapSyncParts;
-    this.currentTapPart = currentTapPart;
-    this.tapSyncModeType = tapSyncModeType;
-    this.tapSyncSource = tapSyncSource;
-    this.tapSyncText = tapSyncText;
-    this.tapSyncSession = tapSyncSession;
-  }
-
-  syncToLegacy() {
-    tapSyncMode = this.tapSyncMode;
-    tapSyncLines = this.tapSyncLines;
-    tapSyncTimestamps = this.tapSyncTimestamps;
-    tapSyncCurrentIndex = this.tapSyncCurrentIndex;
-    tapSyncParts = this.tapSyncParts;
-    currentTapPart = this.currentTapPart;
-    tapSyncModeType = this.tapSyncModeType;
-    tapSyncSource = this.tapSyncSource;
-    tapSyncText = this.tapSyncText;
-    tapSyncSession = this.tapSyncSession;
   }
 
   saveToStorage() {
@@ -151,7 +101,6 @@ class TapSyncManager {
       this.tapSyncSource = payload.tapSyncSource || "auto";
       this.tapSyncText = typeof payload.tapSyncText === "string" ? payload.tapSyncText : "";
       this.tapSyncSession = Number.isFinite(payload.tapSyncSession) ? payload.tapSyncSession : 0;
-      this.syncToLegacy();
       // Restaurar también sesiones ya finalizadas (tapSyncMode=false): tras un
       // fallo al aplicar, los taps deben sobrevivir a una recarga. Antes se
       // exigía tapSyncMode && timestamps>0 y la sesión "conservada" se perdía.
@@ -179,7 +128,6 @@ class TapSyncManager {
     this.tapSyncSession = Number.isFinite(this.tapSyncSession) && this.tapSyncSession > 0
       ? this.tapSyncSession + 1
       : 1;
-    this.syncToLegacy();
     updateTapSyncEditPanel();
   }
 
@@ -194,7 +142,6 @@ class TapSyncManager {
     if (player && player.src) {
       try { player.currentTime = this.tapSyncTimestamps[this.tapSyncCurrentIndex - 1] || 0; } catch (e) {}
     }
-    this.syncToLegacy(); // mantener las variables legacy sincronizadas con el manager
     updateTapSyncDisplay();
     updateTapSyncEditPanel();
     this.saveToStorage();
@@ -231,9 +178,6 @@ class TapSyncManager {
   resume() {
     this.tapSyncMode = true;
     this.tapSyncSession++;
-    // E1: sincronizar el legacy (gate real del teclado en handleTapSyncKeypress).
-    // Sin esto, resume() deja manager=true y legacy=false → Space/1/2/3 muertos.
-    this.syncToLegacy();
     // Persistir el nuevo token/estado: sin esto, recargar la página tras
     // "reanudar" recuperaba el token viejo (o nada) y podía colisionar.
     this.saveToStorage();
@@ -245,7 +189,10 @@ class TapSyncManager {
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "none";
     document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
     document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
-    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    const player = getTapPlayer();
+    // O-T3: no reproducir si la pestaña Estudio no está activa (evita audio
+    // sonando en otra vista al reanudar/reenganchar).
+    if (!document.getElementById("estudio")?.classList.contains("active")) return;
     if (player && player.src) {
       try { const p = player.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (e) {}
     }
@@ -257,7 +204,8 @@ class TapSyncManager {
     if (!this.tapSyncMode) return;
     document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
     document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
-    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    const player = getTapPlayer();
+    if (!document.getElementById("estudio")?.classList.contains("active")) return;
     if (player && player.src && player.paused) {
       try { const p = player.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (e) {}
     }
@@ -270,10 +218,14 @@ class TapSyncManager {
       this.finish();
       return;
     }
-    const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+    const player = getTapPlayer();
     // B10: sin player o sin src no hay tiempo fiable — registrar un tap con
     // now = 0 durante la carga de la sesión metía taps fantasma al inicio.
     if (!player || !player.src) return;
+    // M-T4: no aceptar taps con el audio pausado (p. ej. autoplay bloqueado o
+    // pausa manual); el tiempo se congelaría y los taps siguientes se perderían
+    // por el guardia de 50 ms.
+    if (player.paused) return;
     const now = player.currentTime;
     if (!Number.isFinite(now) || now < 0) return;
 
@@ -292,11 +244,10 @@ class TapSyncManager {
       "🎵 [estudio.js] TAP REGISTRADO -> Línea " + (this.tapSyncCurrentIndex) + ": \"" + (this.tapSyncLines[this.tapSyncCurrentIndex - 1] || "") + "\" a los " + now.toFixed(2) + "s [" + this.currentTapPart + "]"
     );
 
-    // Sincronizar legacy ANTES de persistir para que tapSyncParts quede correcto
-    this.syncToLegacy();
     updateTapSyncEditPanel();
 
     // Si se completaron todas las líneas, detener automáticamente
+    // (finish() persiste el estado con tapSyncMode=false).
     if (this.tapSyncCurrentIndex >= this.tapSyncLines.length) {
       this.finish();
       return;
@@ -345,8 +296,6 @@ class TapSyncManager {
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
     updateTapSyncDisplay();
-    // Sincronizar legacy al terminar para que finishTapSync lea tapSyncParts correcto
-    this.syncToLegacy();
     updateTapSyncEditPanel();
     return true;
   }
@@ -369,52 +318,44 @@ class TapSyncManager {
 
 const tapSyncManager = new TapSyncManager();
 
-
-// Guarda el estado actual del tap-sync usando la clase TapSyncManager
-// Persiste en localStorage (sobrevive al cambiar de tab) en lugar de sessionStorage
-function persistirTapSync() {
-  if (!tapSyncManager) return;
-  try {
-    // Se persiste también con la sesión finalizada (mode=false): si el usuario
-    // corrige un tiempo o deshace el último tap tras "Aplicar", el cambio debe
-    // sobrevivir a una recarga. Antes el guard `!tapSyncMode` lo descartaba.
-    tapSyncManager.tapSyncMode = tapSyncMode;
-    tapSyncManager.tapSyncLines = tapSyncLines; // sync from legacy if needed
-    tapSyncManager.tapSyncTimestamps = tapSyncTimestamps;
-    tapSyncManager.tapSyncCurrentIndex = tapSyncCurrentIndex;
-    tapSyncManager.tapSyncParts = tapSyncParts;
-    tapSyncManager.tapSyncModeType = tapSyncModeType;
-    tapSyncManager.tapSyncSource = tapSyncSource;
-    tapSyncManager.tapSyncText = tapSyncText;
-    // El token de sesión pertenece al ciclo de vida de la sesión, no a cada
-    // guardado: antes `tapSyncSession++` aquí inventaba tokens que no coincidían
-    // con los del legacy y rompía las comparaciones de sesión.
-    tapSyncManager.tapSyncSession = tapSyncSession;
-
-    // Guardar en localStorage para persistencia entre sesiones
-    tapSyncManager.saveToStorage();
-  } catch (e) {
-    console.warn("⚠️ No se pudo persistir tap-sync:", e);
+// P17: sincronización entre pestañas vía evento `storage`. Solo se aplica si
+// esta pestaña no tiene taps en curso ni un aplicado en marcha, para no pisar
+// una sesión activa.
+function handleTapSyncStorageChange(e) {
+  if (e.key !== TAP_STORAGE_KEY && e.key !== null) return;
+  if (tapSyncManager.tapSyncMode || finishTapEnCurso) return;
+  if (e.newValue) {
+    tapSyncManager.loadFromStorage();
+  } else {
+    // Otra pestaña borró la clave: resetear en memoria sin tocar el audio.
+    tapSyncManager.clearStorage();
   }
+  updateTapSyncDisplay();
+  updateTapSyncEditPanel();
+  updateTapPartButtonsUI();
 }
 
-// H22: se eliminó `restaurarTapSyncDesdeSession()` — era código muerto (0
-// llamadores en todo el repo; la restauración real vive en startTapSync()).
+let tapSyncStorageListenerAttached = false;
+function attachTapSyncStorageListener() {
+  if (tapSyncStorageListenerAttached) return;
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  tapSyncStorageListenerAttached = true;
+  window.addEventListener("storage", handleTapSyncStorageChange);
+}
+function detachTapSyncStorageListener() {
+  if (!tapSyncStorageListenerAttached) return;
+  if (typeof window === "undefined" || typeof window.removeEventListener !== "function") return;
+  tapSyncStorageListenerAttached = false;
+  window.removeEventListener("storage", handleTapSyncStorageChange);
+}
 
-// Limpia el tap-sync de localStorage usando TapSyncManager
+// TapSyncManager persiste en cada mutación; ya no existe `persistirTapSync()`
+// ni asignaciones espejo desde variables legacy (P17).
+
+// Limpia el tap-sync de localStorage y el estado en memoria usando TapSyncManager
 function limpiarTapSyncSessionStorage() {
   try {
     tapSyncManager.clearStorage();
-    // También limpiar variables legacy por compatibilidad
-    tapSyncMode = false;
-    tapSyncLines = [];
-    tapSyncTimestamps = [];
-    tapSyncCurrentIndex = 0;
-    currentTapPart = "P1";
-    tapSyncParts = [];
-    tapSyncModeType = "linea";
-    tapSyncSource = "auto";
-    tapSyncText = "";
     // N7: soltar la referencia al player de taps (evita seeks/plays tardíos
     // sobre un elemento ya sustituido).
     window.activeTapPlayer = null;
@@ -424,49 +365,28 @@ function limpiarTapSyncSessionStorage() {
   }
 }
 
-// Deshace el último tap registrado (Backspace o flecha izquierda)
+// Deshace el último tap registrado (Backspace o flecha izquierda).
+// undo() actualiza la UI y persiste el cambio en localStorage.
 export function deshacerUltimoTap() {
-  // Usar la clase TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.undo === "function") {
-    tapSyncManager.undo();
-    persistirTapSync(); // asegurar que el estado deshecho se guarde y quede sincronizado
-    return;
-  }
-
-  // Fallback al código legacy
-  if (!tapSyncMode || tapSyncTimestamps.length === 0) {
-    console.log("↩️ [estudio.js] No hay taps para deshacer.");
-    return;
-  }
-
-  tapSyncTimestamps.pop();
-  tapSyncParts.pop();
-  tapSyncCurrentIndex = Math.max(0, tapSyncCurrentIndex - 1);
-
-  // Reproducir desde el nuevo tiempo actual si hay player activo
-  const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
-  if (player && player.src) {
-    try {
-      player.currentTime = tapSyncTimestamps[tapSyncCurrentIndex - 1] || 0;
-    } catch (e) {}
-  }
-
-  updateTapSyncDisplay();
-  persistirTapSync();
-  console.log(`↩️ [estudio.js] Tap deshecho. Índice actual: ${tapSyncCurrentIndex}`);
+  tapSyncManager.undo();
 }
 
 // Muestra el panel de edición manual cuando hay taps registrados, también con
 // la sesión ya finalizada (antes el input vivía dentro de #tapSyncActive, que
 // se oculta al completar los taps, y era imposible corregir el último).
+function getTapPlayer() {
+  return window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
+}
+
 function updateTapSyncEditPanel() {
   const panel = $("tapSyncEditPanel");
   const hint = $("editarTiempoHint");
-  const total = Array.isArray(tapSyncTimestamps) ? tapSyncTimestamps.length : 0;
+  const timestamps = tapSyncManager.timestamps;
+  const total = Array.isArray(timestamps) ? timestamps.length : 0;
   if (panel) panel.style.display = total > 0 ? "block" : "none";
   if (hint && total > 0) {
-    const unidades = tapSyncModeType === "palabra" ? "palabras" : "líneas";
-    const totalLineas = Array.isArray(tapSyncLines) ? tapSyncLines.length : 0;
+    const unidades = tapSyncManager.tapSyncModeType === "palabra" ? "palabras" : "líneas";
+    const totalLineas = Array.isArray(tapSyncManager.tapSyncLines) ? tapSyncManager.tapSyncLines.length : 0;
     hint.textContent = `Taps registrados: ${total}/${totalLineas} ${unidades}. N.º vacío = último tap. Backspace/← deshace el último tap (con la sesión activa).`;
   }
 }
@@ -474,12 +394,13 @@ function updateTapSyncEditPanel() {
 // Edita manualmente el tiempo de una palabra/línea ya tapeada. Funciona con la
 // sesión activa Y con la sesión ya finalizada (solo requiere timestamps).
 export function editarTiempoPalabraTap(indexPalabra, nuevoStart) {
-  if (!tapSyncTimestamps.length) {
+  const timestamps = tapSyncManager.tapSyncTimestamps;
+  if (!timestamps.length) {
     toast("⚠️ Aún no hay taps registrados para editar.", "warn");
     return;
   }
   const indice = Number(indexPalabra);
-  if (!Number.isInteger(indice) || indice < 0 || indice >= tapSyncTimestamps.length) {
+  if (!Number.isInteger(indice) || indice < 0 || indice >= timestamps.length) {
     toast("⚠️ Índice de palabra fuera de rango.", "warn");
     return;
   }
@@ -490,10 +411,12 @@ export function editarTiempoPalabraTap(indexPalabra, nuevoStart) {
     return;
   }
 
-  tapSyncTimestamps[indice] = nuevoTiempo;
+  timestamps[indice] = nuevoTiempo;
+  // P17: persistir la mutación en localStorage (antes fallaba por `session`
+  // inexistente y la edición se perdía al recargar/cambiar de pestaña).
+  tapSyncManager.saveToStorage();
   updateTapSyncDisplay();
   updateTapSyncEditPanel();
-  persistirTapSync();
   toast(`✅ Tiempo de palabra ${indice + 1} actualizado a ${nuevoTiempo.toFixed(2)}s`, "ok", 3000);
   console.log(`✏️ [estudio.js] Palabra ${indice} tiempo = ${nuevoTiempo.toFixed(2)}s`);
 }
@@ -532,6 +455,7 @@ export async function refreshStudioSelectors() {
 
 export function initEstudio() {
   console.log("🎚️ [estudio.js] Inicializado con éxito");
+  attachTapSyncStorageListener();
   refreshStudioChecklist();
 
   // FIX: los clics de loadStudioTrackBtn / loadSelectedVoiceBtn /
@@ -543,6 +467,44 @@ export function initEstudio() {
   // E4: NO poblar los selects aquí. La entrada al tab ya hace refreshStudioSelectors
   // (script.js) tras el lazy-load; duplicar los fetches aquí provocaba renders
   // dobles y condiciones de carrera.
+}
+
+// P11: limpieza al salir de la pestaña Estudio sin cancelar la sesión de taps
+// (cancelTapSync borraría el progreso). Invalida cargas en vuelo, pausa los
+// reproductores del Estudio y suelta el listener de teclado; el estado de
+// TapSyncManager se conserva para reattachTapKeys() al volver.
+export function destroyEstudio() {
+  trackLoadSeq++;
+  voiceLoadSeq++;
+  textLoadSeq++;
+  // M-T1/M-T5: invalidar cualquier finishTapSync en vuelo para que no escriba
+  // en Supabase ni borre el tap-sync tras salir del tab.
+  finishTapEnCurso = false;
+  finishTapSeq++;
+  document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+  detachTapSyncStorageListener();
+  // Mismo conjunto que pausaba cleanupTab, sin tocar el <audio> de Karaoke.
+  // window.activeTapPlayer NO se anula: reattachTapKeys() lo necesita para
+  // reanudar la sesión al volver.
+  const reproductores = new Set([
+    $("player"),
+    $("selectedVoicePlayer"),
+    window.activeTapPlayer
+  ]);
+  for (const audio of reproductores) {
+    if (!audio) continue;
+    try { audio.pause(); } catch (e) {}
+  }
+  // O-T4: resetear botones de aplicar taps por si un finishTapSync quedó en vuelo.
+  const btnAplicar = $("applyTapSyncBtn");
+  if (btnAplicar) {
+    btnAplicar.disabled = false;
+    if (btnAplicar.dataset.textoOriginal) btnAplicar.textContent = btnAplicar.dataset.textoOriginal;
+  }
+  const btnReintentar = $("redoTapSyncBtn");
+  if (btnReintentar) btnReintentar.disabled = false;
+  const btnReset = $("resetTapSyncBtn");
+  if (btnReset) btnReset.disabled = false;
 }
 
 // B12: se eliminaron buildWordTimingFromSegment() y splitSegmentsIntoKaraokeLines()
@@ -617,9 +579,11 @@ export async function loadSelectedTrackFromLibraryStudio() {
     }
 
     // B12: se eliminó studioTrackFileName (se escribía y nunca se leía).
-    studioTrackId = item.id;
-
-        const urlOrBlob = item.file_url || item.audioBlob;
+    // P4: studioTrackId NO se asigna aquí. Si otra carga invalida esta
+    // (trackLoadSeq), estos returns tempranos dejarían la identidad apuntando
+    // a una pista que nunca llegó a cargarse. Se confirma junto al blob en el
+    // punto de commit, cuando la carga ya es definitivamente la vigente.
+    const urlOrBlob = item.file_url || item.audioBlob;
 
     if (typeof urlOrBlob === 'string') {
       // Descarga ÚNICA: el blob alimenta al reproductor (object URL) y queda
@@ -646,6 +610,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
       const blobDescargado = await response.blob();
       if (mySeq !== trackLoadSeq) return;
       studioTrackBlob = blobDescargado;
+      studioTrackId = item.id;
       // FIX #26: revocar SIEMPRE la URL anterior antes de crear la nueva
       // (antes la rama Blob pisaba dataset.blobUrl sin revocar → fuga).
       if (player.dataset.blobUrl) {
@@ -656,6 +621,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
       player.src = player.dataset.blobUrl;
     } else if (urlOrBlob instanceof Blob) {
       studioTrackBlob = urlOrBlob;
+      studioTrackId = item.id;
       if (player.dataset.blobUrl) {
         try { URL.revokeObjectURL(player.dataset.blobUrl); } catch (e) {}
       }
@@ -1427,12 +1393,12 @@ function retimeWordsToSpan(words, spanStart, spanEnd) {
       : share;
 
     const start = cursor;
-    const end = Math.min(spanEnd, cursor + duration);
+    const end = Math.max(start + 0.05, Math.min(spanEnd, cursor + duration));
 
     w.start = start;
     w.startTime = start;
     w.end = end;
-    cursor = end;
+    cursor = Math.min(spanEnd, end);
   });
 }
 
@@ -1463,7 +1429,13 @@ function retimeLinesToVoicedSpan(timedWords, monoData, sampleRate) {
     if (!(lineEnd > lineStart)) continue;
 
     const span = findLineVoicedSpan(monoData, sampleRate, lineStart, lineEnd);
-    if (!span) continue;
+    // E1: si no se detecta voz en el renglón, repartir uniformemente dentro
+    // del tramo original en vez de saltarse el renglón (evitar barras
+    // amontonadas en t=0 o sin sincronía real).
+    if (!span) {
+      retimeWordsToSpan(words, lineStart, lineEnd);
+      continue;
+    }
 
     const originalSpan = lineEnd - lineStart;
     const voicedSpan = span.end - span.start;
@@ -1543,6 +1515,9 @@ function groupWordsToKaraokeSegments(words) {
   const makeSegment = (normalizedWords) => {
     if (!normalizedWords.length) return null;
 
+    // P10: sin MIDI real no se inventa Do4 (60); se propaga null.
+    const midiLinea = normalizedWords.find(w => isFiniteMidi(w.midi))?.midi ?? null;
+
     return {
       start: normalizedWords[0]?.start || 0,
       end: normalizedWords[normalizedWords.length - 1]?.end || 0,
@@ -1552,7 +1527,7 @@ function groupWordsToKaraokeSegments(words) {
       // letra) siga agrupando las palabras de la misma línea aunque un
       // renglón se haya partido en varios segmentos P1/P2.
       renglon: normalizedWords[0]?.renglon ?? null,
-      midi: normalizedWords[0]?.midi || 60,
+      midi: isFiniteMidi(midiLinea) ? midiLinea : null,
       words: normalizedWords
     };
   };
@@ -1593,7 +1568,7 @@ function groupWordsToKaraokeSegments(words) {
         text: w.text || w.word || "",
         start,
         end,
-        midi: isFiniteMidi(w.midi) ? w.midi : 60,
+        midi: isFiniteMidi(w.midi) ? w.midi : null,
         parte: w.parte || "P1",
         renglon: w.renglon ?? null
       };
@@ -1616,7 +1591,27 @@ function groupWordsToKaraokeSegments(words) {
     if (lastSeg) segments.push(lastSeg);
   }
 
-  return segments.sort((a, b) => (a.start || 0) - (b.start || 0));
+  // E3: fusionar segmentos adyacentes de una sola palabra con la misma parte,
+  // para evitar fragmentar el pentagrama en dúos con partes alternadas.
+  const mergedSegments = [];
+  for (const seg of segments) {
+    const prev = mergedSegments[mergedSegments.length - 1];
+    if (
+      prev &&
+      prev.parte === seg.parte &&
+      prev.words.length === 1 &&
+      seg.words.length === 1 &&
+      Math.abs(seg.start - prev.end) < 0.05
+    ) {
+      prev.end = seg.end;
+      prev.text = `${prev.text} ${seg.text}`.trim();
+      prev.words.push(seg.words[0]);
+    } else {
+      mergedSegments.push(seg);
+    }
+  }
+
+  return mergedSegments.sort((a, b) => (a.start || 0) - (b.start || 0));
 }
 
 /**
@@ -2522,56 +2517,7 @@ export async function restaurarBackupKaraokes(file) {
 
 
 export async function startTapSync() {
-  // FIX #8: resetear el estado de tap-sync al inicio de cada sesión para
-  // evitar que datos residuales de la sesión anterior (tapSyncLines,
-  // tapSyncTimestamps, tapSyncCurrentIndex) contaminen la nueva.
-  // Sin este reset, si el usuario hace "Volver a intentar" después de
-  // un cancel o finish, podría ver progreso fantasma o saltos en el índice.
-
-  // Intentar restaurar sesión guardada usando TapSyncManager (localStorage)
-  // Esto permite recuperar taps al volver a la pestaña Estudio después de navegar
-  let restaurado = tapSyncManager.loadFromStorage();
-
-  // Si se restauró y el texto coincide, usamos el estado restaurado
-  // Si no, empezamos desde cero (para sesión nueva)
-  if (restaurado) {
-    // Actualizar variables legacy para compatibilidad con código existente
-    tapSyncMode = tapSyncManager.tapSyncMode;
-    tapSyncLines = tapSyncManager.tapSyncLines;
-    tapSyncTimestamps = tapSyncManager.tapSyncTimestamps;
-    tapSyncCurrentIndex = tapSyncManager.tapSyncCurrentIndex;
-    currentTapPart = tapSyncManager.currentTapPart;
-    tapSyncParts = tapSyncManager.tapSyncParts;
-    tapSyncModeType = tapSyncManager.tapSyncModeType;
-    tapSyncSource = tapSyncManager.tapSyncSource;
-    tapSyncText = tapSyncManager.tapSyncText || "";
-
-    console.log(
-      `💾 [estudio.js] Sesión de tap-sync restaurada: ${tapSyncTimestamps.length}/${tapSyncLines.length} taps recuperados.`
-    );
-    // E3: el toast de "recuperada" se muestra MÁS ABAJO, solo si la sesión
-    // restaurada sobrevive la validación contra el texto actual.
-  } else {
-    // Nueva sesión: resetear todo
-    tapSyncMode = false;
-    tapSyncLines = [];
-    tapSyncTimestamps = [];
-    tapSyncCurrentIndex = 0;
-    currentTapPart = "P1";
-    tapSyncParts = [];
-    tapSyncModeType = "linea";
-    tapSyncSource = "auto";
-    tapSyncText = "";
-    tapSyncManager.tapSyncMode = false;
-    tapSyncManager.tapSyncLines = [];
-    tapSyncManager.tapSyncTimestamps = [];
-    tapSyncManager.tapSyncCurrentIndex = 0;
-    tapSyncManager.tapSyncParts = [];
-    tapSyncManager.tapSyncModeType = "linea";
-    tapSyncManager.tapSyncSource = "auto";
-    tapSyncManager.tapSyncText = "";
-  }
-
+  // P17: TapSyncManager es la única fuente de verdad del estado tap-sync.
   const lyricsText = $("lyricsText");
   const text = $("text");
   const voicePlayer = $("selectedVoicePlayer");
@@ -2583,33 +2529,18 @@ export async function startTapSync() {
   const activePlayer = (voicePlayer && voicePlayer.src) ? voicePlayer : trackPlayer;
   let textoActivo = (lyricsText && lyricsText.value.trim()) ? lyricsText.value.trim() : (text ? text.value.trim() : "");
 
-  // Fallback: si el área de texto está vacía pero se cargó una letra desde la
-  // biblioteca (textSegments tiene datos), reconstruir el texto desde allí
-  // para que los taps tengan líneas que sincronizar.
-  if (!textoActivo && Array.isArray(textSegments) && textSegments.length > 0) {
-    const lineas = textSegments
-      .map((seg) => {
-        if (Array.isArray(seg.words) && seg.words.length) {
-          return seg.words.map((w) => (w.text || w.word || "")).join(" ");
-        }
-        return seg.text || seg.word || "";
-      })
-      .filter((line) => line.trim().length > 0);
-    if (lineas.length > 0) {
-      textoActivo = lineas.join("\n");
-      if (lyricsText) lyricsText.value = textoActivo;
-    }
+  // Fallback: si el área de texto está vacía, reconstruir desde las líneas
+  // de la sesión de taps (tapSyncLines) en vez de textSegments, para no
+  // depender de segmentos de karaoke ya generados (M-T3 / O-T5).
+  if (!textoActivo && Array.isArray(tapSyncManager.tapSyncLines) && tapSyncManager.tapSyncLines.length > 0) {
+    textoActivo = tapSyncManager.tapSyncLines.join("\n");
+    if (lyricsText) lyricsText.value = textoActivo;
   }
 
   if (!textoActivo) {
     toast("⚠️ Primero escribe, carga o corrige la letra en el área de texto.", "warn");
     return;
   }
-  // Capturar el texto EXACTO de esta sesión: en modo palabra la base de
-  // palabras debe salir de aquí y no del textarea actual (si la letra se edita
-  // a mitad de sesión, los taps y las palabras se desalineaban).
-  tapSyncText = textoActivo;
-  tapSyncManager.tapSyncText = textoActivo;
   if (!activePlayer || !activePlayer.src) {
     toast("⚠️ Primero carga un audio (Pista o Voz) en el Estudio para hacer los Taps.", "warn");
     return;
@@ -2632,11 +2563,21 @@ export async function startTapSync() {
     }
     playerTaps = track;
   }
-  // B9: guardar la fuente RESUELTA (no "auto"): los avisos de desalineación
-  // y la decisión de trimLineSilence en finishTapSync solo actúan para
-  // "pista"; con "auto" los taps se hacían sobre la pista pero el análisis se
-  // hacía sobre la voz sin ningún aviso.
-  tapSyncSource = (playerTaps === $("selectedVoicePlayer")) ? "voz" : "pista";
+  // B9: guardar la fuente RESUELTA (nunca "auto"): los avisos de desalineación
+  // y la decisión de trimLineSilence en finishTapSync solo actúan para "pista".
+  const fuenteResuelta = (playerTaps === $("selectedVoicePlayer")) ? "voz" : "pista";
+
+  // FIX #8 / E3: cada intento parte de la sesión guardada (si la hay) o de
+  // cero; nunca arrastra progreso fantasma de la sesión anterior.
+  let restaurado = tapSyncManager.loadFromStorage();
+  if (restaurado) {
+    console.log(
+      `💾 [estudio.js] Sesión de tap-sync restaurada: ${tapSyncManager.tapSyncTimestamps.length}/${tapSyncManager.tapSyncLines.length} taps recuperados.`
+    );
+    // E3: el toast de "recuperada" se muestra MÁS ABAJO, solo si la sesión
+    // restaurada sobrevive la validación contra el texto actual.
+  }
+
   const statusSync = $("tapSyncStatus");
   if (statusSync) {
     statusSync.textContent = fuenteSeleccionada === "auto"
@@ -2644,96 +2585,73 @@ export async function startTapSync() {
       : `⏳ Sincronizando con fuente: ${fuenteSeleccionada === "voz" ? "Voz" : "Pista"}…`;
   }
 
-  tapSyncModeType = modoSeleccionado;
-  tapSyncMode = true;
-  const session = ++tapSyncSession;
-  // E3: los resets de taps NO se hacen aquí de forma incondicional (borraban la
-  // sesión restaurada 10 líneas después del toast). Se hacen más abajo, solo
-  // si la sesión restaurada no es válida para el texto actual.
-  // M7: updateTapPartButtonsUI() se llama MÁS ABAJO, después de los resets
-  // (si no, el botón P2/DUO quedaba resaltado mientras el estado se reseteaba a P1).
-
   if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "none";
   if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "inline-block";
   if ($("tapSyncActive")) $("tapSyncActive").style.display = "block";
   if ($("tapSyncResult")) $("tapSyncResult").style.display = "none";
 
-  if (modoSeleccionado === "linea") {
-    // Mismo criterio de saltos de línea que segmentarTextoPlano: \r\n, \r y \n.
-    tapSyncLines = textoActivo.split(/\r\n|\r|\n/).map(line => line.trim()).filter(line => line.length > 0);
-  } else {
-    tapSyncLines = textoActivo.split(/\s+/).map(palabra => palabra.trim()).filter(palabra => palabra.length > 0);
-  }
-  // BUG-D: guardar las líneas recién calculadas: si la sesión restaurada no
-  // coincide, clearStorage() → syncToLegacy() las pisaba con [] y el primer
-  // clic abortaba con "No hay elementos de texto válidos para sincronizar".
-  const lineasCalculadas = tapSyncLines;
+  // Líneas/palabras de ESTA sesión según el texto capturado.
+  const lineasCalculadas = modoSeleccionado === "linea"
+    ? textoActivo.split(/\r\n|\r|\n/).map(line => line.trim()).filter(line => line.length > 0)
+    : textoActivo.split(/\s+/).map(palabra => palabra.trim()).filter(palabra => palabra.length > 0);
 
   // E3: validar la sesión restaurada contra el texto ACTUAL. Si las líneas
   // guardadas no coinciden (la letra cambió), descartarla y empezar de cero.
   if (restaurado) {
     const guardadas = tapSyncManager.tapSyncLines;
     const coincide = Array.isArray(guardadas) &&
-      guardadas.length === tapSyncLines.length &&
-      guardadas.every((l, i) => l === tapSyncLines[i]);
+      guardadas.length === lineasCalculadas.length &&
+      guardadas.every((l, i) => l === lineasCalculadas[i]);
     if (!coincide) {
       console.warn("💾 La sesión de taps restaurada no coincide con el texto actual: se descarta.");
+      // clearStorage() limpia localStorage/estado y avanza el token (monotónico).
       tapSyncManager.clearStorage();
       restaurado = false;
-      // BUG-D: restaurar el estado de la sesión nueva tras el clearStorage().
-      tapSyncMode = true;
-      tapSyncLines = lineasCalculadas;
-      tapSyncModeType = modoSeleccionado;
-      // B9: fuente resuelta (ver arriba) — no el "auto" del select.
-      tapSyncSource = (playerTaps === $("selectedVoicePlayer")) ? "voz" : "pista";
-      tapSyncSession = session;
-      // M7: clearStorage() vacía tapSyncText (legacy + Manager); sin restaurarlo,
-      // la protección E3 perdía el texto capturado y finishTapSync usaba el
-      // textarea actual (letra editada a mitad de sesión → palabras desalineadas).
-      tapSyncText = textoActivo;
-      tapSyncManager.tapSyncText = textoActivo;
     }
   }
 
+  // Token de sesión: +1 en cada arranque para que cualquier continuación
+  // obsoleta (await de carga/play) no pise esta sesión.
+  tapSyncManager.tapSyncSession = Number.isFinite(tapSyncManager.tapSyncSession)
+    ? tapSyncManager.tapSyncSession
+    : 0;
+  const session = ++tapSyncManager.tapSyncSession;
+
+  tapSyncManager.tapSyncMode = true;
+  tapSyncManager.tapSyncModeType = modoSeleccionado;
+  tapSyncManager.tapSyncSource = fuenteResuelta;
+  // Capturar el texto EXACTO de esta sesión: en modo palabra la base de
+  // palabras sale de aquí aunque el textarea se edite a mitad de sesión.
+  tapSyncManager.tapSyncText = textoActivo;
+  // BUG-D: asignar las líneas recién calculadas (clearStorage() las deja en []).
+  tapSyncManager.tapSyncLines = lineasCalculadas;
+
   if (!restaurado) {
-    // Nueva sesión: resetear todo (legacy + manager).
-    tapSyncTimestamps = [];
-    tapSyncCurrentIndex = 0;
-    tapSyncParts = [];
-    currentTapPart = "P1";
+    // Nueva sesión (o restaurada descartada): resetear los taps.
     tapSyncManager.tapSyncTimestamps = [];
     tapSyncManager.tapSyncCurrentIndex = 0;
     tapSyncManager.tapSyncParts = [];
     tapSyncManager.currentTapPart = "P1";
-  } else {
-    // Sesión conservada: avisar al usuario de cuántos taps trae.
-    toast(
-      `💾 Sesión de taps recuperada (${tapSyncTimestamps.length}/${tapSyncLines.length}). Continúa desde el último tap o pulsa "Empezar de cero".`,
-      "info",
-      5000
-    );
   }
+  // P17: persistir el estado inicial de la sesión (modo, líneas, texto, token).
+  tapSyncManager.saveToStorage();
 
   // M7: repintar los botones de parte DESPUÉS de los resets (arriba se pone
   // currentTapPart = "P1" cuando la sesión restaurada se descarta).
   updateTapPartButtonsUI();
 
-  if (tapSyncLines.length === 0) {
-    tapSyncMode = false;
+  if (lineasCalculadas.length === 0) {
+    tapSyncManager.tapSyncMode = false;
+    tapSyncManager.saveToStorage();
     toast("⚠️ No hay elementos de texto válidos para sincronizar.", "warn");
     restoreTapSyncButtons();
     return;
   }
 
-  // Sincronizar el manager con las variables globales para que
-  // updateTapSyncDisplay() (que usa tapSyncManager) muestre las líneas.
-  tapSyncManager.syncFromLegacy();
-
   // Sesión restaurada ya COMPLETA (p.ej. tras un fallo al aplicar TAPS): no
   // hace falta reproducir audio ni pedir más taps. Se muestra el panel de
   // resultado para reintentar el guardado sin borrar nada.
-  if (restaurado && tapSyncTimestamps.length >= tapSyncLines.length) {
-    tapSyncMode = false;
+  if (restaurado && tapSyncManager.tapSyncTimestamps.length >= lineasCalculadas.length) {
     tapSyncManager.tapSyncMode = false;
     tapSyncManager.saveToStorage();
     updateTapSyncDisplay();
@@ -2744,11 +2662,20 @@ export async function startTapSync() {
     if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
     if ($("tapSyncResult")) $("tapSyncResult").style.display = "block";
     toast(
-      `💾 Sesión de taps completa recuperada (${tapSyncTimestamps.length}/${tapSyncLines.length}). Pulsa "Aplicar TAPS" para guardar o "Empezar de cero" para rehacerla.`,
+      `💾 Sesión de taps completa recuperada (${tapSyncManager.tapSyncTimestamps.length}/${tapSyncManager.tapSyncLines.length}). Pulsa "Aplicar TAPS" para guardar o "Empezar de cero" para rehacerla.`,
       "info",
       6000
     );
     return;
+  }
+
+  if (restaurado) {
+    // Sesión conservada a medias: avisar al usuario de cuántos taps trae.
+    toast(
+      `💾 Sesión de taps recuperada (${tapSyncManager.tapSyncTimestamps.length}/${tapSyncManager.tapSyncLines.length}). Continúa desde el último tap o pulsa "Empezar de cero".`,
+      "info",
+      5000
+    );
   }
 
   updateTapSyncDisplay();
@@ -2757,8 +2684,9 @@ export async function startTapSync() {
   // recordTap rechaza cualquier tap anterior al último por el guard de 0.05 s).
   // M6: el seek se aplica DESPUÉS de load()/canplay (más abajo): load() resetea
   // currentTime a 0 y el seek anterior a la espera se perdía.
-  const ultimoTapRestaurado = (restaurado && tapSyncTimestamps.length)
-    ? Number(tapSyncTimestamps[tapSyncTimestamps.length - 1])
+  const timestampsRestaurados = tapSyncManager.tapSyncTimestamps;
+  const ultimoTapRestaurado = (restaurado && timestampsRestaurados.length)
+    ? Number(timestampsRestaurados[timestampsRestaurados.length - 1])
     : 0;
 
   console.log('⏳ Esperando a que el audio cargue en segundo plano...');
@@ -2777,7 +2705,7 @@ export async function startTapSync() {
         clearTimeout(timeout);
         // H1: si esta sesión fue reemplazada mientras cargaba, no tocar el
         // player global (puede pertenecer a la sesión más nueva).
-        if (session === tapSyncSession) window.activeTapPlayer = playerTaps;
+        if (session === tapSyncManager.tapSyncSession) window.activeTapPlayer = playerTaps;
         resolve();
       }, { once: true });
 
@@ -2791,10 +2719,10 @@ export async function startTapSync() {
     });
 
     // H1: una sesión más nueva manda: no tocar su UI ni su audio.
-    if (session !== tapSyncSession) return;
+    if (session !== tapSyncManager.tapSyncSession) return;
     // Si se canceló durante la espera, no hacer play ni enganchar teclado.
     // Se restauran los botones para no dejar la UI trabada.
-    if (!tapSyncMode) {
+    if (!tapSyncManager.tapSyncMode) {
       restoreTapSyncButtons();
       return;
     }
@@ -2811,21 +2739,21 @@ export async function startTapSync() {
     await playerTaps.play();
   } catch (e) {
     // H1: solo abortar si esta sesión sigue siendo la vigente. Un error
-    // tardío (timeout/timeout de 60 s o error del player viejo) no debe
-    // matar la sesión nueva que ya está en marcha.
-    if (session === tapSyncSession) {
-      tapSyncMode = false;
-      // E4: sincronizar el Manager (gate de reattach) — si no, sigue en true y
-      // reattachTapKeys re-engancha el teclado con taps fantasma al volver al tab.
-      tapSyncManager.syncFromLegacy();
+    // tardío (timeout de 60 s o error del player viejo) no debe matar la
+    // sesión nueva que ya está en marcha.
+    if (session === tapSyncManager.tapSyncSession) {
+      tapSyncManager.tapSyncMode = false;
+      // Persistir el cierre: sin esto, recargar o volver al tab dejaba el
+      // Manager en modo activo y reattachTapKeys re-enganchaba el teclado.
+      tapSyncManager.saveToStorage();
       toast('❌ No se pudo reproducir el audio de taps: ' + e.message, "error");
       restoreTapSyncButtons();
     }
     return;
   }
 
-  if (session !== tapSyncSession) return;
-  if (!tapSyncMode) {
+  if (session !== tapSyncManager.tapSyncSession) return;
+  if (!tapSyncManager.tapSyncMode) {
     restoreTapSyncButtons();
     return;
   }
@@ -2853,7 +2781,9 @@ function restoreTapSyncButtons() {
 }
 
 export function handleTapSyncKeypress(e) {
-  if (!tapSyncMode) return;
+  if (!tapSyncManager.tapSyncMode) return;
+  // M-T2: no registrar taps desde otra pestaña (evita timestamps en el tab equivocado).
+  if (!document.getElementById("estudio")?.classList.contains("active")) return;
 
   const key = e.key;
   const code = e.code;
@@ -2908,56 +2838,16 @@ export function handleTapSyncKeypress(e) {
 }
 
 export function cancelTapSync() {
-  // Usar la clase TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.cancel === "function") {
-    tapSyncManager.cancel();
-    return;
-  }
-
-  // Fallback al código legacy
-  tapSyncMode = false;
-  tapSyncSession++;
-  const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
-  if (player) {
-    try {
-      player.pause();
-      player.currentTime = 0;
-    } catch(e) {}
-  }
-  document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
-  if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
-  if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
-  if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
-  limpiarTapSyncSessionStorage();
+  // P17: TapSyncManager es la única fuente de verdad (pausa audio, suelta
+  // listener/player, limpia UI y almacenamiento, y avanza el token de sesión).
+  tapSyncManager.cancel();
   console.log("⏹️ Sesión de marcación de taps cancelada.");
 }
 
 // Vuelve a la sesión de taps en curso sin borrar el progreso (taps, índice,
 // parte). Se usa al responder "No" en el confirm o cuando falta el currentId.
 export function resumeTapSync() {
-  // Usar la clase TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.resume === "function") {
-    tapSyncManager.resume();
-    return;
-  }
-
-  // Fallback al código legacy
-  tapSyncMode = true;
-  tapSyncSession++;
-  updateTapSyncDisplay();
-  if ($("tapSyncActive")) $("tapSyncActive").style.display = "block";
-  if ($("tapSyncResult")) $("tapSyncResult").style.display = "none";
-  if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "inline-block";
-  if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "none";
-  document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
-  document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
-  const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
-  if (player && player.src) {
-    try {
-      const p = player.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
-    } catch (e) {}
-  }
+  tapSyncManager.resume();
   console.log("▶️ Sesión de taps reanudada sin perder el progreso.");
 }
 
@@ -2966,8 +2856,8 @@ export function resumeTapSync() {
 // - Sesión parcial   → la reanuda desde el último tap.
 // - Sin taps         → inicia una sesión nueva.
 export function retryTapSync() {
-  const total = tapSyncManager ? tapSyncManager.tapSyncLines.length : tapSyncLines.length;
-  const hechos = tapSyncManager ? tapSyncManager.tapSyncTimestamps.length : tapSyncTimestamps.length;
+  const total = tapSyncManager.tapSyncLines.length;
+  const hechos = tapSyncManager.tapSyncTimestamps.length;
   if (hechos > 0 && total > 0 && hechos >= total) {
     finishTapSync();
     return;
@@ -2991,35 +2881,16 @@ export function resetTapSync() {
 // cancelar la sesión). No-op si no hay taps en curso. También reanuda el
 // audio: el cleanup lo pausa y sin esto los taps graban el tiempo detenido.
 export function reattachTapKeys() {
-  // Usar TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.reattach === "function") {
-    tapSyncManager.reattach();
-    return;
-  }
-
-  // Fallback al código legacy
-  if (!tapSyncMode) return;
-  document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
-  document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
-  const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
-  if (player && player.src && player.paused) {
-    try {
-      const p = player.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
-    } catch (e) {}
-  }
+  // P17: el listener `storage` se suelta en destroyEstudio(); re-engancharlo
+  // al volver a la pestaña (initEstudio solo corre una vez).
+  attachTapSyncStorageListener();
+  tapSyncManager.reattach();
 }
 
 export function setCurrentTapPart(part) {
   if (part !== "P1" && part !== "P2" && part !== "DUO") return;
-  currentTapPart = part;
-  // N1: el Manager tiene su PROPIA copia (currentTapPart) que usa en recordTap();
-  // si no se sincroniza aquí, cada tap registra "P1" por defecto y además pisa
-  // el legacy → P2/DUO nunca se guardan (síntoma del H26 por otra causa).
-  if (tapSyncManager) {
-    tapSyncManager.currentTapPart = part;
-    try { tapSyncManager.saveToStorage(); } catch (e) {}
-  }
+  tapSyncManager.currentTapPart = part;
+  tapSyncManager.saveToStorage();
   updateTapPartButtonsUI();
   // Al pulsar P1/P2/Dúo con el ratón el foco quedaba en ese <button> y
   // handleTapSyncKeypress ignora el teclado cuando el target es un BUTTON
@@ -3035,94 +2906,23 @@ function updateTapPartButtonsUI() {
   const btnP1 = $("tapPartP1Btn");
   const btnP2 = $("tapPartP2Btn");
   const btnDuo = $("tapPartDuoBtn");
-  if (btnP1) btnP1.classList.toggle("active", currentTapPart === "P1");
-  if (btnP2) btnP2.classList.toggle("active", currentTapPart === "P2");
-  if (btnDuo) btnDuo.classList.toggle("active", currentTapPart === "DUO");
+  const parteActiva = tapSyncManager.currentTapPart;
+  if (btnP1) btnP1.classList.toggle("active", parteActiva === "P1");
+  if (btnP2) btnP2.classList.toggle("active", parteActiva === "P2");
+  if (btnDuo) btnDuo.classList.toggle("active", parteActiva === "DUO");
 }
 
 export function recordTap() {
-  // Usar la clase TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.recordTap === "function") {
-    tapSyncManager.recordTap();
-    return;
-  }
-
-  // Fallback al código legacy
-  const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
-  if (!tapSyncMode || !player) return;
-
-  const currentTime = Number(player.currentTime);
-  if (!Number.isFinite(currentTime) || currentTime < 0) return;
-
-  // Taps monótonos con intervalo mínimo: los dobles taps accidentales
-  // generaban palabras de duración 0 o solapadas.
-  const last = tapSyncTimestamps.length ? tapSyncTimestamps[tapSyncTimestamps.length - 1] : -1;
-  const dur = Number(player.duration);
-  if (currentTime < last + 0.05) return;
-  if (Number.isFinite(dur) && dur > 0 && currentTime > dur) return;
-
-  tapSyncTimestamps.push(currentTime);
-  tapSyncParts.push(currentTapPart);
-
-  console.log(
-    `🎵 [estudio.js] TAP REGISTRADO -> Línea ${tapSyncCurrentIndex + 1}: "${tapSyncLines[tapSyncCurrentIndex]}" a los ${player.currentTime.toFixed(2)}s [${currentTapPart}]`
-  );
-
-  tapSyncCurrentIndex++;
-
-  // Persistir en localStorage para no perder los taps al recargar
-  persistirTapSync();
-
-  if (tapSyncCurrentIndex >= tapSyncLines.length) {
-    tapSyncMode = false;
-    player.pause();
-    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
-
-    if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
-    if ($("tapSyncResult")) $("tapSyncResult").style.display = "block";
-    if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
-    if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
-  } else {
-    updateTapSyncDisplay();
-  }
+  // P17: el Manager valida, registra, actualiza UI y persiste en localStorage.
+  tapSyncManager.recordTap();
 }
 
 function updateTapSyncDisplay() {
-  // Usar TapSyncManager si está disponible
-  if (tapSyncManager && typeof tapSyncManager.updateTapSyncDisplay === "function") {
-    tapSyncManager.updateTapSyncDisplay();
-    return;
-  }
-
-  // Fallback al código legacy
-  const currentLineEl = $("tapCurrentLine");
-  const progressEl = $("tapProgress");
-
-  if (currentLineEl && tapSyncCurrentIndex < tapSyncLines.length) {
-    currentLineEl.textContent = tapSyncLines[tapSyncCurrentIndex];
-  }
-  if (progressEl) {
-    const tipoUnidad = (tapSyncModeType === "palabra") ? "palabras" : "líneas";
-    progressEl.textContent = `${tapSyncCurrentIndex} / ${tapSyncLines.length} ${tipoUnidad}`;
-  }
-
-  if (autoScrollEnabled) {
-    const lyricsTextEl = $("lyricsText");
-    if (lyricsTextEl && tapSyncLines.length > 1) {
-      const ratio = tapSyncCurrentIndex / (tapSyncLines.length - 1);
-      lyricsTextEl.scrollTop = (lyricsTextEl.scrollHeight - lyricsTextEl.clientHeight) * ratio;
-    }
-  }
+  tapSyncManager.updateTapSyncDisplay();
 }
 
 export function toggleAutoScrollEstudio() {
-  // Usar TapSyncManager si tiene su propio manejo de auto-scroll
-  if (tapSyncManager && typeof tapSyncManager.setAutoScroll === "function") {
-    tapSyncManager.setAutoScroll(!autoScrollEnabled);
-  } else {
-    autoScrollEnabled = !autoScrollEnabled;
-  }
-  return autoScrollEnabled;
+  return tapSyncManager.setAutoScroll(!autoScrollEnabled);
 }
 
 // Puerta anti doble-clic: el aplicado tarda (red + pitch) y un segundo clic
@@ -3146,6 +2946,7 @@ function refrescarMonitorSiCargado(karaokeId, segmentos) {
 }
 
 let finishTapEnCurso = false;
+let finishTapSeq = 0;
 
 function setBotonesAplicarTaps(trabajando) {
   const aplicar = $("applyTapSyncBtn");
@@ -3174,6 +2975,7 @@ export async function finishTapSync() {
     return;
   }
   finishTapEnCurso = true;
+  const myFinishSeq = ++finishTapSeq;
 
   // B11: no aplicar taps mientras corre una operación masiva (reprocesar /
   // restaurar / convertir / auditoría). Esas operaciones hacen UPDATE con el
@@ -3184,15 +2986,11 @@ export async function finishTapSync() {
     return;
   }
 
-  // VALIDACIÓN CENTRALIZADA usando TapSyncManager
-  // NOTA: no poner tapSyncMode = false aquí porque validateState() lo necesita
-  // en true para confirmar que hay una sesión activa con timestamps.
-  // B12: el fallback validateStateLegacy() era inalcanzable (tapSyncManager es
-  // una constante de módulo con ese método).
+  // VALIDACIÓN CENTRALIZADA usando TapSyncManager (única fuente de verdad).
   const valido = tapSyncManager.validateState();
 
-  const totalElementos = tapSyncManager ? tapSyncManager.tapSyncLines.length : tapSyncLines.length;
-  const tapsHechos = tapSyncManager ? tapSyncManager.tapSyncTimestamps.length : tapSyncTimestamps.length;
+  const totalElementos = tapSyncManager.tapSyncLines.length;
+  const tapsHechos = tapSyncManager.tapSyncTimestamps.length;
 
   if (!valido) {
     finishTapEnCurso = false;
@@ -3201,17 +2999,13 @@ export async function finishTapSync() {
     } else if (totalElementos === 0) {
       toast("⚠️ No hay elementos de texto para sincronizar. Vuelve a iniciar la sincronización.", "warn", 5000);
     } else {
-      const tipoUnidad = tapSyncModeType === "palabra" ? "palabras" : "líneas";
+      const tipoUnidad = tapSyncManager.tapSyncModeType === "palabra" ? "palabras" : "líneas";
       toast(`⚠️ Sincronización incompleta: ${tapsHechos}/${totalElementos} ${tipoUnidad}. Pulsa "Reintentar con los taps guardados" para continuar o "Empezar de cero".`, "warn", 7000);
     }
     return;
   }
 
-  // Ya validado: marcar que la sesión terminó
-  tapSyncMode = false;
-
-  // Usar el finish del manager (guardará en localStorage, limpiará UI, etc.)
-  // B12: el fallback finishLegacy() era inalcanzable (mismo motivo que arriba).
+  // finish() marca tapSyncMode=false, persiste en localStorage y limpia la UI.
   const finishResult = tapSyncManager.finish();
 
   if (finishResult === false) {
@@ -3254,17 +3048,21 @@ export async function finishTapSync() {
     status.textContent = "Estado: sincronizando tiempos y analizando pitch... ⏳";
   }
 
-  const audioDuration = activePlayer ? activePlayer.duration : 0;
+  const audioDuration = activePlayer && Number.isFinite(activePlayer.duration) && activePlayer.duration > 0
+    ? activePlayer.duration
+    : 0;
   // Intervalo medio entre taps (antes había dos ramas idénticas muertas).
-  const avgInterval = tapSyncTimestamps.length >= 2
-    ? (tapSyncTimestamps[tapSyncTimestamps.length - 1] - tapSyncTimestamps[0]) / (tapSyncTimestamps.length - 1)
+  const tapsRegistrados = tapSyncManager.tapSyncTimestamps;
+  const avgInterval = tapsRegistrados.length >= 2
+    ? (tapsRegistrados[tapsRegistrados.length - 1] - tapsRegistrados[0]) / (tapsRegistrados.length - 1)
     : (audioDuration || 3.0);
 
   try {
     const item = await getLibraryItemsByIdFromSupabase(currentId);
+    if (myFinishSeq !== finishTapSeq) return;
     if (!item) throw new Error("No se pudo obtener el elemento de la biblioteca remota");
 
-    const isWordMode = (tapSyncModeType === "palabra");
+    const isWordMode = (tapSyncManager.tapSyncModeType === "palabra");
     let wordIdCounter = 0;
 
     // La PISTA es el audio del karaoke y su identidad estable (sourceTrackId).
@@ -3288,28 +3086,27 @@ export async function finishTapSync() {
     // En modo línea la base son EXACTAMENTE las líneas que se tapsearon
     // (tapSyncLines). En modo palabra la base es el texto CAPTURADO al iniciar
     // la sesión (tapSyncText), no el textarea actual: si la letra se edita a
-    // mitad de sesión los taps y las palabras ya no se desalinean. Antes se
-    // re-parseaba el textarea actual y las palabras sobrantes caían en start=0.
+    // mitad de sesión los taps y las palabras ya no se desalinean.
     const textoEditorActual = (($("lyricsText")?.value || "").trim()
       ? $("lyricsText").value
       : ($("text")?.value || "")).trim();
     const textoBasePalabras = isWordMode
-      ? ((tapSyncManager && typeof tapSyncManager.tapSyncText === "string" && tapSyncManager.tapSyncText.trim())
+      ? ((typeof tapSyncManager.tapSyncText === "string" && tapSyncManager.tapSyncText.trim())
           ? tapSyncManager.tapSyncText
-          : (tapSyncText || textoEditorActual))
+          : textoEditorActual)
       : "";
     if (isWordMode && textoBasePalabras.trim() !== textoEditorActual) {
       console.log("ℹ️ Modo palabra: se usa el texto capturado al iniciar los taps (el editor cambió durante la sesión).");
     }
     const baseWords = isWordMode
       ? segmentarTextoPlano(textoBasePalabras)
-      : tapSyncLines.flatMap((lineText, lineIndex) =>
+      : tapSyncManager.tapSyncLines.flatMap((lineText, lineIndex) =>
           lineText.split(/\s+/).filter(Boolean).map((txt) => ({
             id: ++wordIdCounter,
             text: txt,
             word: txt,
             renglon: lineIndex + 1,
-            parte: tapSyncParts[lineIndex] || "P1"
+            parte: tapSyncManager.tapSyncParts[lineIndex] || "P1"
           }))
         );
 
@@ -3321,8 +3118,10 @@ export async function finishTapSync() {
     // isWordMode ya se calculó arriba (se usa para elegir baseWords).
 
     if (isWordMode) {
+      const timestampsTaps = tapSyncManager.tapSyncTimestamps;
+      const partsTaps = tapSyncManager.tapSyncParts;
       timedWords = baseWords.map((word, index) => {
-        const startTime = tapSyncTimestamps[index] || 0;
+        const startTime = timestampsTaps[index] || 0;
         // Usar una duración fija corta para cada palabra en lugar del start
         // de la siguiente, para respetar silencios entre palabras.
         const endTime = startTime + 0.3;
@@ -3332,7 +3131,7 @@ export async function finishTapSync() {
           text: word.text || word.word || "",
           word: word.word || word.text || "",
           renglon: word.renglon || 1,
-          parte: tapSyncParts[index] || word.parte || "P1",
+          parte: partsTaps[index] || word.parte || "P1",
           startTime,
           start: startTime,
           end: endTime
@@ -3340,11 +3139,14 @@ export async function finishTapSync() {
       });
     } else {
       let globalWordIndex = 0;
+      const lineasTap = tapSyncManager.tapSyncLines;
+      const timestampsTaps = tapSyncManager.tapSyncTimestamps;
+      const partsTaps = tapSyncManager.tapSyncParts;
 
-      tapSyncLines.forEach((lineText, lineIndex) => {
-        const startTimeLine = tapSyncTimestamps[lineIndex] || 0;
-        const nextTap = tapSyncTimestamps[lineIndex + 1];
-        const isLastLine = lineIndex >= tapSyncLines.length - 1;
+      lineasTap.forEach((lineText, lineIndex) => {
+        const startTimeLine = timestampsTaps[lineIndex] || 0;
+        const nextTap = timestampsTaps[lineIndex + 1];
+        const isLastLine = lineIndex >= lineasTap.length - 1;
         // La última línea no tiene siguiente tap. Antes se comprimía al
         // intervalo medio, así que sus últimas palabras podían quedar antes de
         // donde realmente se cantaban. Usar la duración real del audio; el
@@ -3354,7 +3156,7 @@ export async function finishTapSync() {
           : (isLastLine && Number.isFinite(audioDuration) && audioDuration > startTimeLine
               ? audioDuration
               : startTimeLine + avgInterval);
-        const parteLinea = tapSyncParts[lineIndex] || "P1";
+        const parteLinea = partsTaps[lineIndex] || "P1";
 
         const wordsInRow = baseWords.filter(w => (w.renglon || 1) === (lineIndex + 1));
 
@@ -3394,7 +3196,7 @@ export async function finishTapSync() {
     // nota por defecto (nunca usar silenciosamente la pista como fuente).
     // Si los taps se hicieron sobre la PISTA y hay voz, se pregunta de forma
     // explícita: si pista y voz no comparten timeline, las notas se desplazan.
-    const fuenteTaps = (tapSyncManager && tapSyncManager.tapSyncSource) || tapSyncSource || "auto";
+    const fuenteTaps = tapSyncManager.tapSyncSource || "auto";
     let audioSourceForPitch = selectedVoiceBlob;
     let analisisSobreVoz = !!selectedVoiceBlob;
 
@@ -3440,7 +3242,7 @@ export async function finishTapSync() {
       startTime: Number(w.startTime ?? w.start ?? 0),
       start: Number(w.start ?? w.startTime ?? 0),
       end: Number(w.end ?? ((w.start ?? w.startTime ?? 0) + 0.3)),
-      midi: isFiniteMidi(w.midi) ? w.midi : 60
+      midi: isFiniteMidi(w.midi) ? w.midi : null
     }));
 
     // 🔍 Validación automática de tiempos: negativos, orden, duración y solapamiento
@@ -3473,7 +3275,9 @@ export async function finishTapSync() {
     // lista plana de palabras: con la lista plana, el fallback de startTapSync
     // reescribía el textarea con una palabra por línea (en modo línea cada
     // palabra pasaba a ser un tap/segmento).
-    textSegments = karaokeSegments;
+    // M-T3 / O-T5: no sobrescribir textSegments de edición con los segmentos
+    // generados; los guarda aparte para no corromper el texto base de la sesión.
+    const karaokeSegmentsGenerados = karaokeSegments;
 
     // (pistaFuente / sourceTrackId / fileUrlFinal / filePathFinal ya se
     // resolvieron y validaron antes del análisis de pitch).
@@ -3508,7 +3312,7 @@ export async function finishTapSync() {
       transcription: karaokeSegments,
       isSincronizada: true,
       isReadyKaraoke: true,
-      tapModeStyle: tapSyncModeType,
+      tapModeStyle: tapSyncManager.tapSyncModeType,
       file_url: fileUrlFinal,
       file_path: filePathFinal,
       metadata: metadataKaraoke
@@ -3522,6 +3326,7 @@ export async function finishTapSync() {
       const filaNueva = await insertLibraryItemInSupabase({ ...karaokePayload, date: new Date().toISOString() });
       idAplicado = filaNueva?.id ?? null;
     }
+    if (myFinishSeq !== finishTapSeq) return;
 
     // M1/M9: refrescar el monitor de karaoke para que las barras se vean
     // inmediatamente tras aplicar los TAPS (sin tener que recargar el tema),
@@ -3539,11 +3344,12 @@ export async function finishTapSync() {
     console.log("✅ Karaoke generado con pitch automático por palabra.", {
       totalWords: finalWords.length,
       totalSegments: karaokeSegments.length,
-      mode: tapSyncModeType,
+      mode: tapSyncManager.tapSyncModeType,
       actualizado: !!karaokeExistente,
       sourceTrackId
     });
 
+    if (myFinishSeq !== finishTapSeq) return;
     await renderLibrary("todos");
 
     toast("✅ ¡Sincronización completada!\n\nSe guardaron los tiempos y las notas automáticas por palabra.", "ok");
@@ -3560,10 +3366,7 @@ export async function finishTapSync() {
     // timestamps) para que sobreviva a una recarga; loadFromStorage() ya
     // restaura sesiones finalizadas. "Reintentar" ya NO llama a cancel().
     try {
-      if (tapSyncManager) {
-        tapSyncManager.syncFromLegacy();
-        tapSyncManager.saveToStorage();
-      }
+      tapSyncManager.saveToStorage();
       updateTapSyncEditPanel();
     } catch (e) {}
   } finally {
@@ -3574,21 +3377,7 @@ export async function finishTapSync() {
 
 // Devuelve el estado actual de la sesión de tap-sync (útil para editar desde UI externa)
 export function obtenerEstadoTap() {
-  return tapSyncManager ? tapSyncManager.getState ? tapSyncManager.getState() : {
-    index: tapSyncManager?.tapSyncCurrentIndex,
-    lineas: tapSyncManager?.tapSyncLines,
-    timestamps: tapSyncManager?.tapSyncTimestamps,
-    parts: tapSyncManager?.tapSyncParts,
-    modo: tapSyncManager?.tapSyncModeType,
-    activo: tapSyncManager?.tapSyncMode
-  } : {
-    index: tapSyncCurrentIndex,
-    lineas: [...tapSyncLines],
-    timestamps: [...tapSyncTimestamps],
-    parts: [...tapSyncParts],
-    modo: tapSyncModeType,
-    activo: tapSyncMode
-  };
+  return tapSyncManager.getState();
 }
 
 // ==========================================

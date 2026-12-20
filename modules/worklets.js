@@ -14,7 +14,7 @@
 //   "DOMException: This name has already been used..."
 //
 // Además, las llamadas concurrentes a `addModule` desde dos módulos distintos
-// (p.ej. `cambiar-tono.js` y dependencias al navegar entre pestañas)
+// (p.ej. `cambiar-tono.js?v=7` y dependencias al navegar entre pestañas)
 // generaban una race condition: ambos esperan su propio `addModule`
 // y durante una fracción de segundo los registros están en vuelo.
 //
@@ -27,7 +27,7 @@
 //      vuelve a llamar `addModule` para él.
 //
 // Uso:
-//   import { loadPitchShifterProcessor } from "./worklets.js";
+//   import { loadPitchShifterProcessor } from "./worklets.js?v=6";
 //   await loadPitchShifterProcessor(audioContext);
 
 const PROCESSOR_NAMES = {
@@ -44,19 +44,24 @@ const _addModuleCache = new WeakMap();
  * Resuelve la URL del worklet. Prioriza la constante global definida en
  * index.html, y si no existe, usa la ruta relativa al módulo actual.
  * @param {string} globalKey - "__PITCH_WORKLET_URL__"
- * @param {string} relativePath - "./pitch-shifter-processor.js"
+ * @param {string} relativePath - "./pitch-shifter-processor.js?v=12"
  * @returns {string} URL absoluta o relativa resolvable por `addModule`
  */
 function resolveWorkletUrl(globalKey, relativePath) {
   const globalUrl = typeof window !== "undefined" ? window[globalKey] : null;
   if (globalUrl && typeof globalUrl === "string" && globalUrl.trim()) {
     const trimmed = globalUrl.trim();
-    // Absoluta (http/https///) tal cual; relativa se resuelve contra este
-    // módulo (antes se descartaba y se perdía el ?v= del cache-busting).
+    // Absoluta (http/https/protocol-relative/root-relative) tal cual.
     if (/^(https?:)?\/\//i.test(trimmed) || trimmed.startsWith("/")) {
       return trimmed;
     }
-    return new URL(trimmed, import.meta.url).href;
+    // P13: una ruta relativa definida en index.html es relativa al DOCUMENTO
+    // (p. ej. "./modules/pitch-shifter-processor.js?v=12"), no al modulo
+    // worklets.js; resolverla contra import.meta.url duplicaria "modules/".
+    const base = (typeof document !== "undefined" && document.baseURI)
+      ? document.baseURI
+      : (typeof location !== "undefined" ? location.href : import.meta.url);
+    return new URL(trimmed, base).href;
   }
   return new URL(relativePath, import.meta.url).href;
 }
@@ -127,7 +132,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
 export async function loadPitchShifterProcessor(audioContext) {
   const url = resolveWorkletUrl(
     "__PITCH_WORKLET_URL__",
-    "./pitch-shifter-processor.js"
+    "./pitch-shifter-processor.js?v=12"
   );
   return addModuleOnce(audioContext, url, PROCESSOR_NAMES.pitchShifter);
 }

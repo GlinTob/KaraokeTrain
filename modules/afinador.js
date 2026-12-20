@@ -1,6 +1,6 @@
-import { getAudioController } from './audio-controller.js';
-import { $, toast } from './utils.js';
-import { getSelectedMicId } from './config.js?v=9';
+import { getAudioController } from './audio-controller.js?v=1';
+import { $, toast, safeAdd } from './utils.js?v=1';
+import { getSelectedMicId } from './config.js?v=10';
 
 /**
  * AFINADOR VOCAL — eje vertical fijo, punto neón, chispas, explosión y ondas
@@ -12,6 +12,7 @@ const state = {
 
 let afinadorVisual = null;
 let pitchLoopTimeout = null;
+let pitchLoopRetries = 0; // M4: tope de reintentos si el worker está terminado
 let audioContext = null;
 let analyser = null;
 let stream = null;
@@ -37,6 +38,17 @@ const PITCH_SUSTAIN = {
 };
 
 let sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
+
+// P15: pool round-robin de buffers de frame (2048 muestras, el fftSize del
+// analizador). Evita asignar ~8 KB por frame (~30 Hz) en cada iteración del
+// bucle de detección. El worker recibe una copia estructurada porque
+// detectPitch() no transfiere el buffer, así que cada slot puede reutilizarse.
+const PITCH_FRAME_POOL_SIZE = 4;
+const pitchFramePool = Array.from(
+  { length: PITCH_FRAME_POOL_SIZE },
+  () => new Float32Array(2048)
+);
+let pitchFramePoolIndex = 0;
 
 // Filtro de paso-alto (high-pass) para eliminar ruido grave antes de detectar pitch.
 // Corte a 80 Hz: elimina viento, zumbido eléctrico y golpes de mic sin afectar la voz.
@@ -184,6 +196,7 @@ export async function playCheckSound() {
       g.connect(ctx.destination);
       osc.start(t0 + off);
       osc.stop(t0 + off + dur + 0.05);
+      g.disconnect();
     });
   } catch (e) {
     console.warn('No se pudo reproducir el check:', e);
@@ -1056,11 +1069,11 @@ function bindAfinadorSelectors() {
   const targetNoteEl = $('targetNote');
   const difficultyEl = $('afinadorDifficulty');
   const repeatBtn = $('repeatGuideBtn');
-  if (targetNoteEl) targetNoteEl.onchange = onTargetNoteChanged;
+  if (targetNoteEl) safeAdd("targetNote", "change", onTargetNoteChanged);
   if (difficultyEl) {
-    difficultyEl.onchange = () => afinadorVisual?.setDifficulty(difficultyEl.value);
+    safeAdd("afinadorDifficulty", "change", () => afinadorVisual?.setDifficulty(difficultyEl.value));
   }
-  if (repeatBtn) repeatBtn.onclick = repeatGuideSound;
+  if (repeatBtn) safeAdd("repeatGuideBtn", "click", repeatGuideSound);
 }
 
 // Para que el tono guía suene al elegir nota aunque aún no se haya pulsado
@@ -1097,10 +1110,11 @@ function stopAfinador() {
   // no iniciado) y el estado visual del botón "Repetir sonido".
   cancelGuideFlow();
   stopGuideTone();
-  // Suspender (no cerrar) el contexto de efectos para que la guía no siga
-  // sonando en otra pestaña y quede reusable al volver.
-  if (sfxCtx && sfxCtx.state === 'running') {
-    sfxCtx.suspend().catch(() => {});
+  // Cerrar el contexto de efectos para no dejarlo vivo en segundo plano.
+  // Se recrea solo con getSfxCtx() cuando vuelve a hacer falta.
+  if (sfxCtx) {
+    sfxCtx.close().catch(() => {});
+    sfxCtx = null;
   }
   if (pitchLoopTimeout) {
     clearTimeout(pitchLoopTimeout);
@@ -1133,20 +1147,23 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
   // T2: validar el token de sesión — sin él, el bucle viejo (tras
   // Detener→Iniciar) seguía vivo junto al nuevo: doble detectPitch por frame.
   if (session !== recordingSession || !state.isRecording || !analyser || !audioContext || !pitchBuffer) return;
+  pitchLoopRetries = 0; // M4: nueva ejecución válida, resetear contador de reintentos
 
   // Extraer las muestras de audio del micrófono en tiempo real
   analyser.getFloatTimeDomainData(pitchBuffer);
 
-  // FIX #10: copiamos el buffer ANTES de transferirlo al worker. Sin esta
-  // copia, el siguiente frame (16ms después) sobrescribe el ArrayBuffer
-  // mientras el worker todavía lo está procesando (transferir la propiedad
-  // no espera a que el worker termine). El worker leería datos corruptos /
-  // ya modificados y el pitch oscilaría aleatoriamente.
-  //
-  // Coste: 2048 floats × 4 bytes = 8KB por frame @ 30 Hz = 240 KB/s.
-  // Aceptable para el afinador. Si el rendimiento se vuelve crítico, se
-  // puede sustituir por un pool de buffers con round-robin.
-  const frameBuffer = new Float32Array(pitchBuffer);
+  // P15: reutilizar un buffer del pool (round-robin) en lugar de asignar un
+  // Float32Array nuevo por frame. Copiamos las muestras porque el siguiente
+  // frame sobrescribe pitchBuffer y el filtro de paso-alto modifica frameBuffer
+  // in-place. detectPitch() clona el buffer al worker (no lo transfiere), por
+  // lo que reutilizar el slot en frames posteriores es seguro.
+  let frameBuffer = pitchFramePool[pitchFramePoolIndex];
+  pitchFramePoolIndex = (pitchFramePoolIndex + 1) % pitchFramePool.length;
+  if (frameBuffer.length !== pitchBuffer.length) {
+    frameBuffer = new Float32Array(pitchBuffer);
+  } else {
+    frameBuffer.set(pitchBuffer);
+  }
 
   // Filtro de paso-alto: elimina ruido grave (viento, zumbidos, golpes)
   // antes de que el detector de pitch analice el frame.
@@ -1274,7 +1291,13 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
     // módulo (karaoke.stopKaraokeRecording, etc.), el singleton se habrá
     // recreado automáticamente. Reintentamos con un backoff corto.
     if (error && error.message && error.message.includes("terminado")) {
-      pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session), 100);
+      pitchLoopRetries++;
+      if (pitchLoopRetries <= 3) {
+        pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session), 100);
+        return;
+      }
+      // Tope agotado: salir y esperar a que startAfinador() recree el controller.
+      console.warn('Afinador: worker terminado tras 3 reintentos; se detiene el bucle de detección.');
       return;
     }
   }

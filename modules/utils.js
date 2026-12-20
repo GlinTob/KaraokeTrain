@@ -1,9 +1,11 @@
 export function $(id) {
-  return document.getElementById(id);
+  return typeof document !== 'undefined' ? document.getElementById(id) : null;
 }
 
-// safeAdd ahora es idempotente: registra el handler en WeakSet por elemento
-// y no lo duplica aunque se llame varias veces con el mismo par (el,event).
+// safeAdd es idempotente por IDENTIDAD de handler (P5): un WeakMap por
+// elemento → Map<evento, Set<handler>>. Antes la clave era el texto de la
+// función (`handler.toString()`), así que dos handlers distintos con el mismo
+// cuerpo sobre el mismo elemento se descartaba el segundo en silencio.
 const _safeAddRegistrado = new WeakMap();
 
 export function safeAdd(id, event, handler) {
@@ -12,14 +14,18 @@ export function safeAdd(id, event, handler) {
     console.warn(`⚠️ No se encontró el elemento con ID: ${id} para registrar el evento [${event}]`);
     return;
   }
-  let set = _safeAddRegistrado.get(el);
-  if (!set) {
-    set = new Set();
-    _safeAddRegistrado.set(el, set);
+  let porEvento = _safeAddRegistrado.get(el);
+  if (!porEvento) {
+    porEvento = new Map();
+    _safeAddRegistrado.set(el, porEvento);
   }
-  const clave = `${event}::${handler?.name || handler?.toString?.() || "anon"}`;
-  if (set.has(clave)) return;
-  set.add(clave);
+  let handlers = porEvento.get(event);
+  if (!handlers) {
+    handlers = new Set();
+    porEvento.set(event, handlers);
+  }
+  if (handlers.has(handler)) return;
+  handlers.add(handler);
   el.addEventListener(event, handler);
 }
 

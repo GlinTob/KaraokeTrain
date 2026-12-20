@@ -1,14 +1,16 @@
-import { $, toast } from "./utils.js";
-import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=4";
+import { $, toast } from "./utils.js?v=1";
+import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=5";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesión (no se destruye en flujos normales)
 // para evitar romper las promesas en vuelo de otros consumidores (afina-dor).
 // El encode WAV ahora corre en el worker (encodeWavToBlob) para no bloquear
 // el hilo principal con mezclas largas.
-import { getAudioController } from "./audio-controller.js";
-import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=5";
-import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=9";
-import { midiToNoteName } from "./afinador.js?v=1";
+import { getAudioController } from "./audio-controller.js?v=1";
+import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=6";
+import { getSelectedMicId, getPentagramTolerance } from "./config.js?v=10";
+import { midiToNoteName } from "./afinador.js?v=2";
+import { computeTextLineTimings } from "./karaoke-timings.js?v=1";
+import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
 
 let textSegments = [];
 let karaokeLoadedLyrics = [];
@@ -37,8 +39,26 @@ let karaokeBlobReadyPromise = null;
 function resetBlobReadyPromise() {
   karaokeBlobReadyPromise = new Promise((resolve) => { karaokeBlobReadyResolve = resolve; });
 }
+// P16: resuelve la promesa pendiente de forma idempotente (onstop o abort/cleanup).
+function resolveBlobReady() {
+  if (karaokeBlobReadyResolve) {
+    const resolve = karaokeBlobReadyResolve;
+    karaokeBlobReadyResolve = null;
+    resolve();
+  }
+}
+// K1/K2: promesa para que stopKaraokeRecording() se resuelva cuando los
+// recorders se detengan (mediante onstop o watchdog) y destroyKaraoke() /
+// loadKaraokeSong() puedan awaitarla antes de limpiar o cargar un nuevo tema.
+let karaokeStopResolve = null;
+function resolveKaraokeStop() {
+  if (karaokeStopResolve) {
+    const resolve = karaokeStopResolve;
+    karaokeStopResolve = null;
+    resolve();
+  }
+}
 resetBlobReadyPromise();
-let karaokeMediaRecorder = null;
 // Dúo: segundo micrófono con recorder propio (agnóstico al hardware:
 // USB, 3.5mm o mixto; cada mic conserva su reloj y su encoding).
 let karaokePitchBuf1 = null;
@@ -47,7 +67,6 @@ let karaokePitchBuf2 = null;
 let scoreData = { P1: [], P2: [] };
 let karaokeChunks2 = [];
 let karaokeRecordedBlob2 = null;
-let karaokeMediaRecorder2 = null;
 let duoPitchTurn = 0;
 // Diagnóstico/endurecido dúo: P2 activo solo si su recorder arrancó de
 // verdad; combinado listo para Mezclar; watchdog por si un onstop no llega.
@@ -61,18 +80,38 @@ let karaokePitchDetectionAnalyser = null;
 let karaokeSplitAnalyser2 = null;
 let karaokePitchLoopRafId = null;
 let karaokeLoopBusy = false;
-let karaokeRecordingActive = false;
 // FIX #9: cada inicio/parada incrementa karaokeLoopSession; cualquier cadena
 // de rAF de otra sesión muere en su siguiente frame. Sin esto, un segundo clic
 // en "Iniciar" dejaba DOS cadenas de loop en paralelo (doble detectPitch por
 // frame → voz entrecortada otra vez).
 let karaokeLoopSession = 0;
-// FIX #14: token del inicio de grabación. destroyKaraoke() lo invalida para
-// que un start en vuelo (await de play/resume/getUserMedia) no abra el micrófono
-// y quede grabando con la pestaña oculta.
-let karaokeStartSession = 0;
-let karaokeStartInFlight = false;
 let loopTick = 0;
+
+// P16: máquina de estados explícita de la toma de karaoke:
+//   idle → starting → recording → stopping → idle
+// Las transiciones son idempotentes y `token` identifica cada intento/toma
+// (sustituye a karaokeStartSession y karaokeTakeEpoch): todo await y callback
+// compara su token contra el vigente antes de tocar estado/UI. Los recorders
+// viven dentro del estado para no inferir "toma activa" leyendo su `.state`.
+const REC_PHASE = Object.freeze({
+  IDLE: "idle",
+  STARTING: "starting",
+  RECORDING: "recording",
+  STOPPING: "stopping"
+});
+const karaokeRec = {
+  phase: REC_PHASE.IDLE,
+  token: 0,
+  recorders: { p1: null, p2: null }
+};
+function setRecPhase(nextPhase) {
+  if (karaokeRec.phase !== nextPhase) karaokeRec.phase = nextPhase;
+}
+// P7/P16: única definición de "hay una toma en curso" (cualquier fase distinta
+// de idle: starting, recording o stopping).
+function hayTomaActiva() {
+  return karaokeRec.phase !== REC_PHASE.IDLE;
+}
 let karaokeSelectedTrackBlob = null;
 let karaokeSelectedTrackName = "";
 let karaokeLoadedItem = null;
@@ -88,6 +127,7 @@ let karaokeStageThemeCache = "theme-clasico";
   } catch (e) {}
 })();
 
+// K5: referencia solo al recorder P1; karaokeRec.recorders es la fuente de verdad
 window.karaokeMediaRecorder = null;
 
 export function toggleKaraokeDuoSplitMode() {
@@ -136,8 +176,6 @@ function obtenerPaleta(hue = 0) {
 export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
 
   if (typeof currentFreq === "number") karaokePitchP1 = currentFreq;
   if (typeof currentFreq2 === "number") karaokePitchP2 = currentFreq2;
@@ -147,7 +185,9 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const smoothPitch = (stored, current) => {
     // BUG-E (H17): en silencio/error el valor debe bajar a -1 para ocultar el
     // punto y cortar el rastro; devolver `stored` congelaba el último pitch.
-    if (typeof current !== "number" || current <= 0) return -1;
+    // P11: NaN no es un número válido de pitch; tratarlo como silencio para
+    // evitar contaminar el suavizado exponencial con NaN.
+    if (typeof current !== "number" || !Number.isFinite(current) || current <= 0) return -1;
     if (stored < 0) return current;
     return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
   };
@@ -155,6 +195,16 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const p2Smoothed = smoothPitch(smoothedPitchP2, karaokePitchP2);
   smoothedPitchP1 = p1Smoothed;
   smoothedPitchP2 = p2Smoothed;
+
+  // P15: saltar el repintado cuando la pestaña está oculta o el canvas no es
+  // visible (p. ej. otra pestaña activa). El cálculo de pitch y el puntaje del
+  // bucle de grabación siguen ejecutándose; solo se evita el trabajo de dibujo.
+  if ((typeof document !== "undefined" && document.hidden) || canvas.offsetParent === null) {
+    return;
+  }
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
 
   const paleta = obtenerPaleta(Math.floor((currentTime || 0) * 50) % 360);
   const AVATAR_BLOCK_W = karaokeDuoSplitMode ? 110 : 0;
@@ -209,14 +259,20 @@ function stopKaraokePreviewLoop() {
   }
 }
 
+// K6: el preview de pista suena a ~60 fps (requestAnimationFrame libre) porque
+// no hay trabajo pesado de pitch por frame; durante la grabación el loop se
+// apaga y loop() dibuja a ~30 fps (FIX #20) para no saturar el hilo con
+// detectPitch del micrófono. La diferencia es intencional y no causa parpadeo
+// porque los dos loops nunca compiten (startKaraokePreviewLoop() retorna temprano
+// si la fase es STARTING o RECORDING).
 function startKaraokePreviewLoop() {
   if (karaokePreviewRafId) return;
   // No competir con la toma: durante el arranque/grabación dibuja el loop de
   // grabación (y un preview con pitch -1 borraría el punto/rastro en vivo).
-  if (karaokeRecordingActive || karaokeStartInFlight) return;
+  if (karaokeRec.phase === REC_PHASE.STARTING || karaokeRec.phase === REC_PHASE.RECORDING) return;
   const tick = () => {
     karaokePreviewRafId = null;
-    if (karaokeRecordingActive || karaokeStartInFlight) return;
+    if (karaokeRec.phase === REC_PHASE.STARTING || karaokeRec.phase === REC_PHASE.RECORDING) return;
     const track = getKaraokeTrackElement();
     if (!track || track.paused || track.ended) return;
     drawKaraokeMonitor(track.currentTime || 0, -1, -1);
@@ -228,25 +284,25 @@ function startKaraokePreviewLoop() {
 // Repintado puntual (pausa, fin de pista o seek): deja el canvas congelado en
 // el tiempo exacto aunque el loop de preview no esté corriendo.
 function refreshKaraokePreviewOnce() {
-  if (karaokeRecordingActive || karaokeStartInFlight) return;
+  if (karaokeRec.phase === REC_PHASE.STARTING || karaokeRec.phase === REC_PHASE.RECORDING) return;
   const track = getKaraokeTrackElement();
   drawKaraokeMonitor(track ? (track.currentTime || 0) : 0, -1, -1);
 }
 
 // Enganchar una sola vez a los eventos del reproductor del karaoke. El
 // elemento es estático en index.html; el módulo se importa con el DOM listo.
-const karaokePreviewTrackEl = getKaraokeTrackElement();
-if (karaokePreviewTrackEl) {
-  karaokePreviewTrackEl.addEventListener("play", startKaraokePreviewLoop);
-  karaokePreviewTrackEl.addEventListener("pause", () => {
+const trackEl = getKaraokeTrackElement();
+if (trackEl) {
+  safeAdd(trackEl.id, "play", startKaraokePreviewLoop);
+  safeAdd(trackEl.id, "pause", () => {
     stopKaraokePreviewLoop();
     refreshKaraokePreviewOnce();
   });
-  karaokePreviewTrackEl.addEventListener("ended", () => {
+  safeAdd(trackEl.id, "ended", () => {
     stopKaraokePreviewLoop();
     refreshKaraokePreviewOnce();
   });
-  karaokePreviewTrackEl.addEventListener("seeked", refreshKaraokePreviewOnce);
+  safeAdd(trackEl.id, "seeked", refreshKaraokePreviewOnce);
 }
 
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
@@ -349,10 +405,13 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
       (seg.words || []).forEach(w => {
-        const x = dynLineX + (w.start - currentTime) * pixelsPerSecond;
+        const start = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : 0);
+        const end = Number.isFinite(w.end) ? w.end : (start + 0.35);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(currentTime)) return;
+        const x = dynLineX + (start - currentTime) * pixelsPerSecond;
         // Ancho real de la barra (start→end). Sin tope por segundos: solo se
         // recorta a la zona visible del pentagrama/canvas. Mínimo 2 px ≈ 11 ms.
-        const rawWidth = Math.max(2, (w.end - w.start) * pixelsPerSecond);
+        const rawWidth = Math.max(2, (end - start) * pixelsPerSecond);
         if (!Number.isFinite(x) || !Number.isFinite(rawWidth)) return;
         // Recorte geométrico (2026-12-18): antes, si el INICIO de la palabra ya
         // había pasado `pentagramStartX`, la barra se descartaba entera y una
@@ -372,10 +431,16 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
 
-        // Banda de tolerancia SOLO si la palabra tiene midi válido.
-        if (isActive && targetMidi !== null) {
-          const yT = midiToY(targetMidi + tol);
-          const yB = midiToY(targetMidi - tol);
+        // Banda de tolerancia: si hay MIDI válido, centrada en la nota objetivo.
+        // Si no hay MIDI (análisis falló), centrada en la posición de la barra
+        // con el ancho de tolerancia del pentagrama (E4).
+        if (isActive) {
+          const bandCenter = targetMidi !== null ? midiToY(targetMidi) : y;
+          // tol está en cents; 1 semitono = pHeight / (MAX_MIDI - MIN_MIDI)
+          const centsToPx = (pHeight / (MAX_MIDI - MIN_MIDI)) / 100;
+          const bandOffsetPx = Math.max(1, tol * centsToPx);
+          const yT = bandCenter - bandOffsetPx;
+          const yB = bandCenter + bandOffsetPx;
           const bandH = Math.max(2, yB - yT);
           ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
           ctx.fillRect(visibleLeft, yT, width, bandH);
@@ -420,16 +485,16 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.textAlign = "center";
         // "middle": el texto queda exactamente centrado verticalmente en la barra
         ctx.textBaseline = "middle";
-        // El texto se ancla al centro de la barra COMPLETA (no al tramo visible)
-        // y se recorta horizontalmente al tramo visible: así no invade palabras
-        // vecinas cuando la barra es más estrecha que su texto, y acompaña a la
-        // barra al salir por el borde izquierdo. El margen vertical evita cortar
-        // ascendentes/descendentes en regiones bajas (dúo).
+        // El texto se centra en el tramo VISIBLE de la barra (no en la barra
+        // completa) para que siga siendo legible cuando la palabra entra o sale
+        // por el borde izquierdo del canvas. Se recorta al tramo visible para
+        // no invadir palabras vecinas cuando la barra es más estrecha que su
+        // texto. El margen vertical evita cortar ascendentes/descendentes.
         ctx.save();
         ctx.beginPath();
         ctx.rect(visibleLeft, y - h / 2 - 6, width, h + 12);
         ctx.clip();
-        ctx.fillText(w.word || w.text || "", x + rawWidth / 2, y);
+        ctx.fillText(w.word || w.text || "", (visibleLeft + visibleRight) / 2, y);
         ctx.restore();
       });
     });
@@ -650,22 +715,28 @@ function drawLyricsBar(canvas, ctx, currentTime) {
 
   const seg = textSegments[currentIdx];
 
+  // Área de letra proporcional al alto del canvas (en vez de 100 px fijos) para
+  // no colapsar ni superponerse con el pentagrama si el contenedor cambia de
+  // tamaño (el canvas karaoke no tiene ResizeObserver propio).
+  const lyricH = Math.max(60, canvas.height * 0.14);
+  const lyricY = canvas.height - lyricH;
+
   ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
-  ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+  ctx.fillRect(0, lyricY, canvas.width, lyricH);
 
   // Texto de la línea actual: más grande y en amarillo
   ctx.textAlign = "center";
   ctx.fillStyle = "#facc15";
   ctx.font = "bold 30px Arial";
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(seg.text || "", canvas.width / 2, canvas.height - 65);
+  ctx.fillText(seg.text || "", canvas.width / 2, lyricY + lyricH * 0.35);
 
   // Siguiente línea (opcional: un poco de contexto)
   const next = textSegments[currentIdx + 1];
   if (next) {
     ctx.fillStyle = "#94a3b8";
     ctx.font = "italic 20px Arial";
-    ctx.fillText(next.text || "", canvas.width / 2, canvas.height - 25);
+    ctx.fillText(next.text || "", canvas.width / 2, lyricY + lyricH * 0.82);
   }
 }
 
@@ -751,7 +822,9 @@ function targetMidiAt(time, parte) {
   }
   if (!best) return null;
   const seg = best.seg;
-  let target = Number.isFinite(seg.midi) ? seg.midi : 60;
+  // P10: sin MIDI real no se inventa Do4 (60); se devuelve null y el frame no
+  // se evalúa en accumulateScore().
+  let target = Number.isFinite(seg.midi) ? seg.midi : null;
   if (Array.isArray(seg.words)) {
     for (const w of seg.words) {
       const ws = Number.isFinite(w.start) ? w.start : -1;
@@ -766,15 +839,21 @@ function targetMidiAt(time, parte) {
 }
 
 function accumulateScore(quien, time, freq) {
-  if (!(freq > 0)) return;
   const hit = targetMidiAt(time, quien);
-  if (!hit) return;
-  const tol = getPentagramTolerance();
-  const userMidi = Math.round(12 * Math.log2(freq / 440) + 69);
+  // P10: sin nota objetivo no se evalúa la afinación.
+  if (!hit || !Number.isFinite(hit.target)) return;
+  // La tolerancia está en CENTS (getPentagramTolerance devuelve 30 por defecto
+  // = ±0,3 semitonos). Antes se redondeaba la voz a semitono entero y se
+  // comparaba contra tol en semitonos (30 semitonos = casi siempre acierto).
+  const tolCents = getPentagramTolerance();
   let slot = scoreData[quien][hit.idx];
   if (!slot) slot = scoreData[quien][hit.idx] = { total: 0, ok: 0, text: textSegments[hit.idx]?.text || `Línea ${hit.idx + 1}` };
   slot.total++;
-  if (Math.abs(userMidi - hit.target) <= tol) slot.ok++;
+  // P10: dentro de una línea con nota, el silencio (freq <= 0) cuenta como
+  // fallo (evaluatePitchFrame devuelve null → no suma ok). Antes freq<=0 salía
+  // antes de sumar a total, así que el % solo medía frames con voz detectada.
+  const evaluation = evaluatePitchFrame(freq, hit.target, tolCents);
+  if (evaluation && evaluation.ok) slot.ok++;
   slot.text = textSegments[hit.idx]?.text || slot.text;
 }
 
@@ -1134,19 +1213,21 @@ async function applyVoiceCleanupToBlob(blob) {
 // Secuencia para que una publicación vieja (que termine después de una más
 // reciente) no pise la vista previa vigente.
 let previewCleanupSeq = 0;
-// M2: epoch por toma. discardKaraokeVoicePreview() lo incrementa; los onstop
-// capturan el valor al crear el recorder y, si cambió, la toma ya fue
-// descartada (cambio de tema / nuevo arranque): no deben resucitar blobs ni
-// re-habilitar "Mezclar". Ojo: NO usar previewCleanupSeq para esto — en dúo el
-// onstop de P1 llama a publishVoicePreview (que lo incrementa) y rompería el
-// chequeo del onstop de P2.
-let karaokeTakeEpoch = 0;
+// P16: la invalidación por toma usa karaokeRec.token (sustituye al antiguo
+// karaokeTakeEpoch): discardKaraokeVoicePreview() y abort() lo incrementan y
+// los onstop capturan el token al crear el recorder. No usar previewCleanupSeq
+// para esto: en dúo el onstop de P1 llama a publishVoicePreview (que lo
+// incrementa) y rompería el chequeo del onstop de P2.
 
 async function publishVoicePreview(blob, enableMix = true) {
   if (!blob) return; // MEJORA-1: no publicar vacío ni habilitar "Mezclar"
   const voicePlayer = $("karaokeVoicePlayer");
   if (!voicePlayer) return;
   const mySeq = ++previewCleanupSeq;
+  // K3: validar token de sesión al inicio y tras cada await para no publicar
+  // la vista previa de una toma ya descartada (abort / loadKaraokeSong / destroy).
+  const myToken = karaokeRec.token;
+  if (myToken !== karaokeRec.token) return;
   // La vista previa (voz sola) antes salía en crudo y sonaba hueca/"tubo";
   // ahora pasa por la MISMA cadena anti-tubo que mixKaraoke.
   let previewBlob = blob;
@@ -1155,7 +1236,7 @@ async function publishVoicePreview(blob, enableMix = true) {
   } catch (e) {
     console.warn("Vista previa sin limpieza anti-tubo (se usa el blob crudo):", e);
   }
-  if (mySeq !== previewCleanupSeq) return; // ya hay una publicación más reciente
+  if (mySeq !== previewCleanupSeq || myToken !== karaokeRec.token) return; // ya hay una publicación más reciente o la toma se descartó
   // MEJORA-1: habilitar "Mezclar" solo si esta publicación sigue vigente.
   const mixBtn = $("karaokeMixBtn");
   if (mixBtn) mixBtn.disabled = !enableMix;
@@ -1177,7 +1258,17 @@ async function publishVoicePreview(blob, enableMix = true) {
 // karaoke, "Mezclar" podía usar la voz vieja con la pista nueva.
 function discardKaraokeVoicePreview() {
   previewCleanupSeq++; // invalida cualquier publishVoicePreview en vuelo
-  karaokeTakeEpoch++; // M2: invalida los onstop de la toma descartada
+  // P16: si aún hay una toma activa (p. ej. cambio de tema mientras se
+  // finalizaba o el onstop se demoró más de 2 s), abortarla y limpiar sus
+  // recursos. Así ningún onstop/await tardío puede publicar la toma vieja
+  // sobre el tema nuevo ni dejar streams/contexto abiertos.
+  if (hayTomaActiva()) {
+    abort();
+    cleanup();
+  } else {
+    karaokeRec.token++; // M2: invalida callbacks de tomas ya descartadas
+    clearFinalizeWatchdog();
+  }
   revokePreviewUrl();
   const voicePlayer = $("karaokeVoicePlayer");
   if (voicePlayer) {
@@ -1192,14 +1283,8 @@ function discardKaraokeVoicePreview() {
   karaokeDuoP2Active = false;
   karaokeDuoCombined = false;
   clearMixResult();
-  // M3: no borrar el watchdog si aún hay recorders pendientes de onstop —
-  // era el único rescate posible de sus streams/contexto (si el onstop nunca
-  // llega, quedaban abiertos con el LED del mic encendido para siempre).
-  // (En startKaraokeRecording se limpia aparte, incondicionalmente.)
-  if (!karaokeMediaRecorder && !karaokeMediaRecorder2) clearFinalizeWatchdog();
   const mixBtn = $("karaokeMixBtn");
   if (mixBtn) mixBtn.disabled = true;
-  clearMixResult();
 }
 
 function duoStatus(text) {
@@ -1215,138 +1300,207 @@ function clearFinalizeWatchdog() {
   }
 }
 
-// K2/M7: helper único de cierre del contexto de captura (contexto + analizadores).
-// Llamar SOLO cuando no quede ningún MediaRecorder pendiente: cerrar el contexto
-// con un recorder finalizando puede truncar el blob (FIX #18).
-async function closeKaraokeCaptureCtx() {
-  const ctx = karaokePitchDetectionAudioCtx;
-  if (ctx && ctx.state !== "closed") {
-    try { await ctx.close(); } catch (e) {}
+// FIX #18: liberación idempotente de los streams del micrófono. Se invoca
+// desde cleanup() una vez que los blobs de voz ya están finalizados (onstop) o
+// inmediatamente cuando no hay recorder pendiente.
+function releaseKaraokeCaptureStreams() {
+  if (karaokeStream) {
+    try { karaokeStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    karaokeStream = null;
   }
-  // MEJORA-2: si mientras el cierre resolvía ya se creó un contexto nuevo
-  // (otra toma), no anular sus referencias.
-  if (karaokePitchDetectionAudioCtx === ctx) {
-    karaokePitchDetectionAudioCtx = null;
-    karaokePitchDetectionAnalyser = null;
-    karaokeSplitAnalyser2 = null;
+  if (karaokeStream2) {
+    try { karaokeStream2.getTracks().forEach(t => t.stop()); } catch (e) {}
+    karaokeStream2 = null;
   }
 }
+
+// P16/P9: abort() centraliza la invalidación y parada de los MediaRecorder
+// vivos (sustituye a abortMediaRecorders): incrementa el token para que
+// ningún await/onstop publique la toma abortada, desasocia handlers, detiene
+// los recorders y deja la máquina en idle. No libera streams/contexto: para
+// eso está cleanup(), que el llamador invoca cuando corresponde (p. ej.
+// catch/finally de startKaraokeRecording o destroyKaraoke).
+function abort() {
+  karaokeRec.token++;
+  const recs = [karaokeRec.recorders.p1, karaokeRec.recorders.p2];
+  karaokeRec.recorders.p1 = null;
+  karaokeRec.recorders.p2 = null;
+  window.karaokeMediaRecorder = null; // K5: solo referencia P1
+  karaokeDuoP2Active = false;
+  karaokeDuoCombined = false;
+  karaokeDuoProcessing = false;
+  for (const r of recs) {
+    if (!r) continue;
+    r.onstop = null;
+    r.onerror = null;
+    r.ondataavailable = null;
+    try {
+      if (r.state !== "inactive") r.stop();
+    } catch (e) {}
+  }
+  clearFinalizeWatchdog();
+  resolveBlobReady();
+  setRecPhase(REC_PHASE.IDLE);
+}
+
+// P16: ÚNICA función de limpieza de recursos de captura (streams de mic,
+// AudioContext de análisis, watchdog, promesa de blob y fase). Idempotente:
+// puede llamarse repetidamente desde reintentos, onstop, watchdog o errores.
+// No debe invocarse mientras quede un MediaRecorder pendiente de onstop
+// (FIX #18: cerrar antes truncaría el blob final): primero hay que drenarlo o
+// abortarlo con abort().
+function cleanup() {
+  clearFinalizeWatchdog();
+  releaseKaraokeCaptureStreams();
+  const ctx = karaokePitchDetectionAudioCtx;
+  // Anular referencias ANTES del close async: si mientras tanto arranca otra
+  // toma con un contexto nuevo, este cleanup ya no lo toca (MEJORA-2).
+  karaokePitchDetectionAudioCtx = null;
+  karaokePitchDetectionAnalyser = null;
+  karaokeSplitAnalyser2 = null;
+  if (ctx && ctx.state !== "closed") {
+    try {
+      const cierre = ctx.close();
+      if (cierre && typeof cierre.catch === "function") cierre.catch(() => {});
+    } catch (e) {}
+  }
+  karaokeAudioController = null;
+  karaokeDuoP2Active = false;
+  karaokeDuoProcessing = false;
+  karaokeLoopBusy = false;
+  // Si el monitoreo había atenuado la pista, restaurar su volumen al cerrar
+  // (p. ej. aborto de un arranque a mitad). En un stop normal ya lo hizo
+  // finishStopUi() y karaokeMonitorOn es false.
+  if (karaokeMonitorOn) {
+    const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+    if (track) { try { track.volume = 0.5; } catch (e) {} }
+    karaokeMonitorOn = false;
+  }
+  resolveBlobReady();
+  setRecPhase(REC_PHASE.IDLE);
+  setKaraokeStartEnabled(true);
+  resolveKaraokeStop(); // K1/K2: resolver la promesa de stopKaraokeRecording()
+}
+
+let karaokeDuoProcessing = false;
 
 // En dúo, la vista previa final se publica cuando AMBOS recorders entregaron
 // su blob; ahí se combinan con balance automático y ese combinado es lo que
 // luego usa mixKaraoke. Si P2 nunca arrancó, se publica P1 para no perderlo.
 async function tryFinalizeDuoVoice() {
   if (!karaokeDuoSplitMode) return;
-  if (karaokeMediaRecorder || karaokeMediaRecorder2) return;
-  if (karaokeDuoCombined) return;
-  // Dúo parcial: si solo llegó P2, publicarla como fallback con aviso.
-  if (!karaokeRecordedBlob && karaokeRecordedBlob2) {
-    clearFinalizeWatchdog();
-    karaokeRecordedBlob = karaokeRecordedBlob2;
-    karaokeDuoCombined = true;
-    duoStatus(`⚠️ Solo llegó la voz P2 (${karaokeRecordedBlob2.size} bytes). Revisa el mic 1 en Config. Escúchala abajo.`);
-    publishVoicePreview(karaokeRecordedBlob2);
-    releaseKaraokeCaptureStreams();
-    await closeKaraokeCaptureCtx(); // M7: esta rama temprana también debe cerrar el ctx
-    return;
-  }
-  if (!karaokeRecordedBlob) return;
-  if (!karaokeDuoP2Active || !karaokeRecordedBlob2) {
-    // P2 no aportó audio: se publica P1 con aviso en vez de silencio total.
-    clearFinalizeWatchdog();
-    karaokeDuoCombined = true;
-    duoStatus(`⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Revisa el mic 2 en Config. Escúchala abajo.`);
-    publishVoicePreview(karaokeRecordedBlob);
-    releaseKaraokeCaptureStreams();
-    await closeKaraokeCaptureCtx(); // M7: esta rama temprana también debe cerrar el ctx
-    return;
-  }
-  // BUG-A: capturar sesión y blobs en locales. combineDuoVoiceBlobs() hace
-  // awaits largos (decode + render offline); si mientras tanto se cambia de
-  // tema o se inicia otra toma (karaokeStartSession cambia y discard limpia
-  // los blobs), esta finalización tardía no debe resucitar la toma vieja ni
-  // cerrar los recursos de la sesión nueva.
-  const sesion = karaokeStartSession;
-  const blobP1 = karaokeRecordedBlob;
-  const blobP2 = karaokeRecordedBlob2;
+  // P16: solo tiene sentido mientras la máquina está deteniendo una toma.
+  if (karaokeRec.phase !== REC_PHASE.STOPPING) return;
+  if (karaokeRec.recorders.p1 || karaokeRec.recorders.p2) return;
+  if (karaokeDuoCombined || karaokeDuoProcessing) return;
+  const myToken = karaokeRec.token;
+  karaokeDuoProcessing = true;
+  let finalizada = false;
   try {
-    const combinado = await combineDuoVoiceBlobs(blobP1, blobP2);
-    if (sesion !== karaokeStartSession) return;
-    karaokeRecordedBlob = combinado;
-    karaokeDuoCombined = true;
-    clearFinalizeWatchdog();
-    duoStatus(`✅ Dúo listo: P1+P2 combinadas (${combinado.size} bytes). Escucha tu voz abajo.`);
-    publishVoicePreview(combinado);
-  } catch (err) {
-    if (sesion !== karaokeStartSession) return;
-    console.error("No se pudieron combinar las voces del dúo:", err);
-    karaokeDuoCombined = true;
-    clearFinalizeWatchdog();
-    duoStatus(`⚠️ No se pudieron combinar; se publica la voz P1 (${blobP1.size} bytes).`);
-    publishVoicePreview(blobP1);
+    // Dúo parcial: si solo llegó P2, publicarla como fallback con aviso.
+    if (!karaokeRecordedBlob && karaokeRecordedBlob2) {
+      karaokeRecordedBlob = karaokeRecordedBlob2;
+      karaokeDuoCombined = true;
+      finalizada = true;
+      duoStatus(`⚠️ Solo llegó la voz P2 (${karaokeRecordedBlob2.size} bytes). Revisa el mic 1 en Config. Escúchala abajo.`);
+      publishVoicePreview(karaokeRecordedBlob2);
+      return;
+    }
+    if (!karaokeRecordedBlob) return;
+    if (!karaokeDuoP2Active || !karaokeRecordedBlob2) {
+      // P2 no aportó audio: se publica P1 con aviso en vez de silencio total.
+      karaokeDuoCombined = true;
+      finalizada = true;
+      duoStatus(`⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Revisa el mic 2 en Config. Escúchala abajo.`);
+      publishVoicePreview(karaokeRecordedBlob);
+      return;
+    }
+    // BUG-A/P16: capturar token y blobs en locales. combineDuoVoiceBlobs()
+    // hace awaits largos (decode + render offline); si mientras tanto se
+    // cambia de tema o se inicia otra toma (token distinto), esta finalización
+    // tardía no debe resucitar la toma vieja ni limpiar recursos de la nueva.
+    const blobP1 = karaokeRecordedBlob;
+    const blobP2 = karaokeRecordedBlob2;
+    try {
+      const combinado = await combineDuoVoiceBlobs(blobP1, blobP2);
+      if (myToken !== karaokeRec.token) return;
+      karaokeRecordedBlob = combinado;
+      karaokeDuoCombined = true;
+      finalizada = true;
+      duoStatus(`✅ Dúo listo: P1+P2 combinadas (${combinado.size} bytes). Escucha tu voz abajo.`);
+      publishVoicePreview(combinado);
+    } catch (err) {
+      if (myToken !== karaokeRec.token) return;
+      console.error("No se pudieron combinar las voces del dúo:", err);
+      karaokeDuoCombined = true;
+      finalizada = true;
+      duoStatus(`⚠️ No se pudieron combinar; se publica la voz P1 (${blobP1.size} bytes).`);
+      publishVoicePreview(blobP1);
+    }
+  } finally {
+    if (myToken === karaokeRec.token) {
+      karaokeDuoProcessing = false;
+      if (finalizada) cleanup();
+    }
   }
-  releaseKaraokeCaptureStreams();
-  // H19: cerrar el contexto de captura al finalizar el dúo.
-  await closeKaraokeCaptureCtx();
 }
 
 // Watchdog: si tras Detener un onstop no llega (navegador/timing), publicar
 // lo que haya en vez de dejar al usuario sin voz y sin mensaje.
 function scheduleFinalizeWatchdog() {
   clearFinalizeWatchdog();
+  const myToken = karaokeRec.token;
   karaokeFinalizeTimeout = setTimeout(() => {
     karaokeFinalizeTimeout = null;
+    if (myToken !== karaokeRec.token) return;
+    if (karaokeRec.phase !== REC_PHASE.STOPPING) return;
     if (karaokeDuoCombined) return;
-    // M3: comprobar ESTADO y no referencia. Si stop() se ejecutó pero el
-    // onstop nunca llega (el caso exacto para el que existe este watchdog),
-    // el recorder queda con estado "inactive" y la referencia no se anula
-    // nunca: con el chequeo viejo el callback salía sin rescatar Y sin
-    // re-armarse → streams/ctx del mic abiertos para siempre.
-    const pendiente = (r) => r && r.state !== "inactive";
-    if (pendiente(karaokeMediaRecorder) || pendiente(karaokeMediaRecorder2)) return;
-    // No rescatar recursos mientras otra toma está en pleno arranque.
-    if (karaokeStartInFlight) return;
+    // H8/K6: si P2 sigue activo y puede llegar su blob, reprogramar con tope
+    // de reintentos (~40 s) para no crear un timer infinito.
+    if (karaokeDuoSplitMode && karaokeDuoP2Active && !karaokeRecordedBlob2) {
+      karaokeWatchdogReintentos++;
+      if (karaokeWatchdogReintentos <= 5) {
+        scheduleFinalizeWatchdog();
+        return;
+      }
+    }
+    // P16: rescate — el onstop no llegó. Desasociar y detener lo que quede
+    // pendiente para que ningún callback tardío pueda publicar o limpiar dos
+    // veces, y cerrar la toma con los blobs ya recibidos.
+    const recs = [karaokeRec.recorders.p1, karaokeRec.recorders.p2];
+    karaokeRec.recorders.p1 = null;
+    karaokeRec.recorders.p2 = null;
+    window.karaokeMediaRecorder = null; // K5: solo referencia P1
+    for (const r of recs) {
+      if (!r) continue;
+      r.onstop = null;
+      r.onerror = null;
+      r.ondataavailable = null;
+      try { r.stop(); } catch (e) {}
+    }
     // K1: modo no-dúo — SOLO rescate (nunca republicar): si no llegó el blob,
-    // liberar streams/contexto y avisar; si llegó, el onstop ya lo hizo todo.
+    // avisar; si llegó, el onstop ya lo hizo todo. cleanup() cierra recursos.
     if (!karaokeDuoSplitMode) {
       if (!karaokeRecordedBlob) {
         duoStatus("❌ No llegó ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y envíame lo que salga.");
-        releaseKaraokeCaptureStreams();
-        closeKaraokeCaptureCtx();
       }
+      cleanup();
       return;
-    }
-    // H8: si P2 sigue activo y puede llegar, no degradar a P1; reprogramar.
-    // K6: con tope de reintentos (~40 s) para no crear un timer infinito.
-    if (karaokeDuoP2Active && !karaokeRecordedBlob2) {
-      karaokeWatchdogReintentos++;
-      if (karaokeWatchdogReintentos <= 5) {
-        karaokeFinalizeTimeout = setTimeout(scheduleFinalizeWatchdog, 8000);
-        return;
-      }
-      // K6: tope agotado — P2 nunca respondió: degradar publicando P1.
-      if (karaokeRecordedBlob) {
-        karaokeDuoCombined = true;
-        duoStatus(`⚠️ P2 no respondió tras ${(karaokeWatchdogReintentos) * 8} s; se publica la voz P1 (${karaokeRecordedBlob.size} bytes).`);
-        publishVoicePreview(karaokeRecordedBlob);
-        releaseKaraokeCaptureStreams();
-        closeKaraokeCaptureCtx();
-        return;
-      }
-      // Ni siquiera P1 llegó: cae al rescate "no llegó nada" de abajo.
     }
     // H8: si ambos blobs llegaron pero no se combinaron, intentar combinar.
     if (karaokeRecordedBlob && karaokeRecordedBlob2 && !karaokeDuoCombined) {
       tryFinalizeDuoVoice();
       return;
     }
-    // Dúo parcial: solo P1 y P2 no está activo.
-    if (karaokeRecordedBlob && !karaokeRecordedBlob2 && !karaokeDuoP2Active) {
+    // K6: tope agotado — P2 nunca respondió: degradar publicando P1.
+    if (karaokeRecordedBlob && !karaokeRecordedBlob2) {
       karaokeDuoCombined = true;
-      duoStatus(`⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Escúchala abajo; revisa el mic 2.`);
+      const motivo = karaokeDuoP2Active
+        ? `⚠️ P2 no respondió tras ${karaokeWatchdogReintentos * 8} s; se publica la voz P1 (${karaokeRecordedBlob.size} bytes).`
+        : `⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Escúchala abajo; revisa el mic 2.`;
+      duoStatus(motivo);
       publishVoicePreview(karaokeRecordedBlob);
-      releaseKaraokeCaptureStreams();
-      closeKaraokeCaptureCtx();
+      cleanup();
       return;
     }
     // Dúo parcial: solo P2.
@@ -1355,16 +1509,12 @@ function scheduleFinalizeWatchdog() {
       karaokeRecordedBlob = karaokeRecordedBlob2;
       duoStatus(`⚠️ Solo llegó la voz P2 (${karaokeRecordedBlob2.size} bytes). Escúchala abajo; revisa el mic 1.`);
       publishVoicePreview(karaokeRecordedBlob2);
-      releaseKaraokeCaptureStreams();
-      closeKaraokeCaptureCtx();
+      cleanup();
       return;
     }
-    // No llegó nada: liberar streams y avisar (modo dúo y no-dúo).
-    if (!karaokeRecordedBlob) {
-      duoStatus("❌ No llegó ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y envíame lo que salga.");
-      releaseKaraokeCaptureStreams();
-      closeKaraokeCaptureCtx();
-    }
+    // No llegó nada: limpiar y avisar (modo dúo y no-dúo).
+    duoStatus("❌ No llegó ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y envíame lo que salga.");
+    cleanup();
   }, 8000);
 }
 
@@ -1390,73 +1540,139 @@ function abortKaraokeStartError() {
   return e;
 }
 
+// P16: error de configuración ya explicado al usuario (mismo dispositivo en
+// ambos mics, etc.). El catch limpia recursos pero no duplica el mensaje.
+function karaokeHandledStartError() {
+  const e = new Error("Inicio de karaoke cancelado por configuración.");
+  e.karaokeHandled = true;
+  return e;
+}
+
+// P16: pide stop() al recorder del slot. Devuelve true si queda pendiente de
+// su onstop (aunque su .state ya figure "inactive": varios navegadores lo
+// cambian en cuanto stop() retorna). Solo suelta el slot si stop() lanza.
+function requestRecorderStop(slot) {
+  const r = karaokeRec.recorders[slot];
+  if (!r) return false;
+  try {
+    if (r.state !== "inactive") r.stop();
+    return true;
+  } catch (e) {
+    console.warn(`No se pudo detener MediaRecorder ${slot}:`, e);
+    r.onstop = null;
+    r.onerror = null;
+    r.ondataavailable = null;
+    karaokeRec.recorders[slot] = null;
+    return false;
+  }
+}
+
+// P16: efectos de UI/comunes de pasar a stopping (pausa de pista, indicadores,
+// estado y puntaje). Compartido por stopKaraokeRecording() y por el rescate
+// cuando un recorder se detiene solo en plena grabación. No toca recorders ni
+// recursos: eso lo deciden stopKaraokeRecording()/cleanup().
+function finishStopUi() {
+  karaokeLoopBusy = false;
+  const duoIndicator = $("karaokeDuoIndicator");
+  if (duoIndicator) duoIndicator.style.display = "none";
+  const soloMicIndicator = $("karaokeSoloMicIndicator");
+  if (soloMicIndicator) soloMicIndicator.style.display = "none";
+
+  const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+  if (track) {
+    try { track.pause(); } catch (e) {}
+    // Restaurar el volumen de la pista si el monitoreo lo había atenuado.
+    if (karaokeMonitorOn) track.volume = 0.5;
+  }
+  karaokeMonitorOn = false;
+
+  const scoreTxt = renderScoreboard();
+  const statusEl = $("karaokeStatus");
+  if (statusEl) {
+    statusEl.textContent = scoreTxt
+      ? `⏹️ Grabación detenida. ${scoreTxt}. Escucha tu voz abajo.`
+      : "⏹️ Grabación detenida. Escucha tu voz abajo.";
+  }
+  console.log("🛑 Grabación de karaoke detenida.");
+}
+
+// P16: el recorder P1 se detuvo solo en plena grabación (error del dispositivo,
+// pista cerrada, etc.). Su slot y su blob ya están resueltos en el onstop;
+// cerrar la toma igual que un stop normal sin volver a tocar ese recorder.
+function finalizeUnexpectedRecorderStop() {
+  setRecPhase(REC_PHASE.STOPPING);
+  karaokeLoopSession++;
+  if (karaokePitchLoopRafId) {
+    cancelAnimationFrame(karaokePitchLoopRafId);
+    karaokePitchLoopRafId = null;
+  }
+  const pendingB = requestRecorderStop("p2");
+  window.karaokeMediaRecorder = null; // K5: solo referencia P1
+  finishStopUi();
+  if (karaokeDuoSplitMode) {
+    // El watchdog cubre una espera larga de P2 y el caso sin blobs
+    // (tryFinalizeDuoVoice retorna sin finalizar; cleanup() lo cancela si ya
+    // quedó finalizada).
+    karaokeWatchdogReintentos = 0;
+    scheduleFinalizeWatchdog();
+    if (!pendingB) tryFinalizeDuoVoice();
+    return;
+  }
+  if (pendingB) {
+    karaokeWatchdogReintentos = 0;
+    scheduleFinalizeWatchdog();
+  } else {
+    cleanup();
+  }
+}
+
 export async function startKaraokeRecording() {
-  if (karaokeStartInFlight) return;
-  karaokeStartInFlight = true;
+  // P16: transición idempotente idle → starting. Si ya hay una toma en curso
+  // (starting/recording/stopping), un segundo clic no hace nada.
+  if (karaokeRec.phase !== REC_PHASE.IDLE) return;
+
+  let track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+  if (!track || !track.src) {
+    toast("Primero selecciona un karaoke desde la Biblioteca.", "warn");
+    return;
+  }
+
+  // Toma nueva: invalida cualquier resto de la toma anterior (recorders,
+  // streams/contexto, watchdog, token y vista previa) antes de capturar el
+  // token de este intento.
+  abort();
+  cleanup();
+  discardKaraokeVoicePreview();
+  const myToken = ++karaokeRec.token;
+  setRecPhase(REC_PHASE.STARTING);
+  const isCurrentToken = () => myToken === karaokeRec.token;
+
   // El loop de preview deja de pintar en cuanto empieza el arranque: durante
   // la toma (y el priming de la pista) dibuja `programarLoop()` con pitch real.
   stopKaraokePreviewLoop();
   // K6: contador del watchdog limpio en cada arranque (una toma nueva no debe
   // heredar los reintentos agotados de una toma anterior degradada).
   karaokeWatchdogReintentos = 0;
-  // FIX: declarado FUERA del try para que el catch pueda usarlo sin
-  // ReferenceError (rompía la limpieza cuando getUserMedia fallaba).
-  let track = null;
+  // FIX #9: muerte de la cadena rAF anterior y botón Iniciar bloqueado.
+  karaokeLoopSession++;
+  if (karaokePitchLoopRafId) {
+    cancelAnimationFrame(karaokePitchLoopRafId);
+    karaokePitchLoopRafId = null;
+  }
+  setKaraokeStartEnabled(false);
+
+  resetBlobReadyPromise();
+  duoPitchTurn = 0;
+  scoreData = { P1: [], P2: [] };
+  const scoreBoxAtStart = $("karaokeScore");
+  if (scoreBoxAtStart) { scoreBoxAtStart.innerHTML = ""; scoreBoxAtStart.style.display = "none"; }
+
+  // Durante una grabación nueva no hay voz lista; se habilita "Mezclar"
+  // recién cuando el onstop construye el blob (FIX #18).
+  const mixBtnAtStart = $("karaokeMixBtn");
+  if (mixBtnAtStart) mixBtnAtStart.disabled = true;
+
   try {
-    track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-    if (!track || !track.src) {
-      toast("Primero selecciona un karaoke desde la Biblioteca.", "warn");
-      return;
-    }
-
-    // FIX #9/#14: sesión de inicio + muerte de la cadena rAF anterior.
-    ++karaokeStartSession;
-    const sesionInicio = karaokeStartSession;
-    karaokeLoopSession++;
-    if (karaokePitchLoopRafId) {
-      cancelAnimationFrame(karaokePitchLoopRafId);
-      karaokePitchLoopRafId = null;
-    }
-    // FIX #9: mientras arranca/graba, "Iniciar" queda deshabilitado (evita el
-    // doble clic que descartaba la toma en curso y duplicaba el bucle).
-    setKaraokeStartEnabled(false);
-
-    if (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") {
-      // FIX #18: este recorder queda descartado (nueva sesión). Al no ser ya
-      // la sesión actual, su onstop no debe publicar blob ni tocar streams.
-      karaokeMediaRecorder.onstop = null;
-      try { karaokeMediaRecorder.stop(); } catch (e) {}
-    }
-    if (karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive") {
-      karaokeMediaRecorder2.onstop = null;
-      try { karaokeMediaRecorder2.stop(); } catch (e) {}
-    }
-    karaokeMediaRecorder2 = null;
-    // Invalida la toma anterior completa: blob, preview en vuelo y mezcla.
-    discardKaraokeVoicePreview();
-    // M3: al arrancar una toma nueva, cualquier watchdog de la anterior queda
-    // obsoleto (si no, podría "rescatar" liberando los streams de ESTA toma).
-    clearFinalizeWatchdog();
-    resetBlobReadyPromise();
-    duoPitchTurn = 0;
-    scoreData = { P1: [], P2: [] };
-    const scoreBoxAtStart = $("karaokeScore");
-    if (scoreBoxAtStart) { scoreBoxAtStart.innerHTML = ""; scoreBoxAtStart.style.display = "none"; }
-
-    // Durante una grabación nueva no hay voz lista; se habilita "Mezclar"
-    // recién cuando el onstop construye el blob (FIX #18).
-    const mixBtnAtStart = $("karaokeMixBtn");
-    if (mixBtnAtStart) mixBtnAtStart.disabled = true;
-
-    if (karaokePitchDetectionAudioCtx) {
-      try { karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-      karaokePitchDetectionAudioCtx = null;
-    }
-    karaokePitchDetectionAnalyser = null;
-    karaokeSplitAnalyser2 = null;
-    if (karaokeStream) { karaokeStream.getTracks().forEach(t => t.stop()); karaokeStream = null; }
-    if (karaokeStream2) { karaokeStream2.getTracks().forEach(t => t.stop()); karaokeStream2 = null; }
-
     const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
 
     // FIX (K1): reproducir la pista ANTES de pedir el micrófono, dentro del
@@ -1468,20 +1684,24 @@ export async function startKaraokeRecording() {
     try {
       track.volume = 0;
       await track.play();
+      // P16: si el arranque fue abortado mientras play() resolvía, no tocar
+      // la pista (pudo empezar otra toma con su propio priming/play).
+      if (!isCurrentToken()) throw abortKaraokeStartError();
       track.pause();
       track.currentTime = 0;
       track.volume = 0.5;
     } catch (e) {
+      if (e && e.karaokeAbort) throw e;
       trackPlaybackFailed = true;
       console.warn("No se pudo reproducir la pista:", e);
     }
-    if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
+    if (!isCurrentToken()) throw abortKaraokeStartError();
 
     karaokePitchDetectionAudioCtx = new AudioContextCtor();
     if (karaokePitchDetectionAudioCtx.state === "suspended") {
       await karaokePitchDetectionAudioCtx.resume();
     }
-    if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
+    if (!isCurrentToken()) throw abortKaraokeStartError();
 
     const mic1 = getSelectedMicId(1);
     const mic2 = getSelectedMicId(2); // Siempre abrir el mic 2 si hay dispositivo en Config
@@ -1490,25 +1710,26 @@ export async function startKaraokeRecording() {
     // hardware (típico con jacks 3.5 compartidos) el segundo getUserMedia
     // falla o devuelve el mismo dispositivo duplicado.
     if (karaokeDuoSplitMode && mic1 && mic2 && mic1 === mic2) {
-      if (track) { try { track.pause(); } catch (e) {} }
-      try { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-      karaokePitchDetectionAudioCtx = null;
       const statusEl = $("karaokeStatus");
       if (statusEl) statusEl.textContent = "⚠️ Elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2) para el dúo.";
       toast("⚠️ Para el dúo elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2).");
-      karaokeRecordingActive = false;
-      setKaraokeStartEnabled(true);
-      return;
+      throw karaokeHandledStartError();
     }
 
     const mic1Result = await requestMicStream(mic1);
+    if (!isCurrentToken()) {
+      if (mic1Result && mic1Result.stream) {
+        try { mic1Result.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      }
+      throw abortKaraokeStartError();
+    }
     if (mic1Result.error) {
       // C4: sin mic se aborta el arranque; el catch de abajo hace la limpieza.
       throw mic1Result.error;
     }
     karaokeStream = mic1Result.stream;
     logStreamInfo("Mic 1 abierto", karaokeStream);
-    if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
+    if (!isCurrentToken()) throw abortKaraokeStartError();
 
     // Abrir el mic 2 si hay dispositivo seleccionado en Config (no solo en dúo).
     // Así dos usuarios pueden cantar juntos sobre una misma canción sin usar
@@ -1516,10 +1737,16 @@ export async function startKaraokeRecording() {
     if (mic2) {
       try {
         const mic2Result = await requestMicStream(mic2);
+        if (!isCurrentToken()) {
+          if (mic2Result && mic2Result.stream) {
+            try { mic2Result.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          }
+          throw abortKaraokeStartError();
+        }
         if (mic2Result.error) throw mic2Result.error;
         karaokeStream2 = mic2Result.stream;
         logStreamInfo("Mic 2 abierto", karaokeStream2);
-        if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
+        if (!isCurrentToken()) throw abortKaraokeStartError();
 
         // Verificar que no sean el mismo dispositivo (p.ej. jack 3.5
         // compartido devolvería el mismo mic dos veces → la misma señal
@@ -1530,19 +1757,10 @@ export async function startKaraokeRecording() {
         if (label1 && label2 && label1 === label2) {
           console.error("🎤🎤 Mic 1 y Mic 2 son el mismo dispositivo:", label1);
           if (karaokeDuoSplitMode) {
-            if (karaokeStream) { karaokeStream.getTracks().forEach(t => t.stop()); karaokeStream = null; }
-            if (karaokeStream2) { karaokeStream2.getTracks().forEach(t => t.stop()); karaokeStream2 = null; }
-            if (track) { try { track.pause(); } catch (e) {} }
-            try { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-            karaokePitchDetectionAudioCtx = null;
-            karaokePitchDetectionAnalyser = null;
-            karaokeSplitAnalyser2 = null;
             const statusEl = $("karaokeStatus");
             if (statusEl) statusEl.textContent = "⚠️ Ambos mics abrieron el mismo dispositivo. Usa dos micrófonos distintos en Config.";
             toast("⚠️ Mic 1 y Mic 2 abrieron el MISMO dispositivo (" + label1 + "). Para el dúo necesitas dos micrófonos distintos.");
-            karaokeRecordingActive = false;
-            setKaraokeStartEnabled(true);
-            return;
+            throw karaokeHandledStartError();
           }
           // Modo solista: no se aborta la toma; se descarta el mic 2 duplicado
           // (mismo patrón que el catch de abajo) para no sumar la señal dos veces.
@@ -1551,22 +1769,18 @@ export async function startKaraokeRecording() {
           toast("⚠️ Mic 2 abrió el mismo dispositivo que Mic 1: se graba solo con Mic 1.", "warn");
         }
       } catch (err2) {
-        // Aborto por cambio de pestaña: no es un fallo del micrófono.
-        if (err2 && err2.karaokeAbort) throw err2;
+        // Un await de requestMicStream pudo ser invalidado mientras esperaba.
+        if (myToken !== karaokeRec.token) throw abortKaraokeStartError();
+        // Aborto por cambio de pestaña o error de configuración ya explicado.
+        if (err2 && (err2.karaokeAbort || err2.karaokeHandled)) throw err2;
         console.error("No se pudo abrir el segundo micrófono:", err2);
 
         // En dúo el mic 2 es obligatorio: se aborta como antes.
         if (karaokeDuoSplitMode) {
-          if (karaokeStream) { karaokeStream.getTracks().forEach(t => t.stop()); karaokeStream = null; }
-          if (track) { try { track.pause(); } catch (e) {} }
-          try { karaokePitchDetectionAudioCtx && await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-          karaokePitchDetectionAudioCtx = null;
           const statusEl = $("karaokeStatus");
           if (statusEl) statusEl.textContent = "❌ No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
           toast("❌ No se pudo abrir el micrófono 2. Revisa en Config que esté conectado y permitido.");
-          karaokeRecordingActive = false;
-          setKaraokeStartEnabled(true);
-          return;
+          throw karaokeHandledStartError();
         }
 
         // Modo solista: el mic 2 es opcional. Si falla, se sigue grabando con
@@ -1658,154 +1872,158 @@ export async function startKaraokeRecording() {
 
     karaokeAudioController = getAudioController();
 
+    // FIX #18: chunks POR SESIÓN. Si un recorder viejo (p.ej. de un
+    // "Volver a intentar") dispara su onstop DESPUÉS de iniciar una sesión
+    // nueva, no debe leer ni mezclarse con los chunks de la sesión nueva.
+    karaokeChunks = [];
+    karaokeChunks2 = [];
+    karaokeRecordedBlob2 = null;
+    karaokeDuoP2Active = false;
+    karaokeDuoCombined = false;
+    const sessionChunks = karaokeChunks;
+    let recorder = null;
     try {
-      // FIX #18: chunks POR SESIÓN. Si un recorder viejo (p.ej. de un
-      // "Volver a intentar") dispara su onstop DESPUÉS de iniciar una sesión
-      // nueva, no debe leer ni mezclarse con los chunks de la sesión nueva.
-      karaokeChunks = [];
-      karaokeChunks2 = [];
-      karaokeRecordedBlob2 = null;
-      karaokeDuoP2Active = false;
-      karaokeDuoCombined = false;
-      const sessionChunks = karaokeChunks;
-      // M2: epoch vigente al crear el recorder (capturado por los onstop).
-      const epochAlCrear = karaokeTakeEpoch;
-      karaokeMediaRecorder = new MediaRecorder(streamParaGrabar);
-      window.karaokeMediaRecorder = karaokeMediaRecorder;
-      const recorder = karaokeMediaRecorder;
-      karaokeMediaRecorder.ondataavailable = (e) => {
+      recorder = new MediaRecorder(streamParaGrabar);
+      karaokeRec.recorders.p1 = recorder;
+      window.karaokeMediaRecorder = recorder; // K5: solo referencia P1
+      recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) sessionChunks.push(e.data);
       };
-      karaokeMediaRecorder.onerror = (e) => {
+      recorder.onerror = (e) => {
         console.error("🎤 Error en MediaRecorder P1:", e?.error || e);
       };
-      karaokeMediaRecorder.onstop = async () => {
+      recorder.onstop = () => {
         // FIX #18: el blob de la voz solo está completo AQUÍ (evento async
-        // tras stop()). Por eso liberamos los tracks del micrófono en este
-        // punto y NO en stopKaraokeRecording(): si se paran antes, Chrome
-        // puede entregar un chunk final vacío y la voz "no se graba"
-        // (karaokeRecordedBlob queda null → "primero canta").
-        // Solo actúa si ESTE recorder sigue siendo el actual (un onstop
-        // tardío de un "Volver a intentar" no debe pisar la sesión nueva).
-        if (karaokeMediaRecorder !== recorder) return;
-        // M2: si la toma fue descartada mientras terminaba (cambio de tema /
-        // arranque nuevo), NO resucitar blobs viejos ni re-habilitar "Mezclar".
-        if (epochAlCrear !== karaokeTakeEpoch) {
-          if (karaokeMediaRecorder === recorder) karaokeMediaRecorder = null;
-          window.karaokeMediaRecorder = null;
-          if (karaokeBlobReadyResolve) { karaokeBlobReadyResolve(); karaokeBlobReadyResolve = null; }
-          // Liberar solo si no hay un arranque en vuelo usando ya esos recursos.
-          if (!karaokeStartInFlight) {
-            releaseKaraokeCaptureStreams();
-            if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
-              try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-              karaokePitchDetectionAudioCtx = null;
-              karaokePitchDetectionAnalyser = null;
-              karaokeSplitAnalyser2 = null;
-            }
-            if (!karaokeMediaRecorder && !karaokeMediaRecorder2) clearFinalizeWatchdog();
-          }
+        // tras stop()). Por eso la liberación de streams/contexto ocurre en
+        // cleanup() (o tras combinar en dúo), nunca antes del onstop: si se
+        // paran antes, Chrome puede entregar un chunk final vacío y la voz
+        // "no se graba" (karaokeRecordedBlob queda null → "primero canta").
+        // Solo actúa si ESTE recorder sigue siendo el actual del slot.
+        if (karaokeRec.recorders.p1 !== recorder) return;
+        karaokeRec.recorders.p1 = null;
+        if (window.karaokeMediaRecorder === recorder) window.karaokeMediaRecorder = null; // K5: solo referencia P1
+        // M2/P16: si la toma fue descartada/abortada (token distinto), NO
+        // resucitar blobs viejos ni re-habilitar "Mezclar".
+        if (!isCurrentToken()) return;
+        if (karaokeRec.phase === REC_PHASE.STARTING) {
+          // El recorder se detuvo antes de terminar el arranque: abortar el
+          // intento; el próximo await del start verá el token invalidado.
+          abort();
+          cleanup();
           return;
         }
         if (sessionChunks.length) {
           karaokeRecordedBlob = new Blob(sessionChunks, { type: recorder.mimeType || "audio/webm" });
           console.log("🎤 Voz P1 finalizada:", sessionChunks.length, "chunks,", karaokeRecordedBlob.size, "bytes, mime:", recorder.mimeType || "audio/webm");
-          if (karaokeBlobReadyResolve) { karaokeBlobReadyResolve(); karaokeBlobReadyResolve = null; }
+          resolveBlobReady();
           if (!karaokeDuoSplitMode) {
             publishVoicePreview(karaokeRecordedBlob);
-            releaseKaraokeCaptureStreams();
-            // H19: cerrar el contexto de captura ahora que el blob P1 está finalizado.
-            if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
-              try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-              karaokePitchDetectionAudioCtx = null;
-              karaokePitchDetectionAnalyser = null;
-              karaokeSplitAnalyser2 = null;
-            }
           } else {
             // Vista previa temporal de P1 (sin habilitar Mezclar): si P2
             // falla, el usuario al menos escucha esta voz con su aviso.
             publishVoicePreview(karaokeRecordedBlob, false);
             const statusEl = $("karaokeStatus");
             if (statusEl) statusEl.textContent = "🎤 Voz P1 lista… esperando la voz P2 para combinar.";
-            // B1: llamada muerta eliminada. tryFinalizeDuoVoice() se ejecuta
-            // realmente tras karaokeMediaRecorder = null (línea posterior).
           }
         } else {
           console.warn("🎤 No se capturaron chunks de voz P1 (grabación muy corta o chunk final vacío).");
         }
-        karaokeMediaRecorder = null;
-        window.karaokeMediaRecorder = null;
-        if (!karaokeDuoSplitMode) {
-          releaseKaraokeCaptureStreams();
-          // H19: cerrar el contexto de captura cuando no hay chunks P1.
-          if (karaokePitchDetectionAudioCtx && karaokePitchDetectionAudioCtx.state !== "closed") {
-            try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-            karaokePitchDetectionAudioCtx = null;
-            karaokePitchDetectionAnalyser = null;
-            karaokeSplitAnalyser2 = null;
-          }
-        } else tryFinalizeDuoVoice();
+        // Si el onstop llegó en plena grabación (el recorder se detuvo solo),
+        // cerrar la toma igual que un stop normal; el slot P1 ya está libre.
+        if (karaokeRec.phase === REC_PHASE.RECORDING) {
+          finalizeUnexpectedRecorderStop();
+          return;
+        }
+        if (karaokeRec.phase !== REC_PHASE.STOPPING) return;
+        if (karaokeDuoSplitMode) tryFinalizeDuoVoice();
+        else cleanup();
       };
       // timeslice: entrega los chunks en intervalos; si el chunk final se
       // perdiera por cualquier razón, la grabación conserva los anteriores.
-      karaokeMediaRecorder.start(500);
-
-      // Dúo: recorder independiente para el mic 2. Cada mic se codifica con
-      // su propio reloj (USB, 3.5mm o mixto) y se combinan al final con
-      // balance automático; así ningún mic queda fuera de la mezcla.
-      // Va en try/catch PROPIO: si P2 falla al construir, P1 sigue grabando
-      // y al final se publica P1 con aviso (nunca silencio total).
-      if (karaokeDuoSplitMode && karaokeStream2) {
-        try {
-          const liveTracks = karaokeStream2.getAudioTracks().filter(t => t.readyState === "live");
-          if (!liveTracks.length) throw new Error("El stream del mic 2 no tiene pistas de audio activas.");
-          karaokeMediaRecorder2 = new MediaRecorder(karaokeStream2);
-          const recorderB = karaokeMediaRecorder2;
-          const sessionChunksB = karaokeChunks2;
-          karaokeMediaRecorder2.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) sessionChunksB.push(e.data);
-          };
-          karaokeMediaRecorder2.onerror = (e) => {
-            console.error("🎤 Error en MediaRecorder P2:", e?.error || e);
-          };
-          karaokeMediaRecorder2.onstop = () => {
-            if (karaokeMediaRecorder2 !== recorderB) return;
-            // M2: toma ya descartada — no revivir la voz P2.
-            if (epochAlCrear !== karaokeTakeEpoch) {
-              karaokeMediaRecorder2 = null;
-              return;
-            }
-            if (sessionChunksB.length) {
-              karaokeRecordedBlob2 = new Blob(sessionChunksB, { type: recorderB.mimeType || "audio/webm" });
-              console.log("🎤 Voz P2 finalizada:", sessionChunksB.length, "chunks,", karaokeRecordedBlob2.size, "bytes, mime:", recorderB.mimeType || "audio/webm");
-            } else {
-              console.warn("🎤 No se capturaron chunks de voz P2.");
-            }
-            karaokeMediaRecorder2 = null;
-            tryFinalizeDuoVoice();
-          };
-          karaokeMediaRecorder2.start(500);
-          karaokeDuoP2Active = true;
-        } catch (errRec2) {
-          console.error("🎤 No se pudo grabar el mic 2, se continúa solo con P1:", errRec2);
-          karaokeMediaRecorder2 = null;
-          karaokeDuoP2Active = false;
-          const statusEl = $("karaokeStatus");
-          if (statusEl) statusEl.textContent = "⚠️ El mic 2 no pudo grabarse; se graba solo P1. Revisa Config.";
-        }
-      }
+      recorder.start(500);
     } catch (e) {
       console.warn("MediaRecorder no disponible en este navegador:", e);
-      karaokeMediaRecorder = null;
-      karaokeMediaRecorder2 = null;
-      karaokeDuoP2Active = false;
+      if (recorder) {
+        recorder.onstop = null;
+        recorder.onerror = null;
+        recorder.ondataavailable = null;
+        try { if (recorder.state !== "inactive") recorder.stop(); } catch (errStop) {}
+      }
+      if (karaokeRec.recorders.p1 === recorder) karaokeRec.recorders.p1 = null;
       window.karaokeMediaRecorder = null;
-      // Sin recorder no hay toma: abortar el arranque. Antes seguía, mostraba
-      // "¡Grabando!" y la pista sonaba, pero la voz no se guardaba.
+      karaokeDuoP2Active = false;
+      // Sin recorder no hay toma: abortar el arranque (el catch exterior
+      // limpia streams/contexto). Antes seguía, mostraba "¡Grabando!" y la
+      // pista sonaba, pero la voz no se guardaba.
       throw new Error("El navegador no pudo iniciar la grabación de voz (MediaRecorder).");
     }
 
-    if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
+    // Dúo: recorder independiente para el mic 2. Cada mic se codifica con
+    // su propio reloj (USB, 3.5mm o mixto) y se combinan al final con
+    // balance automático; así ningún mic queda fuera de la mezcla.
+    // Va en try/catch PROPIO: si P2 falla al construir, P1 sigue grabando
+    // y al final se publica P1 con aviso (nunca silencio total).
+    if (karaokeDuoSplitMode && karaokeStream2) {
+      let recorderB = null;
+      try {
+        const liveTracks = karaokeStream2.getAudioTracks().filter(t => t.readyState === "live");
+        if (!liveTracks.length) throw new Error("El stream del mic 2 no tiene pistas de audio activas.");
+        recorderB = new MediaRecorder(karaokeStream2);
+        karaokeRec.recorders.p2 = recorderB;
+        const sessionChunksB = karaokeChunks2;
+        recorderB.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) sessionChunksB.push(e.data);
+        };
+        recorderB.onerror = (e) => {
+          console.error("🎤 Error en MediaRecorder P2:", e?.error || e);
+        };
+        recorderB.onstop = () => {
+          if (karaokeRec.recorders.p2 !== recorderB) return;
+          karaokeRec.recorders.p2 = null;
+          // M2/P16: toma descartada — no revivir la voz P2.
+          if (!isCurrentToken()) return;
+          if (sessionChunksB.length) {
+            karaokeRecordedBlob2 = new Blob(sessionChunksB, { type: recorderB.mimeType || "audio/webm" });
+            console.log("🎤 Voz P2 finalizada:", sessionChunksB.length, "chunks,", karaokeRecordedBlob2.size, "bytes, mime:", recorderB.mimeType || "audio/webm");
+          } else {
+            console.warn("🎤 No se capturaron chunks de voz P2.");
+          }
+          if (karaokeRec.phase === REC_PHASE.STARTING) {
+            abort();
+            cleanup();
+            return;
+          }
+          if (karaokeRec.phase === REC_PHASE.RECORDING) {
+            // P2 se detuvo solo: parada ordenada de la toma (P1 sigue vivo).
+            stopKaraokeRecording();
+            return;
+          }
+          if (karaokeRec.phase === REC_PHASE.STOPPING) tryFinalizeDuoVoice();
+        };
+        recorderB.start(500);
+        karaokeDuoP2Active = true;
+      } catch (errRec2) {
+        console.error("🎤 No se pudo grabar el mic 2, se continúa solo con P1:", errRec2);
+        if (recorderB) {
+          recorderB.onstop = null;
+          recorderB.onerror = null;
+          recorderB.ondataavailable = null;
+          try { if (recorderB.state !== "inactive") recorderB.stop(); } catch (e2) {}
+        }
+        if (karaokeRec.recorders.p2 === recorderB) karaokeRec.recorders.p2 = null;
+        karaokeDuoP2Active = false;
+        const statusEl = $("karaokeStatus");
+        if (statusEl) statusEl.textContent = "⚠️ El mic 2 no pudo grabarse; se graba solo P1. Revisa Config.";
+      }
+    }
+
+    if (!isCurrentToken()) throw abortKaraokeStartError();
+    // Si el recorder P1 murió durante los awaits finales, su onstop pudo
+    // haber abortado el intento; comprobar también su estado antes de pasar
+    // a RECORDING para no dejar la máquina grabando con un recorder muerto.
+    if (!karaokeRec.recorders.p1 || karaokeRec.recorders.p1.state === "inactive") {
+      throw new Error("La grabación de voz se detuvo inesperadamente.");
+    }
 
     // FIX (K1): con los recorders ya arrancados, la pista arranca en 0 y se
     // reproduce desde el primer frame del bucle (el priming mudo la dejó
@@ -1821,7 +2039,7 @@ export async function startKaraokeRecording() {
       trackPlaybackFailed = true;
       console.warn("No se pudo reproducir la pista tras el inicio:", e);
     }
-    if (sesionInicio !== karaokeStartSession) throw abortKaraokeStartError();
+    if (!isCurrentToken()) throw abortKaraokeStartError();
 
     if (trackPlaybackFailed) {
       const warnEl = $("karaokeStatus");
@@ -1845,39 +2063,41 @@ export async function startKaraokeRecording() {
     }
 
     karaokeLoopBusy = false;
-    karaokeRecordingActive = true;
+    // P16: transición starting → recording (única puerta).
+    setRecPhase(REC_PHASE.RECORDING);
     // FIX #9: programar (no llamar en frío) para que la cadena respete el
     // token de sesión y un frame viejo en vuelo no duplique el loop.
     programarLoop(karaokeLoopSession);
   } catch (err) {
     const esAborto = !!(err && err.karaokeAbort);
-    if (!esAborto) console.error("Error al iniciar karaoke:", err);
-    const statusEl = $("karaokeStatus");
-    if (!esAborto && statusEl) {
-      statusEl.textContent = "❌ Error al iniciar: " + (err?.message || err);
+    const esManejado = !!(err && err.karaokeHandled);
+    // P16: solo la toma vigente toca el estado/recursos globales. Si el token
+    // ya cambió, otra transición (abort/stop/destroy) la invalidó y limpió.
+    const eraVigente = isCurrentToken();
+    if (eraVigente) {
+      // P9/P16: invalidar y detener recorders vivos si el fallo llegó tras
+      // arrancarlos (p. ej. en await track.play) y limpiar una sola vez.
+      abort();
+      if (!esAborto && !esManejado) {
+        console.error("Error al iniciar karaoke:", err);
+        const statusEl = $("karaokeStatus");
+        if (statusEl) statusEl.textContent = "❌ Error al iniciar: " + (err?.message || err);
+      }
+      if (track) { try { track.pause(); } catch (e) {} }
+      cleanup();
+    } else if (!esAborto) {
+      console.warn("Arranque de karaoke obsoleto ignorado:", err);
     }
-    if (karaokeStream) { karaokeStream.getTracks().forEach(t => t.stop()); karaokeStream = null; }
-    if (karaokeStream2) { karaokeStream2.getTracks().forEach(t => t.stop()); karaokeStream2 = null; }
-    if (track) { try { track.pause(); } catch (e) {} }
-    // El AudioContext de análisis se creó antes de pedir el mic: cerrarlo
-    // aquí para no dejarlo corriendo en segundo plano tras el fallo.
-    if (karaokePitchDetectionAudioCtx) {
-      try { await karaokePitchDetectionAudioCtx.close(); } catch (e) {}
-      karaokePitchDetectionAudioCtx = null;
-    }
-    karaokePitchDetectionAnalyser = null;
-    karaokeSplitAnalyser2 = null;
-    karaokeRecordingActive = false;
-    setKaraokeStartEnabled(true);
     if (esAborto) {
       // FIX #14: salir del tab a mitad del inicio NO es error de permisos:
       // limpieza en silencio (sin alert disparado desde otra pestaña).
-      console.log("🧹 Inicio de grabación abortado: se salió de la pestaña Karaoke.");
+      console.log("🧹 Inicio de grabación abortado: se canceló o se salió de la pestaña Karaoke.");
       return;
     }
-    toast("❌ No se pudo iniciar la grabación. Revisa que el micrófono esté permitido.");
-  } finally {
-    karaokeStartInFlight = false;
+    if (esManejado) return;
+    if (eraVigente) {
+      toast("❌ No se pudo iniciar la grabación. Revisa que el micrófono esté permitido.");
+    }
   }
 }
 
@@ -1909,7 +2129,7 @@ async function loop(sesion = karaokeLoopSession) {
   try {
     const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
     const currentTime = track ? track.currentTime : 0;
-    const isRecording = !!((karaokeMediaRecorder && karaokeMediaRecorder.state === "recording") || (karaokeMediaRecorder2 && karaokeMediaRecorder2.state === "recording"));
+    const isRecording = karaokeRec.phase === REC_PHASE.RECORDING;
     const trackEnded = !!(track && track.ended);
     // FIX #19: si el usuario "detiene la pista" (pausa o termina el audio),
     // hay que FINALIZAR la grabación aquí mismo. Antes solo se finalizaba en
@@ -1928,6 +2148,12 @@ async function loop(sesion = karaokeLoopSession) {
     }
     if (!trackPaused && track) delete track.dataset.pauseWarned;
 
+    // K6: el bucle de grabación pinta a ~30 fps (un frame sí, uno no) para que
+    // detectPitch del micrófono no saturen el hilo principal y el MediaRecorder
+    // no suelte tramas (FIX #20). El preview de pista (startKaraokePreviewLoop)
+    // pinta a ~60 fps pero nunca compite con este bucle porque retorna temprano
+    // cuando la fase es STARTING o RECORDING. El chequeo de finalizar grabación
+    // se mantiene en cada frame.
     // FIX #20 (entrecortado del mic): el MediaRecorder corre en el hilo
     // principal y Chrome suelta tramas si el hilo está saturado. El análisis
     // de pitch + repintado del canvas cada frame (~60fps) satura el hilo y la
@@ -2000,7 +2226,7 @@ async function loop(sesion = karaokeLoopSession) {
         else setBarWidth("karaokeMic1Level", karaokePitchDetectionAnalyser, smoothedMic1, false);
 
         // Puntaje: solo mientras se graba (no en previsualización).
-        if (karaokeRecordingActive) {
+        if (isRecording) {
           accumulateScore("P1", currentTime, karaokePitchP1);
           if (karaokeDuoSplitMode) accumulateScore("P2", currentTime, karaokePitchP2);
         }
@@ -2013,10 +2239,10 @@ async function loop(sesion = karaokeLoopSession) {
 
     if (!isRecording || shouldFinalize) {
       karaokePitchLoopRafId = null;
-      // K4: si el recorder murió solo (error/dispositivo desconectado) y la
-      // grabación sigue "activa", rescatar vía stop para no dejar estado
-      // huérfano (botón Iniciar bloqueado, status "Grabando!", ctx abierto).
-      if (shouldFinalize || karaokeRecordingActive) stopKaraokeRecording();
+      // P16: si la fase ya salió de RECORDING (stop/abort/rescate en curso),
+      // el bucle simplemente muere. Si terminó la pista (shouldFinalize),
+      // cerrar la toma con la transición normal recording → stopping.
+      if (shouldFinalize) stopKaraokeRecording();
       return;
     }
 
@@ -2026,29 +2252,44 @@ async function loop(sesion = karaokeLoopSession) {
   }
 }
 
-// FIX #18: liberación idempotente de los streams del micrófono. Se invoca
-// desde el onstop del MediaRecorder (una vez que el blob de la voz ya está
-// finalizado) o inmediatamente cuando no hay recorder pendiente.
-function releaseKaraokeCaptureStreams() {
-  if (karaokeStream) {
-    try { karaokeStream.getTracks().forEach(t => t.stop()); } catch (e) {}
-    karaokeStream = null;
-  }
-  if (karaokeStream2) {
-    try { karaokeStream2.getTracks().forEach(t => t.stop()); } catch (e) {}
-    karaokeStream2 = null;
-  }
-}
-
-export function stopKaraokeRecording() {
-  // Sin grabación en curso ni voz lista no hay nada que detener: antes se
-  // mostraba "Grabación detenida. Escucha tu voz abajo." en vacío.
-  const recActiva = (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") ||
-    (karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive");
-  if (!karaokeRecordingActive && !recActiva && !karaokeRecordedBlob) {
-    toast("No hay grabación en curso.", "info");
+export async function stopKaraokeRecording() {
+  // P16: transiciones idempotentes de la máquina de estados.
+  // idle: no hay toma; solo se avisa si además no hay voz lista.
+  if (karaokeRec.phase === REC_PHASE.IDLE) {
+    if (!karaokeRecordedBlob) toast("No hay grabación en curso.", "info");
     return;
   }
+  // stopping: un segundo stop no repite paradas ni mensajes. Si hay una parada
+  // en curso, esperar a que se resuelva (K1/K2).
+  if (karaokeRec.phase === REC_PHASE.STOPPING) {
+    return await new Promise((resolve) => {
+      // Si ya hay una promesa de parada pendiente, cerrarla y crear una nueva
+      // para que el llamador actual se resuelva con la misma limpieza.
+      if (karaokeStopResolve) {
+        const prevResolve = karaokeStopResolve;
+        karaokeStopResolve = null;
+        prevResolve();
+      }
+      karaokeStopResolve = resolve;
+    });
+  }
+  if (karaokeRec.phase === REC_PHASE.STARTING) {
+    // Detener durante el arranque: invalida los awaits en vuelo y limpia todo.
+    // El catch de startKaraokeRecording verá el token cambiado y saldrá en
+    // silencio sin tocar el estado.
+    abort();
+    cleanup();
+    const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+    if (track) { try { track.pause(); } catch (e) {} }
+    const statusEl = $("karaokeStatus");
+    if (statusEl) statusEl.textContent = "⏹️ Grabación detenida.";
+    console.log("🛑 Inicio de grabación cancelado.");
+    resolveKaraokeStop();
+    return;
+  }
+
+  // recording → stopping
+  setRecPhase(REC_PHASE.STOPPING);
   // FIX #9: invalidar la sesión del bucle ANTES de cancelar: aunque el id
   // guardado apunte a un frame ya disparado (o a otra cadena), cualquier
   // callback pendiente muere en su próxima ejecución.
@@ -2058,94 +2299,31 @@ export function stopKaraokeRecording() {
     karaokePitchLoopRafId = null;
   }
 
-  // Flags explícitos de stop pedido: leer `.state` DESPUÉS de stop() no es
-  // fiable (varios navegadores ya reportan "inactive" en cuanto stop()
-  // retorna) y liberaría los tracks del mic antes del onstop, truncando la
-  // cola de la voz (el bug que el FIX #18 intentaba evitar).
-  let pendingA = false;
-  let pendingB = false;
-  const recorder = karaokeMediaRecorder;
-  if (recorder && recorder.state !== "inactive") {
-    pendingA = true;
-    try {
-      recorder.stop();
-    } catch (e) {
-      pendingA = false;
-      console.warn("No se pudo detener MediaRecorder:", e);
-    }
-  }
-  const recorderB = karaokeMediaRecorder2;
-  if (recorderB && recorderB.state !== "inactive") {
-    pendingB = true;
-    try {
-      recorderB.stop();
-    } catch (e) {
-      pendingB = false;
-      console.warn("No se pudo detener MediaRecorder P2:", e);
-    }
-  }
-  window.karaokeMediaRecorder = null;
+  // P16: el slot permanece ocupado hasta que llegue su onstop (el handler
+  // construye el blob y llama a cleanup()/tryFinalizeDuoVoice()). No se lee
+  // `.state` DESPUÉS de stop() para decidir la limpieza: varios navegadores ya
+  // reportan "inactive" en cuanto stop() retorna y liberar los tracks del mic
+  // antes del onstop truncaba la cola de la voz (FIX #18).
+  const pendingA = requestRecorderStop("p1");
+  const pendingB = requestRecorderStop("p2");
+  window.karaokeMediaRecorder = null; // K5: solo referencia P1
 
-  // Si algún recorder está pending (stop() pedido), su onstop construirá el
-  // blob Y liberará los tracks (FIX #18: no parar el mic antes de que el
-  // blob finalice, o el chunk final llega vacío y la voz "no se graba").
-  // K1: el watchdog también aplica en modo no-dúo (si el onstop nunca llega,
-  // libera streams y contexto igual que en dúo). K2: el contexto solo se
-  // cierra aquí si NO hay pendientes; con pendientes lo cierra el onstop.
   if (!pendingA && !pendingB) {
-    releaseKaraokeCaptureStreams();
-    closeKaraokeCaptureCtx();
+    // Sin recorders pendientes: única limpieza (streams, AudioContext,
+    // watchdog, promesa de blob y fase idle). Se resuelve la promesa de stop.
+    cleanup();
+    resolveKaraokeStop();
   } else {
     karaokeWatchdogReintentos = 0;
     scheduleFinalizeWatchdog();
-  }
-
-  // NOTA: los streams del mic se liberan en releaseKaraokeCaptureStreams().
-  // No parar los tracks aquí si el recorder está pending: ya lo comentamos
-  // (FIX #18), parar antes del onstop pierde el blob final.
-
-  // FIX #17: NO destruimos el singleton de audio controller aquí. El worker
-  // se comparte con el afinador y otros módulos. Destruirlo rompería sus
-  // promesas en vuelo y la próxima iteración de su bucle de detección.
-  // El siguiente `getAudioController()` devolverá la misma instancia sana
-  // (chequea `isTerminated` y solo recrea si es necesario).
-  // Si en el futuro algún módulo realmente necesita un worker dedicado,
-  // se debe refactorizar `audio-controller.js` a un pool, no a un singleton
-  // global compartido.
-  karaokeAudioController = null; // solo soltamos la referencia local
-
-  karaokeLoopBusy = false;
-  karaokeRecordingActive = false;
-
-  const duoIndicator = $("karaokeDuoIndicator");
-  if (duoIndicator) duoIndicator.style.display = "none";
-  const soloMicIndicator = $("karaokeSoloMicIndicator");
-  if (soloMicIndicator) soloMicIndicator.style.display = "none";
-
-  const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-  if (track) {
-    try { track.pause(); } catch (e) {}
-    // Restaurar el volumen de la pista si el monitoreo lo había atenuado.
-    if (karaokeMonitorOn) track.volume = 0.5;
-  }
-  karaokeMonitorOn = false;
-
-  const scoreTxt = renderScoreboard();
-  const statusEl = $("karaokeStatus");
-  if (statusEl) {
-    statusEl.textContent = scoreTxt
-      ? `⏹️ Grabación detenida. ${scoreTxt}. Escucha tu voz abajo.`
-      : "⏹️ Grabación detenida. Escucha tu voz abajo.";
+    // La promesa se resolverá en cleanup() (invocado desde onstop o watchdog).
+    return new Promise((resolve) => { karaokeStopResolve = resolve; });
   }
 
   // El botón Mezclar se habilita en el onstop del recorder, cuando la voz ya
-  // está construida (FIX #18). Aquí NO se habilita: si el blob aún no existe,
-  // el usuario vería el aviso "primero canta" sin motivo.
-
-  const startBtn = $("karaokeStartBtn");
-  if (startBtn) startBtn.disabled = false;
-
-  console.log("🛑 Grabación de karaoke detenida.");
+  // está construida (FIX #18). El botón Iniciar lo re-habilita cleanup() al
+  // volver a idle (recién finalizada la toma pendiente).
+  finishStopUi();
 }
 
 // Limpieza al salir del tab: si hay grabación activa se finaliza (así el
@@ -2160,23 +2338,31 @@ function clearMixResult() {
   if (resultDiv) resultDiv.innerHTML = "";
 }
 
-export function destroyKaraoke() {
-  // FIX #14: invalidar cualquier start en vuelo (await de play/resume/mic):
-  // si no, el inicio seguía adelante y quedaba grabando con la pestaña oculta
-  // (LED de mic encendido sin UI para apagarlo).
-  karaokeStartSession++;
+export async function destroyKaraoke() {
   // El preview no debe seguir repintando un canvas oculto ni competir con una
   // toma que pudiera arrancar en otra navegación.
   stopKaraokePreviewLoop();
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-  const recA = karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive";
-  const recB = karaokeMediaRecorder2 && karaokeMediaRecorder2.state !== "inactive";
-  if (karaokeRecordingActive || recA || recB) {
+  if (karaokeRec.phase === REC_PHASE.STARTING) {
+    // P16: salir durante el arranque (await de play/resume/mic) invalida el
+    // token, detiene recorders y libera streams/contexto. El catch del start
+    // verá el token cambiado y no tocará nada.
+    abort();
+    cleanup();
+    if (track) { try { track.pause(); } catch (e) {} }
+  } else if (hayTomaActiva()) {
     console.log("🧹 Saliendo de karaoke a mitad de grabación: deteniendo.");
-    stopKaraokeRecording();
+    await stopKaraokeRecording();
   } else if (track && !track.paused) {
     try { track.pause(); } catch (e) {}
   }
+  // P7: limpiar cachés de avatar/color de cantante al salir. La vista previa
+  // (karaokePreviewUrl) NO se revoca deliberadamente: la toma se conserva al
+  // volver a la pestaña (ver loadKaraokeSong/discardKaraokeVoicePreview).
+  avatarCache.P1 = null;
+  avatarCache.P2 = null;
+  avatarImageCache.P1 = null;
+  avatarImageCache.P2 = null;
   // K5: al salir del tab, también pausar la voz grabada y la mezcla: si no,
   // siguen sonando en segundo plano encima de otra vista (cleanupTab solo
   // pausa los <audio> del DOM y no alcanza a todos).
@@ -2196,41 +2382,15 @@ export async function restartKaraokeRecording() {
     try { track.pause(); } catch (e) {}
     track.currentTime = 0;
   }
-  const voicePlayer = $("karaokeVoicePlayer");
-  revokePreviewUrl();
-  // B-b: mismo patrón que discardKaraokeVoicePreview (src="" solo dispara un
-  // error de medio y no garantiza cortar la reproducción en todos los navegadores).
-  if (voicePlayer) {
-    try { voicePlayer.pause(); } catch (e) {}
-    voicePlayer.removeAttribute("src");
-    try { voicePlayer.load(); } catch (e) {}
-  }
-  clearMixResult();
-  karaokeChunks = [];
-  karaokeChunks2 = [];
-  karaokeRecordedBlob = null;
-  karaokeRecordedBlob2 = null;
-  karaokeDuoP2Active = false;
-  karaokeDuoCombined = false;
-  clearFinalizeWatchdog();
+  // P16: si había una toma activa, discardKaraokeVoicePreview() la aborta y
+  // limpia (abort+cleanup); si estaba idle, limpia la voz/preview en vuelo.
+  discardKaraokeVoicePreview();
 
   const statusEl = $("karaokeStatus");
   if (statusEl) statusEl.textContent = "Estado: Reiniciando grabación...";
 
   await startKaraokeRecording();
 }
-
-let syncKaraokeLastLineIdx = -1;
-let syncKaraokeLastWordIdx = -1;
-let syncKaraokeLastWordEl = null;
-let syncKaraokeLastLineEl = null;
-
-export function syncKaraokeMonitor(currentTime) {
-  // El teleprompter de letra se dibuja directamente en el canvas desde
-  // drawKaraokeMonitor → drawLyricsBar(). Esta función se mantiene como
-  // no-op para no tocar el DOM ni crear elementos innecesarios.
-}
-
 
 function normalizeKaraokeSegments(rawSegments = []) {
   if (!Array.isArray(rawSegments)) return [];
@@ -2325,9 +2485,10 @@ function normalizeKaraokeSegments(rawSegments = []) {
       end: segEnd,
       text: seg.text || words.map(w => w.word).join(" "),
       parte: seg.parte || words[0]?.parte || "P1",
+      // P10: sin nota real se propaga null (no MIDI 60 inventado).
       midi: Number.isFinite(seg.midi)
         ? seg.midi
-        : (Number.isFinite(words[0]?.midi) ? words[0].midi : 60),
+        : (Number.isFinite(words[0]?.midi) ? words[0].midi : null),
       words
     };
   });
@@ -2352,7 +2513,7 @@ function groupWordsByLineIntoSegments(flatWords) {
       renglon: currentLine.renglon,
       text: currentLine.words.map(w => w.word).join(" "),
       parte: currentLine.words[0].parte || "P1",
-      midi: 60,
+      midi: null,
       words: currentLine.words.map(w => ({
         ...w,
         renglon: currentLine.renglon
@@ -2482,7 +2643,7 @@ function createSegmentFromWords(words) {
   const segEnd = words[words.length - 1].end;
   const parte = words[0].parte;
   const renglon = words[0].renglon ?? null;
-  const midi = words.find(w => Number.isFinite(w.midi))?.midi ?? 60;
+  const midi = words.find(w => Number.isFinite(w.midi))?.midi ?? null;
   
   return {
     start: segStart,
@@ -2503,114 +2664,8 @@ function createSegmentFromWords(words) {
   };
 }
 
-/**
- * FIX: cuando los segmentos llegan SIN tiempos reales (letra plana), reparte
- * los RENGLONES a lo largo de la duración total (para que el monitor muestre
- * una línea a la vez, no toda la letra junta) y las palabras DENTRO de cada
- * renglón (para que el canvas pinte las barras y el teleprompter ilumine
- * palabra por palabra en su línea).
- */
-function ensureTextLineTimings(segments, totalDuration) {
-  if (!Array.isArray(segments) || !segments.length) return segments;
-
-  // Si no hay duración válida del track, no repartir: devolver tal cual para
-  // no destruir los tiempos reales ya calculados por el analizador (B1/M2).
-  if (!(Number.isFinite(totalDuration) && totalDuration > 1)) return segments;
-
-  const starts = segments.map((s, i) => Number.isFinite(s.start) ? s.start : 0);
-  const ends = segments.map((s, i) => Number.isFinite(s.end) ? s.end : starts[i]);
-  const span = Math.max(...ends) - Math.min(...starts);
-
-  // Respetar start-end reales segmento por segmento. Si un segmento tiene
-  // words[] con start y end finitos (end > start) en todas sus palabras, se
-  // deja tal cual (no tocar silencios). Solo los segmentos que carecen de
-  // tiempos reales se reparten uniformemente.
-  // B8a: también consideramos `startTime` como propiedad alternativa para el tiempo de inicio,
-  // para no destruir tiempos reales que vengan con esa clave en lugar de `start`.
-  // B8b: verificamos starts variados antes de redistribuir uniformemente.
-  return segments.map((seg, i) => {
-    const rawWords = (Array.isArray(seg.words) && seg.words.length)
-      ? seg.words
-      : null;
-
-    // Determina si una palabra tiene tiempo real usando `start` o `startTime` como fallback
-    const wordHasRealTime = (w) => Number.isFinite(w.start) || Number.isFinite(w.startTime);
-    const wordEndIsAfterStart = (w) => {
-      const start = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : 0;
-      return Number.isFinite(w.end) && w.end > start;
-    };
-
-    // Verifica si TODAS las palabras tienen tiempos reales (con fallback a startTime)
-    const allWordsHaveRealTimes = rawWords
-      ? rawWords.every(w => wordHasRealTime(w) && wordEndIsAfterStart(w))
-      : false;
-
-    // Verifica si las palabras tienen starts variados (no todas idénticas).
-    // Si todas las palabras comienzan en el mismo tiempo (p.ej. todas en 0), no se considera "variado".
-    const startValues = rawWords.map((w) => wordHasRealTime(w) ? (Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : 0) : 0);
-    const hasVariedWordTimes = startValues.length > 1 && startValues.some((s, idx) => startValues.some((s2, j) => idx !== j && s !== s2));
-
-    // Si todas las palabras tienen tiempos reales Y tienen starts variados, conservar el segmento.
-    // Si solo tienen tiempos reales pero todos los starts son iguales, también conservar
-    // (el caso original wordsHaveRealTimes cubre esto). Si no tienen tiempos reales,
-    // redistribuir.
-    if (allWordsHaveRealTimes) {
-      // Este segmento ya tiene start-end reales por palabra: respetar silencios.
-      return seg;
-    }
-
-    // Sin tiempos reales por palabra: repartir este segmento uniformemente.
-    const segStarts = segments.map((s, ii) => Number.isFinite(s.start) ? s.start : 0);
-    const segEnds = segments.map((s, ii) => Number.isFinite(s.end) ? s.end : segStarts[ii]);
-    const segSpan = Math.max(...segEnds) - Math.min(...segStarts);
-
-    const dur = (Number.isFinite(totalDuration) && totalDuration > 1)
-      ? totalDuration
-      : Math.max(3, segments.length * 2.4);
-    const usable = Math.max(2, dur - 1.0);
-    const step = usable / segments.length;
-
-    const lineStart = 0.5 + i * step;
-    const lineEnd = 0.5 + (i + 1) * step;
-
-    let words = [];
-    if (rawWords) {
-      const totalChars = rawWords.reduce((sum, w) => {
-        const txt = (w.text || w.word || "").trim();
-        return sum + Math.max(1, txt.length);
-      }, 0) || rawWords.length;
-      let cursor = lineStart;
-      words = rawWords.map((w, wi) => {
-        const txt = (w.text || w.word || "").trim();
-        const weight = Math.max(1, txt.length) / totalChars;
-        let wDur = (lineEnd - lineStart) * weight;
-        if (wi === rawWords.length - 1) wDur = Math.max(0.05, lineEnd - cursor);
-        const start = Math.round(cursor * 1000) / 1000;
-        cursor += wDur;
-        const end = Math.round(Math.min(lineEnd, cursor) * 1000) / 1000;
-        return {
-          word: w.word || w.text || txt,
-          text: w.text || w.word || txt,
-          start,
-          end,
-          midi: Number.isFinite(w.midi) ? w.midi : null,
-          parte: w.parte || seg.parte || "P1"
-        };
-      });
-    }
-
-    return {
-      start: Math.round(lineStart * 1000) / 1000,
-      end: Math.round(lineEnd * 1000) / 1000,
-      text: seg.text || words.map(w => w.word).join(" "),
-      parte: seg.parte || words[0]?.parte || "P1",
-      midi: Number.isFinite(seg.midi)
-        ? seg.midi
-        : (Number.isFinite(words[0]?.midi) ? words[0].midi : 60),
-      words
-    };
-  });
-}
+// P2: el cálculo de tiempos de letra vive en modules/karaoke-timings.js
+// (computeTextLineTimings), función pura y testeable con Node.
 
 // El teleprompter de letra se dibuja directamente en el canvas desde
 // drawKaraokeMonitor → drawLyricsBar(). No se crea DOM para las letras.
@@ -2624,12 +2679,11 @@ export async function loadKaraokeSong(id) {
   const mySeq = ++karaokeLoadSeq;
   try {
     // H6: no cambiar de tema con una toma grabando; parar y esperar su blob
-    // para no mezclar voz vieja con pista nueva. Invalida arranques en vuelo.
-    if (karaokeRecordingActive || (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive")) {
-      stopKaraokeRecording();
-      await Promise.race([karaokeBlobReadyPromise, new Promise(r => setTimeout(r, 2000))]);
+    // para no mezclar voz vieja con pista nueva. stopKaraokeRecording() ya
+    // aborta/invalida un arranque en vuelo (phase starting) o finaliza la toma.
+    if (hayTomaActiva()) {
+      await stopKaraokeRecording();
     }
-    karaokeStartSession++;
     limpiarVariablesMonitor();
 
     const item = await getLibraryItemsByIdFromSupabase(id);
@@ -2659,12 +2713,11 @@ export async function loadKaraokeSong(id) {
     // "Iniciar" sigue habilitado mientras se descarga el registro). Pararla y
     // esperar su blob ANTES de tocar la pista/letra, igual que el bloque H6 de
     // arriba; si no, la toma seguiría grabando con la pista cambiada a mitad.
-    if (karaokeRecordingActive || (karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive")) {
-      stopKaraokeRecording();
-      await Promise.race([karaokeBlobReadyPromise, new Promise(r => setTimeout(r, 2000))]);
+    // cubre todos los estados (starting incluido): aborta el arranque o para la
+    // grabación y espera su blob.
+    if (hayTomaActiva()) {
+      await stopKaraokeRecording();
     }
-    // Invalida arranques en vuelo que hayan comenzado durante el fetch.
-    karaokeStartSession++;
     if (mySeq !== karaokeLoadSeq) return;
 
     // Cambiar de tema invalida la toma anterior: si no, "Mezclar" usaría la
@@ -2700,9 +2753,19 @@ export async function loadKaraokeSong(id) {
       // El token descarta metadatos obsoletos si se cargó otro tema después.
       track.addEventListener("loadedmetadata", () => {
         if (mySeq !== karaokeLoadSeq) return;
-        textSegments = ensureTextLineTimings(karaokeLoadedLyrics, track.duration);
-        cargarLetrasEnMonitor();
-        drawKaraokeMonitor(track.currentTime || 0, -1, -1);
+        // P2: una letra con datos inesperados no debe cortar el render del monitor.
+        try {
+          textSegments = computeTextLineTimings(karaokeLoadedLyrics, track.duration);
+        } catch (err) {
+          console.warn("⚠️ No se pudieron calcular los tiempos de la letra; se usan los segmentos originales:", err);
+          textSegments = Array.isArray(karaokeLoadedLyrics) ? karaokeLoadedLyrics : [];
+        }
+        try {
+          cargarLetrasEnMonitor();
+          drawKaraokeMonitor(track.currentTime || 0, -1, -1);
+        } catch (err) {
+          console.warn("⚠️ No se pudo dibujar el monitor tras cargar la letra:", err);
+        }
       }, { once: true });
     }
 
@@ -2790,15 +2853,17 @@ export async function mixKaraoke() {
   let audioCtx = null;
 
   try {
-    // FIX #19/#24: si por lo que sea la pista se detuvo sin pasar por el onstop
-    // (recorder aún en "recording"), finalizamos la grabación aquí y esperamos
+    // FIX #19/#24/P16: si el botón Detener aún no se pulsó pero la fase sigue
+    // en grabación (o quedó en stopping esperando su blob), finalizar y esperar
     // el blob VÍA PROMESA (sin polling). Así "Mezclar" funciona aunque el
     // usuario haya "detenido la pista" de cualquier forma.
-    if (!karaokeRecordedBlob && karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive") {
-      console.log("🎤 Mezclar detectó recorder activo; finalizando grabación...");
-      stopKaraokeRecording();
-      // FIX #24: en vez de un loop de setTimeout, esperamos la promesa que se
-      // resuelve en el onstop del recorder (con timeout de seguridad).
+    if (!karaokeRecordedBlob && hayTomaActiva()) {
+      if (karaokeRec.phase !== REC_PHASE.STOPPING) {
+        console.log("🎤 Mezclar detectó grabación activa; finalizando grabación...");
+        stopKaraokeRecording();
+      }
+      // FIX #24: esperamos la promesa que se resuelve en el onstop del
+      // recorder (con timeout de seguridad).
       await Promise.race([
         karaokeBlobReadyPromise,
         new Promise(r => setTimeout(r, 2000)) // máximo 2 s por si el onstop no llega
@@ -3070,18 +3135,14 @@ export async function mixKaraoke() {
     }
   }
 } finally {
-  // El contexto de mezcla se cierra siempre, también en error: antes quedaba
-  // corriendo en segundo plano por cada mezcla fallida. (OfflineAudioContext
-  // no tiene close(): guarda por si vuelve a ser un contexto realtime.)
-  if (audioCtx && typeof audioCtx.close === "function") {
-    try { await audioCtx.close(); } catch (e) {}
-  }
+  // El contexto de mezcla es OfflineAudioContext: no tiene close() ni se
+  // queda corriendo (startRendering ya terminó). Se guarda por si en el
+  // futuro se usa un contexto realtime.
   if (btn) {
     btn.textContent = "🎧 Mezclar Pista + Voz";
     // B-d: si durante el render ya se empezó una toma nueva, no re-habilitar:
     // un clic detendría la grabación recién iniciada.
-    btn.disabled = karaokeRecordingActive ||
-      !!(karaokeMediaRecorder && karaokeMediaRecorder.state !== "inactive");
+    btn.disabled = hayTomaActiva();
   }
 }
 }
@@ -3098,12 +3159,10 @@ function limpiarVariablesMonitor() {
   karaokeLoadedLyrics = [];
 }
 
-window.syncKaraokeMonitor = syncKaraokeMonitor;
-
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=18);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=20?v=18);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).
@@ -3121,7 +3180,7 @@ export function renderKaraokeLyrics(segments) {
 
   // Reutilizar el normalizador central para aceptar ambos formatos.
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-  textSegments = ensureTextLineTimings(normalizeKaraokeSegments(segments), track?.duration);
+  textSegments = computeTextLineTimings(normalizeKaraokeSegments(segments), track?.duration);
 
   cargarLetrasEnMonitor();
 
@@ -3143,11 +3202,10 @@ window.renderKaraokeLyrics = renderKaraokeLyrics;
  * @param {number} currentTime - tiempo de reproducción en segundos
  */
 export function updateKaraokeHighlight(currentTime) {
-  // `syncKaraokeMonitor` ya hace el trabajo de marcar la línea y palabras
-  // activas; simplemente lo delegamos. Mantenemos la firma para que el
-  // event-listener de `studioPlayer` en script.js funcione sin cambios.
-  if (typeof currentTime !== "number" || !isFinite(currentTime)) return;
-  syncKaraokeMonitor(currentTime);
+  // B3/P16: no-op compatible. El teleprompter de letra se dibuja directamente
+  // en el canvas desde drawKaraokeMonitor → drawLyricsBar(); no hay DOM que
+  // iluminar. Se conserva la firma para el listener de studioPlayer en
+  // script.js, que además comprueba typeof antes de llamar.
 }
 window.updateKaraokeHighlight = updateKaraokeHighlight;
 

@@ -1,0 +1,92 @@
+// modules/karaoke-timings.js
+// Funciones PURAS de temporización de letras del monitor de karaoke.
+// Sin DOM ni estado de módulo: se pueden probar con Node (scripts/test-audio.mjs).
+
+/**
+ * Reparte uniformemente los tiempos de líneas y palabras de los segmentos que
+ * llegan SIN tiempos reales (letra plana): los renglones se reparten a lo
+ * largo de la duración total y las palabras dentro de cada renglón, para que
+ * el canvas pinte las barras y el teleprompter ilumine palabra por palabra.
+ *
+ * Los segmentos con todas sus palabras con `start`/`startTime` y `end` reales
+ * (`end > start`) se devuelven tal cual, respetando sus silencios.
+ *
+ * @param {Array} segments Segmentos normalizados (pueden no traer `words[]`).
+ * @param {number} totalDuration Duración total de la pista en segundos.
+ * @returns {Array} Nuevos segmentos con tiempos, o `segments` sin tocar si no
+ *   hay datos válidos o duración utilizable.
+ */
+export function computeTextLineTimings(segments, totalDuration) {
+  if (!Array.isArray(segments) || !segments.length) return segments;
+
+  // Si no hay duración válida del track, no repartir: devolver tal cual para
+  // no destruir los tiempos reales ya calculados por el analizador (B1/M2).
+  if (!(Number.isFinite(totalDuration) && totalDuration > 1)) return segments;
+
+  return segments.map((seg, i) => {
+    // segmentos sin words[] (letra plana) o con words vacío → null
+    const rawWords = (Array.isArray(seg.words) && seg.words.length)
+      ? seg.words
+      : null;
+
+    // Determina si una palabra tiene tiempo real usando `start` o `startTime`
+    const wordHasRealTime = (w) => Number.isFinite(w.start) || Number.isFinite(w.startTime);
+    const wordEndIsAfterStart = (w) => {
+      const start = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : 0;
+      return Number.isFinite(w.end) && w.end > start;
+    };
+
+    // Todas las palabras con tiempos reales (con fallback a startTime) → se
+    // respeta el segmento tal cual (no tocar silencios).
+    const allWordsHaveRealTimes = rawWords
+      ? rawWords.every(w => wordHasRealTime(w) && wordEndIsAfterStart(w))
+      : false;
+
+    if (allWordsHaveRealTimes) return seg;
+
+    // Sin tiempos reales por palabra: repartir este segmento uniformemente.
+    const usable = Math.max(2, totalDuration - 1.0);
+    const step = usable / segments.length;
+
+    const lineStart = 0.5 + i * step;
+    const lineEnd = 0.5 + (i + 1) * step;
+
+    let words = [];
+    if (rawWords) {
+      const totalChars = rawWords.reduce((sum, w) => {
+        const txt = (w.text || w.word || "").trim();
+        return sum + Math.max(1, txt.length);
+      }, 0) || rawWords.length;
+      let cursor = lineStart;
+      words = rawWords.map((w, wi) => {
+        const txt = (w.text || w.word || "").trim();
+        const weight = Math.max(1, txt.length) / totalChars;
+        let wDur = (lineEnd - lineStart) * weight;
+        if (wi === rawWords.length - 1) wDur = Math.max(0.05, lineEnd - cursor);
+        const start = Math.round(cursor * 1000) / 1000;
+        cursor += wDur;
+        const end = Math.round(Math.min(lineEnd, cursor) * 1000) / 1000;
+        return {
+          word: w.word || w.text || txt,
+          text: w.text || w.word || txt,
+          start,
+          end,
+          midi: Number.isFinite(w.midi) ? w.midi : null,
+          parte: w.parte || seg.parte || "P1"
+        };
+      });
+    }
+
+    return {
+      start: Math.round(lineStart * 1000) / 1000,
+      end: Math.round(lineEnd * 1000) / 1000,
+      text: seg.text || words.map(w => w.word).join(" "),
+      parte: seg.parte || words[0]?.parte || "P1",
+      // P10: sin nota real se propaga null (no MIDI 60 inventado).
+      midi: Number.isFinite(seg.midi)
+        ? seg.midi
+        : (Number.isFinite(words[0]?.midi) ? words[0].midi : null),
+      words
+    };
+  });
+}
