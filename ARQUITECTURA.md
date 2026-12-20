@@ -33,7 +33,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase.
 - `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet.
-- `script.js?v=18` — enrutador y punto de entrada principal.
+- `script.js?v=19` — enrutador y punto de entrada principal.
 
 ---
 
@@ -63,7 +63,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Biblioteca: `saveLibraryFileBtn`, filtros de carpeta.
 - Cambiar tono: `loadPitchKaraokeBtn`, `pitchPlayBtn`, `pitchStopBtn`, `pitchSaveBtn`, `pitchSendToKaraokeBtn`.
 - Karaoke: `karaokeTrackSelect` (change), `karaokeDuoSplitToggleBtn`, `karaokeStartBtn`, `karaokeStopBtn`, `karaokeRestartBtn`, `karaokeMixBtn`.
-- Config: `refreshMicsBtn`, `testMic1Btn`, `testMic2Btn`, `stopMic1TestBtn`, `stopMic2Btn`.
+- Config: `refreshMicsBtn`, `testMic1Btn`, `testMic2Btn`, `stopMic1TestBtn`, `stopMic2TestBtn`.
 - Bienvenida: `welcomeStartBtn`, `welcomeOmitirBtn`, `verBienvenidaBtn`, `welcomeNextBtn`, `welcomePrevBtn`.
 
 **DOMContentLoaded (L297-663):**
@@ -83,7 +83,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=5` (funciones de Supabase)
 - `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=20` (`renderKaraokeLyrics`, `cargarLetrasEnMonitor`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=21` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -119,7 +119,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `loadTrackOptionsInStudio()` | Llena `studioTrackSelect` con ítems tipo "pista" de Supabase. |
 | `loadSelectedTrackFromLibraryStudio()` | Descarga el blob de la pista, crea object URL, asigna a `player`. Usa `trackLoadSeq` como token anti-carrera. Asigna `studioTrackId` solo en el punto de commit (después de verificar blob). Revoca object URLs previas (FIX #26). |
 | `loadVoiceOptionsInStudio()` | Llena `voiceLibrarySelect` con ítems tipo "voz". |
-| `loadSelectedVoiceFromLibrary()` | Carga voz en `selectedVoicePlayer`, usa `voiceLoadSeq` como token, objeto URL o string, rellena `lyricsText` si hay `textoPlano`, llama `cargarLetrasEnMonitor()`. |
+| `loadSelectedVoiceFromLibrary()` | Carga voz en `selectedVoicePlayer`, usa `voiceLoadSeq` como token, objeto URL o string, rellena `lyricsText` si hay `textoPlano`. |
 | `loadTextOptionsInStudio()` | Llena `textLibrarySelect` con ítems tipo "texto"/"letra". |
 | `loadSelectedTextFromLibrary()` | Carga letra en `lyricsText`, usa `textLoadSeq` como token, segmenta texto plano si es necesario, llama `renderKaraokeLyrics()`. |
 | `applyCorrectedLyrics()` | Aplica correcciones de letra a `selectedTextId`, guarda en Supabase (`textoPlano`, `lyrics`, `isSincronizada: false`). |
@@ -145,7 +145,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=5` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 - `modules/worklets.js?v=6` (`loadVocalGateProcessor`, `createVocalGateNode`)
-- `modules/config.js?v=10` (`getSelectedMicId`, `getPentagramTolerance`)
+- `modules/config.js?v=11` (`getSelectedMicId`, `getPentagramTolerance`)
 - `modules/afinador.js?v=2` (`midiToNoteName`)
 - `modules/karaoke-timings.js?v=1` (`computeTextLineTimings`)
 - `modules/karaoke-scoring.js?v=1` (`evaluatePitchFrame`)
@@ -182,7 +182,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `startKaraokeRecording()` / `stopKaraokeRecording()` / `restartKaraokeRecording()` | Inicia/detiene/reinicia grabación con MediaRecorder (P1 y opcional P2), máquina de estados `karaokeRec`, tokens por toma, watchdog para dúo. |
 | `mixKaraoke()` | Mezcla final: voz + pista, normalización estática, encode WAV. |
 
-**Conexiones:** `karaoke.js` es consumido por `cambiar-tono.js` (`loadKaraokeSong`, `renderKaraokeLyrics`, `cargarLetrasEnMonitor`) y por `estudio.js` (render de letras). Expone `window.syncKaraokeMonitor` y `window.updateKaraokeHighlight` para `script.js`.
+**Conexiones:** `karaoke.js` es consumido por `cambiar-tono.js` (`loadKaraokeSong`, `renderKaraokeLyrics`) y por `estudio.js` (render de letras). Expone `window.syncKaraokeMonitor` y `window.updateKaraokeHighlight` para `script.js`.
 
 ---
 
@@ -239,7 +239,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
-- `modules/config.js?v=10` (`getSelectedMicId`)
+- `modules/config.js?v=11` (`getSelectedMicId`)
 
 **Estado:**
 - `state.isRecording`, `afinadorVisual`, `pitchLoopTimeout`, `pitchLoopRetries`, `audioContext`, `analyser`, `stream`, `recordingSession`, `afinadorStartInFlight`.
@@ -281,7 +281,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=5` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=20` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=21` (`loadKaraokeSong`)
 - `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 
@@ -329,7 +329,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `toggleMic2Visibility()` | Muestra/oculta el grupo del micrófono 2 según `micCount`. |
 | `testMicrophone(micNum)` | Inicia prueba de micrófono con `getUserMedia`, `AudioContext`, `AnalyserNode` y `requestAnimationFrame`. Guarda `stream._rafId` correctamente para cancelación (P6). |
 | `stopMicTest(micNum, {silent})` | Cancela `requestAnimationFrame`, cierra `AudioContext`, detiene tracks del stream. |
-| `initSettings()` | Cablea listeners una sola vez (`settingsWiringDone`), carga micrófonos, aplica `micCount` guardado. Registra `pagehide` una sola vez (M1) y listener `storage` para invalidar caché de tolerancia. |
+| `initSettings()` | Cablea listeners una sola vez (`settingsWiringDone`), **pinta los grids de tema primero** (para que un fallo/lentitud de `enumerateDevices()` no los deje vacíos), carga micrófonos y aplica `micCount` guardado (cada bloque aislando errores). Registra `pagehide` una sola vez (M1) y listener `storage` para invalidar caché de tolerancia. |
+| `renderThemeOptions(gridId, storageKey, eventName, appTheme)` | Pinta las 6 tarjetas de tema en `#themeGrid` (tema de la app) o `#karaokeThemeGrid` (escenario de karaoke). El `id` de cada tarjeta es **único por grid** (`<gridId>-<temaId>`) y el clic se cablea sobre el elemento (no vía `getElementById`); al hacer clic guarda en `localStorage`, actualiza `data-theme` (si `appTheme`), refresca las tarjetas activas en sitio y despacha `eventName`. La lectura de `localStorage` va con `try/catch` (storage bloqueado no aborta el render). |
 | `destroyConfig()` | Detiene pruebas de micrófono 1 y 2. |
 | `inicializarEscenarioDesdeMemoria()` | Dispatcha evento `karaokeThemeChanged` con el tema guardado. |
 
@@ -641,19 +642,19 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `style.css?v=6`
 - `cloudflare-storage.js?v=4`
 - `supabase-config.js?v=3`
-- `script.js?v=18`
+- `script.js?v=19`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
 - `modules/audio-processor-worker.js?v=2`
 - `modules/worklets.js?v=6`
 - `modules/pitch-shifter-processor.js?v=12`
 - `modules/vocal-gate-processor.js?v=3`
-- `modules/config.js?v=10`
+- `modules/config.js?v=11`
 - `modules/biblioteca.js?v=5`
-- `modules/estudio.js?v=7`
+- `modules/estudio.js?v=8`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=20`
+- `modules/karaoke.js?v=21`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
 
