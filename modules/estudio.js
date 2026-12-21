@@ -1765,19 +1765,30 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
       const start = Number(w.start ?? w.startTime ?? 0);
       const end = Number(w.end ?? start + 0.3);
       if (Number.isFinite(start) && Number.isFinite(end) && (end - start) < MIN_WORD_DURATION - tolerancia) {
-        cambios = true;
-        problemas.push({
-          palabra: w.text || w.word || `(${i + 1})`,
-          problema: "duración muy corta",
-          sugerencia: `end = start + ${MIN_WORD_DURATION}`
-        });
         const objetivo = start + MIN_WORD_DURATION;
         let nuevoEnd = objetivo;
         if (i < corregidas.length - 1) {
           const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
           if (Number.isFinite(nextStart) && nextStart > start) nuevoEnd = Math.min(objetivo, nextStart);
         }
-        w.end = nuevoEnd;
+        // Si no hay avance real (nextStart limita el end), es un problema que
+        // no puede corregirse automáticamente: requiere re-sincronización manual.
+        if (nuevoEnd !== end) {
+          cambios = true;
+          problemas.push({
+            palabra: w.text || w.word || `(${i + 1})`,
+            problema: "duración muy corta",
+            sugerencia: `end = start + ${MIN_WORD_DURATION}`
+          });
+          w.end = nuevoEnd;
+        } else {
+          problemas.push({
+            palabra: w.text || w.word || `(${i + 1})`,
+            problema: "duración muy corta (no corregible automáticamente)",
+            sugerencia: "Re-sincronizar este tap desde el Estudio (espacio insuficiente para 0.2 s)",
+            noCorregible: true
+          });
+        }
       }
     });
 
@@ -1787,11 +1798,11 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
       const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
       const gap = nextStart - currEnd;
       if (Number.isFinite(currEnd) && Number.isFinite(nextStart) && gap > tolerancia && gap < MIN_WORD_GAP - tolerancia) {
-        cambios = true;
         // Reducir end de la actual para dejar gap mínimo con la siguiente
         const nuevoEnd = nextStart - MIN_WORD_GAP;
         const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
         if (nuevoEnd > currStart + tolerancia) {
+          cambios = true;
           problemas.push({
             palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
             problema: "gap muy pequeño con siguiente",
@@ -1803,6 +1814,7 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
           const nuevoStart = currEnd + MIN_WORD_GAP;
           const nextEnd = Number(corregidas[i + 1].end ?? (nuevoStart + 0.3));
           if (nextEnd > nuevoStart + tolerancia) {
+            cambios = true;
             problemas.push({
               palabra: corregidas[i + 1].text || corregidas[i + 1].word || `(${i + 2})`,
               problema: "gap muy pequeño con anterior",
@@ -1810,6 +1822,14 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
             });
             corregidas[i + 1].start = nuevoStart;
             corregidas[i + 1].startTime = nuevoStart;
+          } else {
+            // No hay forma de corregir este gap automáticamente.
+            problemas.push({
+              palabra: corregidas[i + 1].text || corregidas[i + 1].word || `(${i + 2})`,
+              problema: "gap muy pequeño (no corregible automáticamente)",
+              sugerencia: "Re-sincronizar estos taps desde el Estudio (espacio insuficiente entre palabras)",
+              noCorregible: true
+            });
           }
         }
       }
@@ -1831,7 +1851,12 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
     });
   }
 
-  return { words: corregidas, problemas };
+  // Clasificar problemas en corregibles (ya aplicados) y no corregibles
+  // (requieren re-sincronización manual desde el Estudio).
+  const corregibles = problemas.filter((p) => !p.noCorregible);
+  const noCorregibles = problemas.filter((p) => p.noCorregible);
+
+  return { words: corregidas, problemas, corregibles, noCorregibles };
 }
 
 // ==========================================
@@ -3974,6 +3999,8 @@ export async function auditarYCorregirKaraokesExistentes() {
         karaoke,
         palabras: validacionPost.words, // usar palabras ya validadas tras segmentación
         problemas: validacionPost.problemas,
+        corregibles: validacionPost.corregibles || [],
+        noCorregibles: validacionPost.noCorregibles || [],
         tieneProblemas: validacionPost.problemas.length > 0 || esModoLinea,
         esModoLinea,
         segmentoCount: segments.length
@@ -3985,6 +4012,8 @@ export async function auditarYCorregirKaraokesExistentes() {
     const conProblemas = resultados.filter((r) => r.tieneProblemas).length;
     const sinProblemas = resultados.length - conProblemas;
     const totalProblemas = resultados.reduce((sum, r) => sum + r.problemas.length, 0);
+    const totalNoCorregibles = resultados.reduce((sum, r) => sum + r.noCorregibles.length, 0);
+    const totalCorregibles = totalProblemas - totalNoCorregibles;
 
     // Mostrar estadísticas visibles
     if (statsEl) {
@@ -3994,7 +4023,8 @@ export async function auditarYCorregirKaraokesExistentes() {
         ✅ Sin problemas: ${sinProblemas}<br>
         ⚠️ Con problemas de tiempo: ${conProblemasTiempo}<br>
         🔄 En modo Línea (a convertir a Palabra): ${enModoLinea}<br>
-        🔧 Problemas de tiempo detectados en total: ${totalProblemas}
+        🔧 Problemas de tiempo detectados en total: ${totalProblemas}<br>
+        ${totalNoCorregibles > 0 ? `⚠️ De estos, ${totalNoCorregibles} no se pueden corregir automáticamente (requieren re-sincronización manual)` : ""}
       `;
     }
 
@@ -4019,15 +4049,24 @@ export async function auditarYCorregirKaraokesExistentes() {
 
     // E-4 / M-E2: separar confirmaciones — corregir tiempos vs convertir modo línea
     const soloProblemasTiempo = resultados.filter((r) => r.problemas.length > 0);
+    const soloProblemasNoCorregibles = resultados.filter(
+      (r) => r.noCorregibles.length > 0 && r.corregibles.length === 0
+    );
     const soloModoLinea = resultados.filter((r) => r.esModoLinea && r.problemas.length === 0);
 
-    // Confirmación 1: corregir problemas de tiempo
+    // Confirmación 1: corregir problemas de tiempo (solo los corregibles automáticamente)
     let corregirTiempos = true;
     if (soloProblemasTiempo.length > 0) {
+      const soloCorregibles = soloProblemasTiempo.filter((r) => r.corregibles.length > 0);
+      const msgNoCorregibles = soloProblemasNoCorregibles.length > 0
+        ? `\n\n⚠️ ${soloProblemasNoCorregibles.length} karaoke(s) solo tienen problemas que NO se pueden corregir automáticamente (requieren re-sincronización manual desde el Estudio).`
+        : "";
       corregirTiempos = await confirmDialog(
-        `⚠️ ${soloProblemasTiempo.length} karaoke(s) con ${totalProblemas} problema(s) de tiempo detectado(s):\n\n` +
-        `${listaProblemas.slice(0, 500)}${listaProblemas.length > 500 ? "\n…" : ""}\n\n` +
-        `¿Corregir y guardar estos ${soloProblemasTiempo.length} karaoke(s)?`,
+        `⚠️ ${soloProblemasTiempo.length} karaoke(s) con ${totalProblemas} problema(s) de tiempo detectado(s):\n` +
+        `   • ${totalCorregibles} corregibles automáticamente` +
+        (totalNoCorregibles > 0 ? `   • ${totalNoCorregibles} requieren re-sincronización manual\n` : "\n") +
+        `${listaProblemas.slice(0, 500)}${listaProblemas.length > 500 ? "\n…" : ""}${msgNoCorregibles}\n\n` +
+        `¿Corregir y guardar los ${soloCorregibles.length} karaoke(s) con problemas corregibles?`,
         { okText: "Sí, corregir tiempos", cancelText: "No, omitir corrección de tiempos" }
       );
     }
@@ -4053,8 +4092,17 @@ export async function auditarYCorregirKaraokesExistentes() {
       { okText: "Sí, descargar backup", cancelText: "No, continuar sin backup" }
     );
 
-    // Lista de karaokes a procesar (problemas de tiempo O modo línea)
-    const aCorregir = resultados.filter((r) => r.tieneProblemas);
+    // Lista de karaokes a procesar:
+    // - Los que tienen problemas corregibles: se guardan con tiempos corregidos.
+    // - Los que solo tienen problemas no corregibles: se notifican pero no se
+    //   pueden "corregir" automáticamente; requieren re-sincronización manual.
+    const aCorregirConCorregibles = resultados.filter((r) => r.corregibles.length > 0);
+    const aSoloNoCorregibles = resultados.filter(
+      (r) => r.noCorregibles.length > 0 && r.corregibles.length === 0
+    );
+    const aModoLinea = resultados.filter((r) => r.esModoLinea);
+
+    const aCorregir = [...aCorregirConCorregibles, ...aModoLinea.filter((r) => !aCorregirConCorregibles.includes(r))];
 
     if (quiereBackup) {
       descargarBackupKaraokes(aCorregir.map((r) => r.karaoke));
@@ -4063,6 +4111,7 @@ export async function auditarYCorregirKaraokesExistentes() {
     let corregidos = 0;
     let convertidos = 0;
     let fallidos = 0;
+    let noCorregiblesCount = 0;
     const detalles = [];
     const MAX_INTENTOS = 3;
 
@@ -4095,7 +4144,7 @@ export async function auditarYCorregirKaraokesExistentes() {
           // el que está cargado (si no, el pentagrama quedaría con letra ajena).
           refrescarMonitorSiCargado(r.karaoke.id, karaokeSegments);
 
-          if (r.problemas.length > 0) corregidos++;
+          if (r.corregibles.length > 0) corregidos++;
           if (r.esModoLinea) convertidos++;
           exito = true;
           break;
@@ -4118,8 +4167,12 @@ export async function auditarYCorregirKaraokesExistentes() {
       setReprocessStatus(`🔧 Procesando ${i + 1}/${aCorregir.length}: ${r.karaoke.name}`);
     }
 
+    // Contar karaokes que solo tienen problemas no corregibles (no se pudieron tocar)
+    noCorregiblesCount = aSoloNoCorregibles.length;
+
     // E-1 / M-E4: re-auditoría automática para mostrar que los problemas se resolvieron
     let problemasRestantes = 0;
+    let noCorregiblesRestantes = 0;
     try {
       const todos2 = await getAllLibraryItemsFromSupabase();
       const karaokes2 = (todos2 || []).filter((it) =>
@@ -4131,8 +4184,9 @@ export async function auditarYCorregirKaraokesExistentes() {
         const validacion = validarYCorregirTiempos(words, 0.01) || { words: [], problemas: [] };
         const segments = groupWordsToKaraokeSegments(validacion.words);
         const palabrasSegmentadas = segments.flatMap(s => s.words || []);
-        const validacionPost = validarYCorregirTiempos(palabrasSegmentadas, 0.01) || { words: [], problemas: [] };
-        problemasRestantes += validacionPost.problemas.length;
+        const validacionPost = validarYCorregirTiempos(palabrasSegmentadas, 0.01) || { words: [], problemas: [], corregibles: [], noCorregibles: [] };
+        problemasRestantes += validacionPost.corregibles.length;
+        noCorregiblesRestantes += validacionPost.noCorregibles.length;
       }
     } catch (e) {
       console.warn("No se pudo re-auditar automáticamente:", e);
@@ -4143,18 +4197,37 @@ export async function auditarYCorregirKaraokesExistentes() {
       `✅ Tiempos corregidos: ${corregidos}\n` +
       `🔄 Convertidos a Palabra: ${convertidos}\n` +
       `❌ Fallidos: ${fallidos}` +
-      (problemasRestantes > 0 ? `\n⚠️ Problemas de tiempo restantes: ${problemasRestantes}` : "\n✅ Todos los problemas de tiempo se resolvieron") +
+      (noCorregiblesCount > 0 ? `\n⚠️ ${noCorregiblesCount} karaoke(s) con problemas NO corregibles (requieren re-sincronización manual desde el Estudio)` : "") +
+      (problemasRestantes > 0 ? `\n⚠️ Problemas de tiempo corregibles restantes: ${problemasRestantes}` : "") +
+      (noCorregiblesRestantes > 0 ? `\n⚠️ Problemas NO corregibles restantes: ${noCorregiblesRestantes}` : "") +
+      (problemasRestantes === 0 && noCorregiblesRestantes === 0 ? "\n✅ Todos los problemas de tiempo corregibles se resolvieron" : "") +
       (detalles.length
         ? `\n\nDetalles:\n${detalles.slice(0, 8).join("\n")}${detalles.length > 8 ? `\n… y ${detalles.length - 8} más (ver consola)` : ""}`
         : "");
 
-    console.log("🔍 [estudio.js] Auditoría y corrección:", { corregidos, convertidos, fallidos, detalles, problemasRestantes });
-    setReprocessStatus(`✅ ${corregidos} corregidos · 🔄 ${convertidos} convertidos · ❌ ${fallidos} fallidos`);
+    console.log("🔍 [estudio.js] Auditoría y corrección:", {
+      corregidos,
+      convertidos,
+      fallidos,
+      noCorregiblesCount,
+      problemasRestantes,
+      noCorregiblesRestantes,
+      detalles
+    });
+    setReprocessStatus(
+      `✅ ${corregidos} corregidos · 🔄 ${convertidos} convertidos · ❌ ${fallidos} fallidos` +
+      (noCorregiblesCount > 0 ? ` · ⚠️ ${noCorregiblesCount} manual` : "")
+    );
 
     await confirmDialog(resumen, { okText: "Entendido", cancelText: "Cerrar" });
+    const msgNoCorregibles = noCorregiblesCount > 0
+      ? ` · ⚠️ ${noCorregiblesCount} requieren re-sincronización manual`
+      : "";
     toast(
-      corregidos ? `✅ ${corregidos} karaokes corregidos` : "⚠️ No se pudo corregir ningún karaoke",
-      corregidos ? "ok" : "warn",
+      corregidos || convertidos
+        ? `✅ ${corregidos} corregidos · 🔄 ${convertidos} convertidos${msgNoCorregibles}`
+        : "⚠️ No se pudo corregir ningún karaoke",
+      corregidos || convertidos ? "ok" : "warn",
       6000
     );
 
