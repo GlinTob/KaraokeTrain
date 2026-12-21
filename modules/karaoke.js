@@ -1118,7 +1118,6 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
 
 let karaokePreviewUrl = null;
 let karaokeMixUrl = null;
-let karaokeMonitorOn = false;
 
 function revokePreviewUrl() {
   if (karaokePreviewUrl) {
@@ -1387,14 +1386,6 @@ function cleanup() {
   karaokeDuoP2Active = false;
   karaokeDuoProcessing = false;
   karaokeLoopBusy = false;
-  // Si el monitoreo había atenuado la pista, restaurar su volumen al cerrar
-  // (p. ej. aborto de un arranque a mitad). En un stop normal ya lo hizo
-  // finishStopUi() y karaokeMonitorOn es false.
-  if (karaokeMonitorOn) {
-    const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-    if (track) { try { track.volume = 0.5; } catch (e) {} }
-    karaokeMonitorOn = false;
-  }
   resolveBlobReady();
   setRecPhase(REC_PHASE.IDLE);
   setKaraokeStartEnabled(true);
@@ -1600,10 +1591,7 @@ function finishStopUi() {
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
   if (track) {
     try { track.pause(); } catch (e) {}
-    // Restaurar el volumen de la pista si el monitoreo lo había atenuado.
-    if (karaokeMonitorOn) track.volume = 0.5;
   }
-  karaokeMonitorOn = false;
 
   const scoreTxt = renderScoreboard();
   const statusEl = $("karaokeStatus");
@@ -1871,42 +1859,6 @@ export async function startKaraokeRecording() {
       karaokeSplitAnalyser2 = chain2.analyser;
     }
 
-    // Monitoreo opcional (apagado por defecto): escucharse mientras se canta.
-    // Voz con compresor para que vaya al frente sin picos que acoplen, y la
-    // pista se atenúa un poco para dejarle espacio. Con altavoces puede haber
-    // acople: se recomiendan audífonos. Los nodos mueren con el AudioContext.
-    const monitorChk = $("karaokeMonitorChk");
-    karaokeMonitorOn = !!(monitorChk && monitorChk.checked);
-    if (karaokeMonitorOn) {
-      // Volumen elegido por el usuario (0-100). El compresor doma los picos.
-      const volEl = $("karaokeMonitorVol");
-      const volParsed = volEl ? parseInt(volEl.value || "80", 10) : 80;
-      const monitorVol = Math.max(0, Math.min(100, Number.isFinite(volParsed) ? volParsed : 80)) / 100;
-      const wireMonitor = (src) => {
-        const comp = karaokePitchDetectionAudioCtx.createDynamicsCompressor();
-        comp.threshold.value = -16;
-        comp.knee.value = 6;
-        comp.ratio.value = 6;
-        comp.attack.value = 0.003;
-        comp.release.value = 0.2;
-        const monitorGain = karaokePitchDetectionAudioCtx.createGain();
-        monitorGain.gain.value = monitorVol;
-        src.connect(comp);
-        comp.connect(monitorGain);
-        monitorGain.connect(karaokePitchDetectionAudioCtx.destination);
-      };
-      wireMonitor(chain1.gainNode);
-      if (chain2) {
-        try {
-          wireMonitor(chain2.gainNode);
-        } catch (e) {
-          console.warn("No se pudo monitorear el mic 2:", e);
-        }
-      }
-      if (track) track.volume = 0.35;
-      console.log("🎧 Monitoreo activado: te escuchas mientras cantas (usa audífonos).");
-    }
-
     karaokeAudioController = getAudioController();
 
     // FIX #18: chunks POR SESIÓN. Si un recorder viejo (p.ej. de un
@@ -2067,10 +2019,7 @@ export async function startKaraokeRecording() {
     // caliente; esto la lanza al punto de partida correcto).
     try {
       if (track) { track.pause(); track.currentTime = 0; }
-      // M4: respetar la atenuación del Monitoreo (0.35, línea ~1655). El 0.5
-      // incondicional la pisaba 160 líneas después: la pista sonaba fuerte
-      // durante toda la toma y la voz monitorizada quedaba enterrada.
-      track.volume = karaokeMonitorOn ? 0.35 : 0.5;
+      track.volume = 0.5;
       await track.play();
     } catch (e) {
       trackPlaybackFailed = true;
@@ -3209,7 +3158,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=23?v=21);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=24?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).
