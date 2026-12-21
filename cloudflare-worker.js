@@ -244,7 +244,7 @@ async function handleUpload(request, env, corsHeaders) {
   } catch (error) {
     const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
     console.error("[UPLOAD] Error", elapsed, error);
-    return jsonResponse({ error: "No se pudo subir el archivo." }, 500, corsHeaders);
+    return jsonResponse({ error: `No se pudo subir el archivo: ${error.message || error}` }, 500, corsHeaders);
   }
 }
 
@@ -260,7 +260,7 @@ async function handleDelete(request, key, env, corsHeaders) {
     return jsonResponse({ success: true }, 200, corsHeaders);
   } catch (error) {
     console.error("[DELETE] Error", error);
-    return jsonResponse({ error: "No se pudo eliminar." }, 500, corsHeaders);
+    return jsonResponse({ error: `No se pudo eliminar: ${error.message || error}` }, 500, corsHeaders);
   }
 }
 
@@ -297,7 +297,7 @@ async function handleList(request, env, corsHeaders) {
     }, 200, corsHeaders);
   } catch (error) {
     console.error("[LIST] Error", error);
-    return jsonResponse({ error: "No se pudo listar el almacenamiento." }, 500, corsHeaders);
+    return jsonResponse({ error: `No se pudo listar el almacenamiento: ${error.message || error}` }, 500, corsHeaders);
   }
 }
 
