@@ -280,7 +280,7 @@ export function renderThemeOptions(gridId, storageKey, eventName, appTheme = fal
     card.setAttribute("aria-pressed", isActive ? "true" : "false");
     card.setAttribute("data-tema", t.id);
     card.innerHTML = `
-      <div class="theme-preview" aria-hidden="true">
+      <div class="theme-preview theme-preview-${t.id.replace('theme-', '')}" aria-hidden="true">
         <div class="pv-sidebar">
           <div class="pv-bar" style="background: var(--accent);"></div>
           <div class="pv-bar" style="background: var(--border);"></div>

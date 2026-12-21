@@ -7,7 +7,7 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js?v=1";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=6";
-import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=12";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=13";
 import { midiToNoteName } from "./afinador.js?v=2";
 import { computeTextLineTimings } from "./karaoke-timings.js?v=1";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
