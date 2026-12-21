@@ -10,7 +10,7 @@
 ## 2. Restricciones de Procesamiento Digital de Señal (DSP) y Audio
 - **AudioWorklets:** Los procesadores DSP personalizados (cambio de tono `pitch-shifter-processor.js`, puerta de voz `vocal-gate-processor.js`) corren en hilos de trabajo dedicados (AudioWorkletGlobalScope) registrados a través de `modules/worklets.js`.
 - **Manejo de Buffers y Tasa de Muestreo:** Las operaciones de Web Audio API deben respetar la frecuencia de muestreo del contexto de audio (`audioCtx.sampleRate`) y evitar asignaciones de memoria pesadas dentro de los callbacks de renderizado en tiempo real (`process()` / `onaudioprocess`).
-- **Monitoreo y Acople:** El monitoreo en vivo de micrófono en Karaoke (`karaokeMonitorChk`) requiere el uso de audífonos obligatoriamente para prevenir realimentación acústica (acople).
+- **Monitoreo y Acople:** Eliminado el monitoreo en vivo de micrófono en Karaoke (checkbox "Escucharme mientras canto"). La mayoría de los usuarios no cantan con audífonos, por lo que el monitoreo en vivo se retiró para prevenir realimentación acústica (acople) por altavoces.
 
 ## 3. Mapa de Versiones de Caché (`?v=`) en Imports Dinámicos e Inclusiones
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)`, `src`/`href` en `index.html` y `__PITCH_WORKLET_URL__`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
@@ -30,6 +30,6 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/estudio.js?v=8`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=23`
+- `modules/karaoke.js?v=24`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`

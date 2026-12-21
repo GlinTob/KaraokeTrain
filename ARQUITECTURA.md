@@ -83,7 +83,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=5` (funciones de Supabase)
 - `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=23` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=24` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -281,7 +281,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=5` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=23` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=24` (`loadKaraokeSong`)
 - `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 
@@ -654,7 +654,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/estudio.js?v=8`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=23`
+- `modules/karaoke.js?v=24`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
 

@@ -499,3 +499,133 @@
 3. Verificar que las previsualizaciones de cada tarjeta muestran colores distintos.
 4. Cambiar el tema de "Escenario de Karaoke" → verificar que el canvas del karaoke se repinta con la paleta nueva.
 5. `node scripts/check-versions.cjs` → ✅ coherente.
+
+---
+
+# Auditoría de Flujo — Voz del micrófono: captura, guardado y afinador
+
+**Fecha:** 2026-12-20 (hoy)  
+**Estado:** ✅ ANÁLISIS COMPLETADO (modo solo lectura, sin cambios de código)  
+**Solicitud del usuario:** Auditar la voz de los micrófonos: cómo se captura, cómo se guarda y el afinador.
+
+**Alcance leído:**
+- `modules/karaoke.js` (captura de micrófono, MediaRecorder, blobs, mezcla, guardado, monitoreo en vivo, detección de pitch en grabación)
+- `modules/afinador.js` (captura de micrófono, detección de pitch en tiempo real, sonidos guía, visual de aguja, guardado: no guarda)
+- `modules/audio-controller.js` + `modules/audio-processor-worker.js` (worker compartido, `detectPitch`, `encodeWavToBlob`)
+- `modules/config.js` (selección de micrófono, prueba de micrófono, ganancia de entrada)
+- `modules/worklets.js` + `modules/vocal-gate-processor.js` (vocal-gate para limpieza de voz en preview y mezcla)
+- `modules/biblioteca.js` + `modules/cloudflare-storage.js` (guardado en Supabase + Cloudflare R2)
+- `AGENTS.md`, `ARQUITECTURA.md`
+
+---
+
+## 1. Bugs y Riesgos Detectados (ordenados por gravedad)
+
+### Alta — rompe audio / flujo / integridad de la grabación
+
+#### V-1. [Alta → MEDIA, ya mitigada parcialmente] `cleanup()` de karaoke puede liberar streams/contexto antes de que el `onstop` del MediaRecorder construya el blob de voz
+- **Ubicación:** `modules/karaoke.js` → `cleanup()` (≈ L1371), `releaseKaraokeCaptureStreams()` (≈ L1325); invocada desde `stopKaraokeRecording()` (≈ L2366), `finalizeUnexpectedRecorderStop()` (≈ L1644), `scheduleFinalizeWatchdog()` (≈ L1506) y `destroyKaraoke()` (≈ L2405).
+- **Causa raíz:** el propio comentario de `cleanup()` (L1368-1370) advierte: *"No debe invocarse mientras quede un MediaRecorder pendiente de onstop (FIX #18: cerrar antes truncaría el blob final)".* Varias rutas llaman a `cleanup()` tras `requestRecorderStop()` sin garantizar que el `onstop` haya llegado. Si el navegador aún está empaquetando el chunk final, `releaseKaraokeCaptureStreams()` detiene las pistas del mic y `ctx.close()` cierra el contexto de análisis, lo que puede cortar la cola del MediaRecorder y dejar `karaokeRecordedBlob = null` → el usuario oyó "¡Grabando!" pero la voz no aparece ("primero canta").
+- **Escenario:** Dúo donde P2 tarda en su `onstop`; o `stopKaraokeRecording` cuando un recorder se detuvo solo y el otro aún está empaquetando.
+- **Solución exacta:** `cleanup()` debe liberar streams y contexto SOLO después de que ambos slots de recorder queden `null` Y el `onstop` del último recorder activo haya corrido. Mantener una bandera `recordersPending` (o reusar `karaokeRec.recorders.p1/p2 === null` tras validar que no hay `onstop` en vuelo) y no llamar a `releaseKaraokeCaptureStreams` ni `ctx.close()` antes. El blob debe construirse en el `onstop` (donde ya se hace) y `cleanup()` invocarse después, nunca antes.
+
+#### V-2. [Media] En dúo no se detecta cuando ambos micrófonos resuelven al mismo dispositivo físico (label vacío)
+- **Ubicación:** `modules/karaoke.js` → `startKaraokeRecording()` (≈ L1808-1822, comprobación `label1 === label2`).
+- **Causa raíz:** la guardia `if (label1 && label2 && label1 === label2)` se salta cuando uno de los `label` es cadena vacía (dispositivo predeterminado sin nombre). Dos `getUserMedia` sin `deviceId` (o con `deviceId` distinto que resuelve al mismo hardware) pueden devolver la misma señal dos veces → la voz se graba duplicada (+6 dB, posible recorte/filtro peine) sin aviso al usuario.
+- **Escenario:** Usuario en dúo con dos jacks 3.5 compartidos o el micrófono predeterminado seleccionado en ambos slots de Config.
+- **Solución exacta:** comparar también `track.getSettings().deviceId` de las pistas de audio y, si coinciden o ambos labels están vacíos, descartar mic 2 con `toast` de advertencia (patrón ya usado en solista en L1820-1822).
+
+#### V-3. [Media] La grabación cruda al `MediaRecorder` no pasa por el filtro high-pass 90 Hz (solo el análisis/pitch lo hace)
+- **Ubicación:** `modules/karaoke.js` → `buildMicConstraints()` (≈ L922-925) y `startKaraokeRecording()` → `createMicChain()` (≈ L1657-1680) / `streamParaGrabar` (≈ L1857-1867).
+- **Causa raíz:** `buildMicConstraints` desactiva `noiseSuppression` (requisito del dúo) y no hay `volume` de entrada. La cadena `createMicChain` aplica `BiquadFilterNode` high-pass 90 Hz, pero ese nodo se conecta al `Analyser` (pitch/barras), **no** al `MediaRecorder`. `streamParaGrabar` es el stream crudo del mic (o la mezcla por `MediaStreamDestination` de las fuentes sin filtrar). Resultado: el archivo grabado conserva zumbido eléctrico, viento y ruido de baja frecuencia que el usuario no percibe al monitorear pero sí en la mezcla final.
+- **Escenario:** Grabación en habitación con aire acondicionado, PC o trayecto eléctrico; la voz grabada suena "sucia" de graves.
+- **Solución exacta:** insertar un `BiquadFilterNode` tipo `highpass` a 90 Hz en la cadena que alimenta al `MediaRecorder` (antes del mezclador de dúo), reutilizando el patrón de `buildVoiceCleanupChain`. En dúo, filtrar cada mic antes de sumar.
+
+#### V-4. [Media] Eliminado: monitoreo en vivo de micrófono en Karaoke
+- **Ubicación:** `modules/karaoke.js` → `startKaraokeRecording()` (cadena de monitoreo con `DynamicsCompressor` → `destination`); `index.html` → checkbox `karaokeMonitorChk` y rango `karaokeMonitorVol`.
+- **Causa raíz:** La mayoría de los usuarios no cantan con audífonos. Mantener el monitoreo en vivo expone a acople/realimentación acústica por altavoces.
+- **Solución exacta:** Se eliminó por completo el checkbox "Escucharme mientras canto", el rango "Volumen de mi voz", la variable `karaokeMonitorOn`, la cadena de monitoreo (compresor + gain → destination), y las restauraciones de volumen de pista condicionadas a `karaokeMonitorOn`. El volumen de la pista durante la grabación es ahora siempre 0.5.
+
+### Media — bug visual / estado
+
+#### V-5. [Media] `setBarWidth()` comparte `meterBuf` global entre mic 1 y mic 2 en el mismo frame
+- **Ubicación:** `modules/karaoke.js` → `meterBuf` (≈ L755), `setBarWidth()` (≈ L777-804), `updateDuoLevels()` (≈ L806-809).
+- **Causa raíz:** `meterBuf` es un `Uint8Array` de módulo reutilizado por ambos analizadores. En dúo, `updateDuoLevels` lee `karaokePitchDetectionAnalyser` en `meterBuf` (mic 1) y luego lo sobrescribe con `karaokeSplitAnalyser2` (mic 2). Como el RMS se calcula inmediatamente tras cada `getByteTimeDomainData`, el valor es correcto hoy, pero es frágil: cualquier cambio que introduzca un `await` entre la lectura y el cálculo corrompería la barra del mic 1 con datos del mic 2.
+- **Solución exacta:** usar un `meterBuf` por analizador (o pasarlo como parámetro a `setBarWidth`) para eliminar el estado compartido.
+
+#### V-6. [Baja] `karaokeSelectedTrackBlob` puede albergar una URL de objeto que nunca se revoca
+- **Ubicación:** `modules/karaoke.js` → `loadKaraokeSong()` (≈ L2782, `karaokeSelectedTrackBlob = urlAudioCloud`).
+- **Causa raíz:** si `urlAudioCloud` es un `URL.createObjectURL(...)` (blob URL local), nunca se llama `URL.revokeObjectURL`. Al cambiar de karaoke repetidamente se acumulan blob URLs en memoria (fuga leve). Hoy los valores vienen de Supabase (`file_url`, `karaoke`, `audioUrl`) como strings remotos, por lo que el riesgo es bajo pero latente si se soporta carga de archivo local.
+- **Solución exacta:** almacenar la URL de objeto previa y revocarla en `discardKaraokeVoicePreview()` / `loadKaraokeSong` antes de sobrescribir `karaokeSelectedTrackBlob`.
+
+### Baja — código muerto / limpieza / consistencia
+
+#### V-7. [Baja] El afinador NO guarda ni graba nada — solo detección en tiempo real
+- **Ubicación:** `modules/afinador.js` (todo el módulo).
+- **Causa raíz:** no hay `MediaRecorder`, no hay blobs, no hay `saveToLibrary`. El usuario puede afinar su voz pero no capturar su sesión de afinado. No es un bug, es una ausencia de funcionalidad: si el producto espera "guardar la prueba de afinación", no existe.
+- **Solución exacta:** (opcional) añadir grabación opcional del afinador con `MediaRecorder` y guardado en Biblioteca, reusando el patrón de `karaoke.js` (`requestMicStream`, `createMicChain`, `MediaRecorder`, `saveToLibrary`).
+
+#### V-8. [Baja] Limpieza duplicada entre `stopAfinador()` y `destroyAfinador()`
+- **Ubicación:** `modules/afinador.js` → `stopAfinador()` (≈ L1106-1140) y `destroyAfinador()` (≈ L1085-1104).
+- **Causa raíz:** `destroyAfinador()` llama a `stopAfinador()` y luego repite `stopGuideTone()`, cierre de `sfxCtx` y `resetAfinadorUI()`. Funciona, pero es redundante y confuso para mantenimiento futuro (riesgo de que una de las dos rutas quede desactualizada).
+- **Solución exacta:** `destroyAfinador()` solo debe llamar `stopAfinador()` + `resetAfinadorUI()` + incrementar `recordingSession`; quitar las llamadas duplicadas dentro de `destroyAfinador`.
+
+#### V-9. [Baja] `pitchLoopRetries` es contador de módulo, no por sesión
+- **Ubicación:** `modules/afinador.js` → `pitchLoopRetries` (≈ L15) y `runPitchDetectionLoop()` (≈ L1150, L1293-1301).
+- **Causa raíz:** el contador se resetea a 0 al entrar válidamente al loop (L1150), por lo que no hay bug real, pero el nombre y alcance global inducen a pensar que persiste entre sesiones.
+- **Solución exacta:** renombrar a `pitchLoopSessionRetries` o moverlo dentro del scope de sesión para claridad.
+
+---
+
+## 2. Mejoras Seguras (compatibles con el flujo actual)
+
+Máximo 5 mejoras de alto impacto y 5 optimizaciones del código.
+
+### Mejoras de alto impacto
+
+| ID | Mejora | Problema que resuelve | Archivos | Compatibilidad con `AGENTS.md` |
+|----|--------|----------------------|----------|--------------------------------|
+| **M-V1** | Liberar streams/contexto de karaoke solo tras el `onstop` de ambos recorders (V-1) | Evita truncar el blob de voz al cerrar prematuramente | `modules/karaoke.js` (`cleanup`, `releaseKaraokeCaptureStreams`, `stopKaraokeRecording`, `finalizeUnexpectedRecorderStop`, `scheduleFinalizeWatchdog`) | No toca imports ni `?v=`; solo reordena llamadas. No altera el phase vocoder ni el vocal-gate. |
+| **M-V2** | Filtro high-pass 90 Hz en la cadena que alimenta al `MediaRecorder` (V-3) | La grabación cruda ya viene filtrada de graves/zumbido; no solo el análisis | `modules/karaoke.js` (`createMicChain`, `startKaraokeRecording`, `combineDuoVoiceBlobs`) | Reusa `BiquadFilterNode` ya usado en `buildVoiceCleanupChain`; no altera el phase vocoder ni el vocal-gate. |
+| **M-V3** | Eliminación del monitoreo en vivo de micrófono (V-4) | Elimina riesgo de acople por altavoces; la mayoría de usuarios no cantan con audífonos | `modules/karaoke.js`, `index.html`, `AGENTS.md` | Elimina el monitoreo en vivo (checkbox, rango de volumen, variable de estado, cadena de compresor). No toca imports ni `?v=` salvo subida de versión de `karaoke.js`. |
+| **M-V4** | `meterBuf` independiente por analizador en barras de nivel de mic (V-5) | Elimina estado compartido frágil entre mic 1 y mic 2 | `modules/karaoke.js` (`setBarWidth`, `updateDuoLevels`) | Cambio interno, sin firma pública ni `?v=` salvo subida de versión del archivo. |
+| **M-V5** | Grabado opcional de la sesión del afinador (V-7) | El afinador no guarda nada hoy | `modules/afinador.js`, `modules/karaoke.js` (reusar patrón de `MediaRecorder`), `modules/biblioteca.js` (`saveToLibrary`) | Opcional, detrás de un botón nuevo; no interfiere con la detección en tiempo real ni el phase vocoder. |
+
+### Optimizaciones del código (máx. 5)
+
+| ID | Optimización | Qué resuelve | Archivo |
+|----|--------------|--------------|---------|
+| **O-V1** | Unificar cierre de `sfxCtx` solo en `destroyAfinador()` (V-8) | Elimina limpieza duplicada y confusa | `modules/afinador.js` |
+| **O-V2** | No nullié `karaokeAudioController` en `cleanup()` si el afinador lo usa; usar `getAudioController()` en el loop (V-8 relacionado) | Evita que detectPitch se salte mientras otro módulo comparta el router | `modules/karaoke.js` (`cleanup` L1386, `loop` L2213) |
+| **O-V3** | `resetSustain()` / `resetHPF()` solo en `stopAfinador()`; `destroyAfinador` llama a `stopAfinador` | Evita llamadas repetidas | `modules/afinador.js` |
+| **O-V4** | Revocar `karaokeSelectedTrackBlob` si es blob URL al cambiar de tema (V-6) | Elimina fuga de blob URLs | `modules/karaoke.js` (`loadKaraokeSong`, `discardKaraokeVoicePreview`) |
+| **O-V5** | Comparar `deviceId` de las pistas además del `label` para mic duplicado en dúo (V-2) | Detecta micrófono físico repetido incluso sin label | `modules/karaoke.js` (`startKaraokeRecording`) |
+
+**Compatibilidad con `AGENTS.md`:** ninguna de estas mejoras toca el phase vocoder (`pitch-shifter-processor`), los AudioWorklets (`vocal-gate-processor`), el mapa de imports versionados `?v=` (se usa `bump-version.ps1` + `check-versions.cjs`), ni introduce `alert()`/`confirm()` nativos; los listeners siguen siendo idempotentes con `safeAdd`.
+
+---
+
+## 3. Plan de Acción Sugerido
+
+Orden seguro, del más crítico al más simple, probando uno por uno:
+
+1. **V-1 / M-V1** — Asegurar que `cleanup()` solo libere streams y `AudioContext` después de que ambos recorders hayan disparado `onstop` (bandera de pending).  
+   *Prueba:* grabar → Detener → verificar que la voz aparece completa, "Mezclar" se habilita y no queda "0 chunks".
+
+2. **V-2 / O-V5** — Detección de mic duplicado en dúo por `deviceId` además de `label`.  
+   *Prueba:* dúo con el mismo dispositivo físico → aviso y descarte de mic 2 sin abortar P1.
+
+3. **V-3 / M-V2** — High-pass 90 Hz en la cadena de grabación (antes del `MediaRecorder`).  
+   *Prueba:* grabar en silencio con mic sensible → escuchar/verificar menos ruido de baja frecuencia en la mezcla/preview.
+
+4. **V-4 / M-V3** — Verificar que el checkbox "Escucharme mientras canto" y el rango de volumen desaparecieron del tab Karaoke, y que la grabación funciona sin atenuación de pista.  
+   *Prueba:* entrar al tab Karaoke → confirmar que no aparece el checkbox ni el rango de volumen → grabar → Detener → verificar que la voz aparece y la pista no está atenuada.
+
+5. **V-5 / M-V4** — `meterBuf` por analizador en las barras de nivel.  
+   *Prueba:* dúo → barras de mic 1 y mic 2 se mueven independientemente.
+
+6. **V-6 / O-V4, V-7 / M-V5, V-8 / O-V1, V-9 / O-V3** — Optimizaciones restantes: revocar blob URL del track, guardado opcional de sesión de afinador, unificar cierre de `sfxCtx`, renombrar `pitchLoopRetries`.
+
+7. **Verificación automática:** `node scripts/check-versions.cjs`, `node scripts/test-audio.mjs` (24/24), `node scripts/pitch-harness.cjs` (`npm test`) para confirmar que el DSP (phase vocoder + vocal-gate) no se tocó.
+
+8. **Regresión manual en navegador:** grabar solista y dúo, mezclar, guardar en Biblioteca, abrir el afinador, probar mic, activar/desactivar monitoreo, cambiar de pestaña mid-grabación (verificar limpieza) y volver.
