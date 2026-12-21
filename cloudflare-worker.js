@@ -9,6 +9,12 @@ const ALLOWED_STORAGE_PREFIXES = new Set([
   "grabacion"
 ]);
 
+// Claves antiguas: versiones previas del Worker subían los objetos a la raíz
+// del bucket como "<timestamp>_<tipo>_<nombre>" (sin carpeta). Se permite
+// borrarlas (siempre con token) para poder limpiar huérfanos; cualquier otra
+// clave raíz sigue rechazándose.
+const LEGACY_ROOT_KEY_PATTERN = /^\d{10,16}_(audio|voz|pista|karaoke|grabacion)_[^/]+$/;
+
 function normalizeOrigin(value) {
   return String(value || "").trim().replace(/\/+$/, "");
 }
@@ -79,7 +85,8 @@ function isAllowedStorageKey(key) {
     return false;
   }
   const slash = key.indexOf("/");
-  if (slash <= 0) return false;
+  // Objeto plano en la raíz: solo se acepta el formato legado conocido.
+  if (slash <= 0) return LEGACY_ROOT_KEY_PATTERN.test(key);
   return ALLOWED_STORAGE_PREFIXES.has(key.slice(0, slash));
 }
 
@@ -105,6 +112,10 @@ export default {
       if (request.method === "DELETE" && path.startsWith("/api/delete/")) {
         const key = decodeURIComponent(path.replace("/api/delete/", ""));
         return await handleDelete(request, key, env, corsHeaders);
+      }
+
+      if (request.method === "GET" && path === "/api/list") {
+        return await handleList(request, env, corsHeaders);
       }
 
       if (request.method === "GET" && path.startsWith("/api/file/")) {
@@ -224,6 +235,43 @@ async function handleDelete(request, key, env, corsHeaders) {
   } catch (error) {
     console.error("[DELETE] Error", error);
     return jsonResponse({ error: "No se pudo eliminar." }, 500, corsHeaders);
+  }
+}
+
+// Lista objetos del bucket (paginado) para auditar huérfanos/duplicados desde
+// la Biblioteca. Exige el mismo Bearer que upload/delete.
+async function handleList(request, env, corsHeaders) {
+  const authError = requireUploadAuth(request, env, corsHeaders);
+  if (authError) return authError;
+
+  try {
+    const url = new URL(request.url);
+    const prefix = url.searchParams.get("prefix") || "";
+    const cursor = url.searchParams.get("cursor") || "";
+    const rawLimit = parseInt(url.searchParams.get("limit") || "500", 10);
+    const limit = Math.min(1000, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 500));
+
+    const options = { limit };
+    if (prefix) options.prefix = prefix;
+    if (cursor) options.cursor = cursor;
+
+    const listed = await env.VOCAL_APP_STORAGE.list(options);
+    const objects = (listed.objects || []).map((obj) => ({
+      key: obj.key,
+      size: obj.size,
+      uploaded: obj.uploaded instanceof Date ? obj.uploaded.toISOString() : (obj.uploaded || null),
+      etag: obj.etag || ""
+    }));
+
+    return jsonResponse({
+      success: true,
+      objects,
+      truncated: !!listed.truncated,
+      cursor: listed.truncated ? (listed.cursor || null) : null
+    }, 200, corsHeaders);
+  } catch (error) {
+    console.error("[LIST] Error", error);
+    return jsonResponse({ error: "No se pudo listar el almacenamiento." }, 500, corsHeaders);
   }
 }
 

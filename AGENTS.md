@@ -16,9 +16,9 @@
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)`, `src`/`href` en `index.html` y `__PITCH_WORKLET_URL__`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
 
 - `style.css?v=8`
-- `cloudflare-storage.js?v=4`
+- `cloudflare-storage.js?v=5`
 - `supabase-config.js?v=3`
-- `script.js?v=20`
+- `script.js?v=21`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
 - `modules/audio-processor-worker.js?v=2`
@@ -26,10 +26,11 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/pitch-shifter-processor.js?v=12`
 - `modules/vocal-gate-processor.js?v=4`
 - `modules/config.js?v=13`
-- `modules/biblioteca.js?v=5`
-- `modules/estudio.js?v=13`
+- `modules/biblioteca.js?v=6`
+- `modules/estudio.js?v=15`
 - `modules/afinador.js?v=2`
-- `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=24`
+- `modules/cambiar-tono.js?v=8`
+- `modules/karaoke.js?v=26`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
+- `modules/mantenimiento-r2.js?v=1`

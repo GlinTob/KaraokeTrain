@@ -29,11 +29,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports de scripts (L666-673):**
 - `window.__PITCH_WORKLET_URL__ = "./modules/pitch-shifter-processor.js?v=12"` — URL del worklet de cambio de tono.
-- `cloudflare-storage.js?v=4` — cliente de almacenamiento Cloudflare.
+- `cloudflare-storage.js?v=5` — cliente de almacenamiento Cloudflare.
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase.
 - `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet.
-- `script.js?v=20` — enrutador y punto de entrada principal.
+- `script.js?v=21` — enrutador y punto de entrada principal.
 
 ---
 
@@ -80,10 +80,10 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `confirmDialog`)
-- `modules/biblioteca.js?v=5` (funciones de Supabase)
+- `modules/biblioteca.js?v=6` (funciones de Supabase)
 - `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=24` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=26` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -142,7 +142,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`)
-- `modules/biblioteca.js?v=5` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
+- `modules/biblioteca.js?v=6` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 - `modules/worklets.js?v=6` (`loadVocalGateProcessor`, `createVocalGateNode`)
 - `modules/config.js?v=13` (`getSelectedMicId`, `getPentagramTolerance`)
@@ -186,11 +186,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 1.5 `modules/biblioteca.js` (1349 líneas)
+### 1.5 `modules/biblioteca.js` (1414 líneas)
 
 **Propósito:** Gestor de almacenamiento remoto en Supabase y subida de archivos binarios a Cloudflare R2.
 
-**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`).
+**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=1` desde `initBiblioteca()` (auditoría/limpieza de R2).
 
 **Cachés y estado:**
 - `libraryCache` (completo, con letras/transcripciones), `libraryCachePromise`, `libraryFetchSeq`.
@@ -205,7 +205,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | Función | Descripción |
 |---|---|
 | `invalidateLibraryCache()` | Invalida todos los cachés, incrementa `libraryFetchSeq`/`libraryListFetchSeq`, dispara evento `window.dispatchEvent(new Event("libraryChanged"))`. |
-| `initBiblioteca()` | Enlaza inputs de subida, buscador con debounce (250 ms), botones de acciones. |
+| `initBiblioteca()` | Enlaza inputs de subida, buscador con debounce (250 ms), botones de acciones y carga bajo demanda `mantenimiento-r2.js` (`initR2Maintenance`). |
 | `initSupabase()` | Espera a que `window.supabase` esté disponible (máx. 4 s) y configura `db`. |
 | `getAllLibraryItemsFromSupabase()` | Tabla completa paginada en bloques de 500, con caché caliente. |
 | `getLibraryListItemsFromSupabase()` | Lista ligera para selectores y tarjetas, con caché y proyección. |
@@ -280,8 +280,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
-- `modules/biblioteca.js?v=5` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=24` (`loadKaraokeSong`)
+- `modules/biblioteca.js?v=6` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
+- `modules/karaoke.js?v=26` (`loadKaraokeSong`)
 - `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 
@@ -335,6 +335,25 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `inicializarEscenarioDesdeMemoria()` | Dispatcha evento `karaokeThemeChanged` con el tema guardado. |
 
 **Conexiones:** `config.js` es importado por `afinador.js`, `karaoke.js`, `estudio.js` (indirecto) y `script.js`. Provee `getPentagramTolerance()` para el scoring y `getSelectedMicId()` para afinador y karaoke.
+
+---
+
+### 1.9 `modules/mantenimiento-r2.js` (596 líneas)
+
+**Propósito:** Auditoría y limpieza de objetos huérfanos/duplicados en Cloudflare R2 desde la tarjeta "Mantenimiento de almacenamiento (R2)" de la pestaña Biblioteca (`#r2MaintenanceCard` en `index.html`).
+
+**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=6` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
+
+**Lógica:**
+- `auditarAlmacenamientoR2()`: invalida caché, lee la tabla `library` fresca (paginada) y todos los objetos de R2 vía `CloudflareStorage.listFilesFromCloudflare` (`/api/list` paginado, tope 100 páginas × 500). Compara claves de `file_path` y `file_url` (`/api/file/<clave>` decodificada).
+- Clasifica: en uso, huérfanos borrables (sin fila que los referencie y con más de 10 min desde `uploaded`), recientes excluidos, claves legadas en raíz (`<timestamp>_<tipo>_<nombre>`, sin carpeta), filas con referencia rota (apuntan a un objeto inexistente).
+- Duplicados: por contenido (mismo ETag + tamaño) y por nombre lógico (quita carpeta, timestamp, uuid y prefijo de tipo; detecta re-subidas de la misma canción/tipo).
+- `ejecutarAuditoria()` / `borrarHuerfanos(claves)`: pintan resumen + listas (máx. 200 filas por sección); el borrado exige `confirmDialog`, solo acepta claves marcadas como huérfanas en la última auditoría, borra secuencialmente con `deleteFileFromCloudflare` y re-audita. Si el Worker viejo rechaza claves legadas (400), muestra cuáles fallaron y sugiere `wrangler deploy`.
+- `initR2Maintenance()`: engancha botones (idempotente con `dataset.r2Bound` y `safeAdd`) y delegación para el botón 🗑 por fila.
+
+**Funciones puras exportadas (testeables):** `formatearBytes`, `claveDesdeUrlArchivo`, `clavesDeFila`, `esClaveLegada`, `nombreLogicoDeClave`.
+
+**Conexiones:** Cargado perezosamente por `biblioteca.js`; usa `window.CloudflareStorage` (`listFilesFromCloudflare`, `deleteFileFromCloudflare`).
 
 ---
 
@@ -515,19 +534,20 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.8 `cloudflare-storage.js` (362 líneas)
+### 2.8 `cloudflare-storage.js` (433 líneas)
 
-**Propósito:** Interfaz cliente para subida, descarga y borrado de archivos binarios en Cloudflare R2 a través del Worker.
+**Propósito:** Interfaz cliente para subida, descarga, listado y borrado de archivos binarios en Cloudflare R2 a través del Worker.
 
 **Funciones exportadas (vía `window.CloudflareStorage`):**
 
 | Función | Descripción |
 |---|---|
 | `getCloudflareConfig()` | Resuelve `window.CLOUDFLARE_R2_BASE_URL` / `VITE_CLOUDFLARE_R2_BASE_URL`, valida HTTPS (excepto localhost). |
-| `getCloudflareUploadToken()` | Retorna token Bearer para `/api/upload` y `/api/delete` (de `window.CLOUDFLARE_UPLOAD_TOKEN` o env Vite). |
-| `uploadFileToCloudflare(fileOrBlob, fileName, mimeType, tipo)` | Sube a R2 vía `POST /api/upload` con header `Authorization: Bearer <token>`, timeout 180 s con `AbortController`. |
+| `getCloudflareUploadToken()` | Retorna token Bearer para `/api/upload`, `/api/delete` y `/api/list` (de `window.CLOUDFLARE_UPLOAD_TOKEN` o env Vite). |
+| `uploadFileToCloudflare(fileOrBlob, fileName, mimeType, tipo)` | Sube a R2 vía `POST /api/upload` con header `Authorization: Bearer <token>`, timeout 180 s con `AbortController`. Antepone `${tipo}_` al nombre; el Worker guarda la clave como `<tipo>/<timestamp>-<uuid>_<tipo>_<nombre>`. |
 | `saveLibraryItemToCloudflare({name, type, blob, transcription, metadata, textoPlano})` | Para texto: inserta en Supabase sin R2. Para audio: sube a R2, inserta en Supabase con `file_path`/`file_url`, compensa borrando R2 si falla el insert. Retorna `{ filePath, fileUrl, id }`. |
 | `deleteFileFromCloudflare(filePath)` | `DELETE /api/delete/<path>` con token Bearer, timeout 15 s, trata 404 como éxito (idempotente). |
+| `listFilesFromCloudflare({prefix, cursor, limit})` | `GET /api/list` con token Bearer (timeout 30 s), paginado; retorna `{ objects: [{key, size, uploaded, etag}], truncated, cursor }`. Si el Worker responde 404 explica que falta desplegar la versión con `/api/list`. |
 
 **Conexiones:** Usado por `biblioteca.js` (`saveLibraryItemToSupabase`, `saveManualFileToLibrary`) y `cambiar-tono.js` (`savePitchShiftedToLibrary` vía `window.CloudflareStorage.saveLibraryItemToCloudflare`). Se comunica con `cloudflare-worker.js`.
 
@@ -547,7 +567,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 3.2 `cloudflare-worker.js` (324 líneas)
+### 3.2 `cloudflare-worker.js` (372 líneas)
 
 **Propósito:** Worker backend en Cloudflare Workers para endpoints HTTP con R2.
 
@@ -555,8 +575,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 | Endpoint | Método | Descripción |
 |---|---|---|
-| `/api/upload` | POST | Sube archivo a R2. Exige `Authorization: Bearer <env.UPLOAD_TOKEN>`. Límite 100 MB (rechaza antes de consumir body). Allowlist MIME: `audio/*`, `text/plain`, `application/octet-stream`. Retorna `{ success, filePath, fileUrl, fileName }`. |
-| `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`), no contenga `..` ni inicie con `/`. 404 se trata como éxito (idempotente). |
+| `/api/upload` | POST | Sube archivo a R2. Exige `Authorization: Bearer <env.UPLOAD_TOKEN>`. Límite 100 MB (rechaza antes de consumir body). Allowlist MIME: `audio/*`, `text/plain`, `application/octet-stream`. Guarda la clave como `<tipo>/<timestamp>-<uuid>_<nombre saneado>`. Retorna `{ success, filePath, fileUrl, fileName }`. |
+| `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`) o que sea una clave legada de la raíz con formato `<timestamp>_<tipo>_<nombre>` (`LEGACY_ROOT_KEY_PATTERN`), no contenga `..` ni inicie con `/`. 404 se trata como éxito (idempotente). |
+| `/api/list` | GET | Lista objetos del bucket (paginado por `cursor`, `limit` 1–1000, `prefix` opcional). Exige auth. Retorna `{ success, objects: [{key, size, uploaded, etag}], truncated, cursor }`. Lo usa la auditoría de R2 de la Biblioteca. |
 | `/api/file/<key>` | GET | Descarga/streaming de archivo. Soporte `Range` (206) para `<audio>` seeking. Respuesta 200 incluye `Content-Length` y `X-Content-Type-Options: nosniff`. |
 
 **Seguridad (P12):**
@@ -623,7 +644,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Verificador de versionado `?v=N` en referencias locales del frontend (`index.html`, `script.js`, `modules/*.js`, `cloudflare-storage.js`, `supabase-config.js`) y de coherencia con los mapas de `AGENTS.md` y `ARQUITECTURA.md`. Se ejecuta en `npm test` y falla si falta una versión, si un módulo usa versiones divergentes o si el mapa está desactualizado.
 
-**Resultado actual:** 89 referencias locales, 18 módulos versionados, mapas coherentes.
+**Resultado actual:** 91 referencias locales, 19 módulos versionados, mapas coherentes.
 
 ---
 
@@ -640,9 +661,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 Todas las referencias locales a módulos llevan `?v=N`, con una única versión por archivo en todo el frontend. `scripts/bump-version.ps1` sube la versión también en imports pelados y en `AGENTS.md`/`ARQUITECTURA.md`; `node scripts/check-versions.cjs` verifica la coherencia (código y ambos documentos).
 
 - `style.css?v=8`
-- `cloudflare-storage.js?v=4`
+- `cloudflare-storage.js?v=5`
 - `supabase-config.js?v=3`
-- `script.js?v=20`
+- `script.js?v=21`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
 - `modules/audio-processor-worker.js?v=2`
@@ -650,14 +671,15 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/pitch-shifter-processor.js?v=12`
 - `modules/vocal-gate-processor.js?v=4`
 - `modules/config.js?v=13`
-- `modules/biblioteca.js?v=5`
-- `modules/estudio.js?v=13`
+- `modules/biblioteca.js?v=6`
+- `modules/estudio.js?v=15`
 - `modules/afinador.js?v=2`
-- `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=24`
+- `modules/cambiar-tono.js?v=8`
+- `modules/karaoke.js?v=26`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
+- `modules/mantenimiento-r2.js?v=1`
 
 ---
 
-**Estado del documento:** Actualizado tras la aplicación de la Fase 4 — Cambiar tono (C1-C6) en `modules/cambiar-tono.js`, documentación de `ARQUITECTURA.md` y reporte en `AUDITORIA-FLUJO.md`. Verificación: `node scripts/check-versions.cjs` OK, `node scripts/test-audio.mjs` 24/24 OK.
+**Estado del documento:** Actualizado tras la Fase 4 — Cambiar tono (C1-C6) y tras añadir la auditoría/limpieza de R2 (`modules/mantenimiento-r2.js`, `/api/list` y borrado de claves legadas en `cloudflare-worker.js`). Verificación: `npm test` OK (check-syntax, check-versions 19 módulos, pitch-harness).

@@ -354,9 +354,80 @@ async function deleteFileFromCloudflare(filePath) {
   }
 }
 
+/**
+ * Lista objetos de R2 vía Worker (paginado). Sirve para auditar huérfanos y
+ * duplicados desde la Biblioteca; requiere el mismo token Bearer que subir/borrar.
+ * @param {{prefix?: string, cursor?: string, limit?: number}} [opts]
+ * @returns {Promise<{objects: Array<{key: string, size: number, uploaded: string|null, etag: string}>, truncated: boolean, cursor: string|null}>}
+ */
+async function listFilesFromCloudflare({ prefix = "", cursor = "", limit = 500 } = {}) {
+  const config = getCloudflareConfig();
+
+  if (!config) {
+    throw new Error("Cloudflare R2 no configurado. Define CLOUDFLARE_R2_BASE_URL");
+  }
+
+  const uploadToken = getCloudflareUploadToken();
+  if (!uploadToken) {
+    throw new Error("Cloudflare R2: falta configurar el token de subida (VITE_CLOUDFLARE_UPLOAD_TOKEN o window.CLOUDFLARE_UPLOAD_TOKEN).");
+  }
+
+  const params = new URLSearchParams();
+  if (prefix) params.set("prefix", prefix);
+  if (cursor) params.set("cursor", cursor);
+  if (limit) params.set("limit", String(limit));
+  const query = params.toString();
+  const listUrl = `${config.baseUrl}/api/list${query ? `?${query}` : ""}`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch(listUrl, {
+      headers: {
+        Authorization: `Bearer ${uploadToken}`
+      },
+      signal: controller.signal
+    });
+
+    const { rawText, json } = await readResponseSafely(response);
+
+    // 404 = el Worker desplegado aún no tiene /api/list (versión anterior).
+    if (response.status === 404) {
+      throw new Error("El Worker desplegado no tiene /api/list. Despliega cloudflare-worker.js actualizado (wrangler deploy).");
+    }
+
+    if (!response.ok) {
+      const errorMessage =
+        json?.error ||
+        json?.message ||
+        rawText ||
+        `Error HTTP ${response.status}`;
+      throw new Error(`Error listando R2 (${response.status}): ${errorMessage}`);
+    }
+
+    if (!json || json.success === false) {
+      throw new Error(`Error R2: ${json?.error || json?.message || "respuesta inválida del Worker"}`);
+    }
+
+    return {
+      objects: Array.isArray(json.objects) ? json.objects : [],
+      truncated: !!json.truncated,
+      cursor: json.cursor || null
+    };
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("La lista de R2 tardó demasiado (timeout de 30 s).");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 window.CloudflareStorage = {
   uploadFileToCloudflare,
   saveLibraryItemToCloudflare,
   deleteFileFromCloudflare,
+  listFilesFromCloudflare,
   getCloudflareConfig
 };

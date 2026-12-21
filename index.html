@@ -283,21 +283,6 @@
                   </button>
 
                 </div>
-                <!-- Editar tiempo manualmente: fuera de #tapSyncActive para poder
-                     corregir taps también con la sesión ya finalizada. Lo muestra
-                     updateTapSyncEditPanel() en cuanto hay timestamps. -->
-                <div id="tapSyncEditPanel" style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-main); border-radius: 8px; border: 1px solid #3b82f6;">
-                  <p style="font-size: 13px; color: #60a5fa; font-weight: bold; margin: 0 0 8px 0;">✏️ Editar tiempo de un tap</p>
-                  <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                    <label for="editarIndiceInput" style="font-size: 12px; color: var(--text-muted); margin: 0;">N.º elemento:</label>
-                    <input type="number" id="editarIndiceInput" step="1" min="1" placeholder="último" style="width: 80px; padding: 6px; background: #0f172a; border: 1px solid #334155; color: white; border-radius: 4px;">
-                    <label for="editarTiempoInput" style="font-size: 12px; color: var(--text-muted); margin: 0;">Tiempo (segundos):</label>
-                    <input type="number" id="editarTiempoInput" step="0.01" min="0" placeholder="0.00" style="width: 110px; padding: 6px; background: #0f172a; border: 1px solid #334155; color: white; border-radius: 4px;">
-                    <button id="aplicarEditarTiempoBtn" type="button" style="background: #8b5cf6; color: white; padding: 6px 14px; border-radius: 4px; border: none; cursor: pointer; font-size: 12px;">Aplicar</button>
-                    <button id="deshacerTapBtn" type="button" style="background: #6b7280; color: white; padding: 6px 14px; border-radius: 4px; border: none; cursor: pointer; font-size: 12px; margin-left: 4px;">↩️ Deshacer tap</button>
-                  </div>
-                  <p id="editarTiempoHint" style="font-size: 11px; color: var(--text-muted); margin: 4px 0 0 0;">También puedes usar la tecla <b>Backspace</b> o <b>←</b> para deshacer el último tap.</p>
-                </div>
                 <div id="tapSyncResult" style="display: none; margin-top: 15px; padding: 15px; background: #14532d; border-radius: 8px; border: 1px solid #22c55e;">
                   <p style="color: #22c55e; font-weight: bold; margin: 0 0 10px 0;">Los TAPS han sido guardados!</p>
                   <div class="studio-controls">
@@ -390,6 +375,23 @@
           <div class="card">
             <h3>Archivos guardados (<span id="libraryCount">0</span>)</h3>
             <div id="libraryList"></div>
+          </div>
+
+          <div class="card" id="r2MaintenanceCard">
+            <details id="r2MaintenanceDetails">
+              <summary style="cursor: pointer; font-weight: bold;">🧹 Mantenimiento de almacenamiento (R2)</summary>
+              <p style="color: var(--text-muted); font-size: 13px; margin: 10px 0;">
+                Compara los archivos guardados en Cloudflare R2 con los registros de la biblioteca para detectar
+                objetos huérfanos (sin registro que los use) y duplicados. Los objetos recién subidos (menos de 10 min)
+                se excluyen del borrado.
+              </p>
+              <div class="studio-controls">
+                <button id="r2AuditBtn" type="button" class="btn-neon">🔍 Auditar R2</button>
+                <button id="r2DeleteOrphansBtn" type="button" class="btn-danger" disabled>🧹 Borrar huérfanos</button>
+              </div>
+              <p id="r2MaintenanceStatus" class="upload-status" style="display: none;"></p>
+              <div id="r2MaintenanceResults"></div>
+            </details>
           </div>
         </section>
         
@@ -667,10 +669,10 @@
 
       </main>
     </div>
-        <script src="cloudflare-storage.js?v=4" type="module"></script>
+        <script src="cloudflare-storage.js?v=5" type="module"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.44.4/dist/umd/supabase.js" integrity="sha384-kZWN1jXLxKqoCJcxyA+ULpvroEC7ON6oTDdrk3ITl0yan71ecEDf7FpFvnyVNVdo" crossorigin="anonymous" defer></script>
     <script type="module" src="supabase-config.js?v=3"></script>
     <script type="module" src="modules/worklets.js?v=6"></script>
-    <script src="script.js?v=20" type="module"></script>
+    <script src="script.js?v=21" type="module"></script>
   </body>
 </html>
