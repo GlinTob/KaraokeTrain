@@ -27,7 +27,7 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/vocal-gate-processor.js?v=4`
 - `modules/config.js?v=13`
 - `modules/biblioteca.js?v=5`
-- `modules/estudio.js?v=8`
+- `modules/estudio.js?v=10`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=7`
 - `modules/karaoke.js?v=24`

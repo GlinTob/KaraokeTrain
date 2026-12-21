@@ -629,3 +629,115 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 7. **Verificación automática:** `node scripts/check-versions.cjs`, `node scripts/test-audio.mjs` (24/24), `node scripts/pitch-harness.cjs` (`npm test`) para confirmar que el DSP (phase vocoder + vocal-gate) no se tocó.
 
 8. **Regresión manual en navegador:** grabar solista y dúo, mezclar, guardar en Biblioteca, abrir el afinador, probar mic, activar/desactivar monitoreo, cambiar de pestaña mid-grabación (verificar limpieza) y volver.
+
+---
+
+# Auditoría de Flujo — Estudio.js: Sincronización de Taps, Conversión Línea→Palabra y Auditoría de Karaokes
+
+**Fecha:** 21 de diciembre 2026  
+**Estado:** ✅ CORRECCIONES APLICADAS  
+**Solicitud del usuario:** El botón "Auditar y corregir karaokes ya hechos" detecta problemas (ej. 73 karaokes, 72 OK, 1 con problemas, 5 problemas totales) pero al hacer click repetidamente los problemas persisten "como si no arreglara nada". Posteriormente reportó 190 problemas de tiempo en 2 karaokes (acumulación duplicada).
+
+**Archivo modificado:** `modules/estudio.js` (v8 → v10)
+
+**Funciones clave modificadas:**
+- `validarYCorregirTiempos()` — pasos 5-9 envueltos en bucle `while` hasta estabilizar (E-2, E-3, M-E1, O-E1). Se agregó limpieza del array `problemas` al inicio de cada iteración para evitar acumulación duplicada de problemas (E-6).
+- `groupWordsToKaraokeSegments()` — re-validación de tiempos dentro de cada segmento tras normalización (E-5, M-E3).
+- `auditarYCorregirKaraokesExistentes()` — confirmaciones separadas (tiempos vs modo línea), re-auditoría automática post-corrección, conteo de corregidos/convertidos (E-1, E-4, M-E2, M-E4, M-E5).
+
+---
+
+## 1. Bugs y Riesgos Detectados (ordenados por gravedad)
+
+### E-1. [Alta] La auditoría detecta problemas pero no los corrige automáticamente; requiere dos confirmaciones explícitas del usuario
+- **Ubicación:** `modules/estudio.js` → `auditarYCorregirKaraokesExistentes()` (≈ L2900-3050)
+- **Causa raíz:** El botón ejecuta la auditoría y muestra los resultados, pero las correcciones solo se aplican si el usuario acepta dos `confirmDialog` seguidos: (1) "¿Corregir y guardar los X karaokes?" y (2) "¿Descargar copia de seguridad antes de modificar?". Si el usuario no completa ambos pasos, o si cierra algún diálogo, los problemas persisten y la próxima auditoría muestra los mismos números (72 OK, 1 con problemas, 5 totales).
+- **Escenario:** Usuario hace click en "Auditar y corregir", ve el reporte con problemas, pero no llega a confirmar la corrección, o cancela el segundo diálogo de backup. Al volver a hacer click, ve los mismos problemas y percibe que "no arregla nada".
+- **Solución exacta:** Mantener las confirmaciones (es una operación masiva que escribe en Supabase), pero añadir: (a) un toast de éxito claro tras corregir indicando cuántos se fixearon, (b) opcionalmente re-ejecutar la auditoría automáticamente tras corregir para mostrar que los problemas se resolvieron, y (c) desactivar el botón durante el proceso para evitar clics repetidos.
+
+### E-2. [Media] `validarYCorregirTiempos` paso 7 puede dejar duraciones por debajo del mínimo (0.2 s) al estar limitado por el start de la palabra siguiente
+- **Ubicación:** `modules/estudio.js` → `validarYCorregirTiempos()` paso 7 "Duración mínima visible por palabra" (≈ L2600-2630)
+- **Causa raíz:** El paso 7 extiende la duración mínima a 0.2 s, pero si el `start` de la palabra siguiente está más cerca, hace `nuevoEnd = Math.min(objetivo, nextStart)`, dejando `end - start < 0.2`. El paso 9 (saneamiento final) solo comprueba `end > start`, no `end - start >= 0.2`. El problema persiste y es detectado nuevamente en la siguiente auditoría.
+- **Escenario:** Dos palabras muy juntas (ej. start=0.30, nextStart=0.35). La primera se queda con duración 0.05 s, por debajo del mínimo de 0.2 s, y la siguiente auditoría la vuelve a flaggear como problema.
+- **Solución exacta:** Tras el paso 8 (gap mínimo), volver a ejecutar el paso 7 (duración mínima) y luego el paso 9, o envolver pasos 7-9 en un bucle hasta que no queden duraciones por debajo del umbral.
+
+### E-3. [Media] `validarYCorregirTiempos` paso 8 puede crear solapamientos nuevos al mover los starts de las palabras
+- **Ubicación:** `modules/estudio.js` → `validarYCorregirTiempos()` paso 8 "Gap mínimo entre palabras consecutivas" (≈ L2630-2670)
+- **Causa raíz:** El paso 8 mueve el `start` de la palabra siguiente para crear un gap mínimo (0.05 s), pero no vuelve a comprobar si ese nuevo start solapa con la palabra anterior (paso 5) ni si el `end` de la palabra anterior solapa con el nuevo start (paso 6). Los pasos 5-8 no se ejecutan en bucle hasta estabilizar.
+- **Escenario:** Mover el start de la palabra i+1 para dejar gap con la i puede crear que la i+1 ahora solape con la i+2, o que su start quede antes del end de la i.
+- **Solución exacta:** Envolver los pasos 5, 6, 7 y 8 en un bucle `while` que repita hasta que `validarYCorregirTiempos` no encuentre nuevos problemas, con un tope de iteraciones (ej. 10) para evitar bucles infinitos.
+
+### E-4. [Media] `auditarYCorregirKaraokesExistentes` mezcla "problemas de tiempo" y "modo línea" en la misma acción de corrección
+- **Ubicación:** `modules/estudio.js` → `auditarYCorregirKaraokesExistentes()` (≈ L2940-2990)
+- **Causa raíz:** `tieneProblemas = validacionPost.problemas.length > 0 || esModoLinea`. Un karaoke en modo línea sin problemas de tiempo se incluye en `aCorregir` y se convierte a modo palabra, aunque el usuario solo quiso corregir tiempos. Esto genera confusión sobre qué se está corrigiendo y puede convertir karaokes que el usuario no quería tocar.
+- **Escenario:** 72 karaokes OK, 1 con problemas de tiempo, 0 en modo línea. El confirmDialog dice "¿Corregir y guardar los 1 karaokes?" pero si hubiera karaokes en modo línea sin problemas, también se incluirían silenciosamente en la corrección masiva.
+- **Solución exacta:** Separar en el confirmDialog: una acción para "Corregir problemas de tiempo" y otra para "Convertir karaokes en modo línea a modo palabra". O al menos especificar claramente cuántos de cada tipo se van a procesar.
+
+### E-5. [Baja] `groupWordsToKaraokeSegments` no re-valida los tiempos tras agrupar por renglon/parte
+- **Ubicación:** `modules/estudio.js` → `groupWordsToKaraokeSegments()` (≈ L2400-2500)
+- **Causa raíz:** Tras agrupar las palabras ya validadas por `renglon` y `parte`, no se re-ejecuta `validarYCorregirTiempos` sobre las palabras dentro de cada segmento. Si la validación previa dejó problemas menores (por E-2 o E-3), el segmento guardado los conserva.
+- **Escenario:** Palabras con duración 0.05 s (por debajo del mínimo 0.2 s) pasan a los segmentos sin corrección adicional y se guardan en Supabase con tiempos inválidos.
+- **Solución exacta:** Aplicar `validarYCorregirTiempos` sobre las palabras de cada segmento dentro de `groupWordsToKaraokeSegments` antes de crear el segmento, o aplicar validación final tras la agrupación.
+
+### E-6. [Media → CORREGIDO] El array `problemas` de `validarYCorregirTiempos` no se limpiaba entre iteraciones del bucle `while`, acumulando problemas duplicados
+- **Ubicación:** `modules/estudio.js` → `validarYCorregirTiempos()` bucle `while` (≈ L1713)
+- **Causa raíz:** Cada iteración del bucle `while` (máx. 10) hacía `problemas.push(...)` sin limpiar el array primero. Si el bucle ejecutaba N iteraciones, los mismos problemas se contaban N veces, inflando el total de problemas detectados (ej. 190 problemas en 2 karaokes en vez de los reales).
+- **Escenario:** Tras aplicar la corrección y volver a auditar, el contador mostraba un número muy elevado de problemas porque se acumulaban de iteración en iteración sin limpiarse.
+- **Solución exacta:** Al inicio de cada iteración del `while`, agregar `problemas.length = 0;` para reiniciar el array y contar solo los problemas de la pasada actual.
+
+---
+
+## 2. Mejoras Seguras (compatibles con el flujo actual)
+
+Máximo 5 mejoras de alto impacto y 5 optimizaciones del código.
+
+### Mejoras de alto impacto
+
+| ID | Mejora | Problema que resuelve | Archivo | Compatibilidad con `AGENTS.md` |
+|----|--------|----------------------|---------|--------------------------------|
+| **M-E1** | Bucle de validación hasta estabilizar en `validarYCorregirTiempos` (E-2, E-3) | Los problemas de tiempo persisten tras la corrección porque los pasos 7-8 no se repiten hasta que no queden problemas | `modules/estudio.js` (`validarYCorregirTiempos`) | No toca imports ni `?v=`; solo refactoriza la lógica interna de validación. No altera el phase vocoder ni el vocal-gate. |
+| **M-E2** | Separar confirmación: corregir tiempos vs convertir modo línea (E-4) | El usuario no sabe si se van a corregir solo problemas de tiempo o también convertir modo línea a palabra | `modules/estudio.js` (`auditarYCorregirKaraokesExistentes`) | Usa `confirmDialog` (permitido por `AGENTS.md`); no `alert()`/`confirm()` nativos. |
+| **M-E3** | Re-validar palabras dentro de `groupWordsToKaraokeSegments` (E-5) | Los segmentos guardados pueden contener problemas de tiempo que la validación previa no resolvió completamente | `modules/estudio.js` (`groupWordsToKaraokeSegments`) | Reusa `validarYCorregirTiempos` ya existente; no cambia firma pública. |
+| **M-E4** | Toast de éxito y re-auditoría automática tras corregir (E-1) | El usuario no sabe si la corrección se aplicó correctamente; ve los mismos problemas al volver a auditar | `modules/estudio.js` (`auditarYCorregirKaraokesExistentes`) | Usa `toast()` (permitido); no toca imports ni `?v=`. |
+| **M-E5** | Desactivar botón durante la corrección masiva (E-1) | Clics repetidos durante el `for` de corrección podrían lanzar múltiples operaciones concurrentes contra Supabase | `modules/estudio.js` (`auditarYCorregirKaraokesExistentes`) | Reusa el patrón `reprocesandoKaraokes` ya existente para otros botones masivos. |
+
+### Optimizaciones del código (máx. 5)
+
+| ID | Optimización | Qué resuelve | Archivo |
+|----|--------------|--------------|---------|
+| **O-E1** | Unificar pasos 5-9 de `validarYCorregirTiempos` en un bucle `while` hasta estabilizar | Evita que problemas creados por un paso no sean detectados por otro | `modules/estudio.js` |
+| **O-E2** | Extraer helper `validarYPersistirKaraoke(id, palabras)` para evitar duplicar lógica entre `auditarYCorregirKaraokesExistentes` y `convertirKaraokesLineaAPalabraExistentes` | Ambas funciones hacen validación + guardado casi idéntica; centralizar reduce mantenimiento | `modules/estudio.js` |
+| **O-E3** | El `confirmDialog` de backup podría hacerse una sola vez antes del bucle, no dentro | Reduce interrupciones al usuario durante operaciones masivas | `modules/estudio.js` |
+| **O-E4** | `flattenKaraokeWords` ya normaliza `renglon` para listas planas; asegurar que `groupWordsToKaraokeSegments` use `renglon ?? 1` consistente | Evita que palabras sin renglon caigan todas en el grupo 1 | `modules/estudio.js` (`groupWordsToKaraokeSegments`) |
+| **O-E5** | `validarYCorregirTiempos` clona las palabras al inicio (`{ ...w }`); verificar que las mutaciones en pasos 5-8 no afecten al array original de `karaoke.lyrics` | Evita efectos colaterales en los datos fuente antes de guardar | `modules/estudio.js` |
+
+**Compatibilidad con `AGENTS.md`:** ninguna de estas mejoras toca el phase vocoder (`pitch-shifter-processor`), los AudioWorklets, el mapa de imports versionados `?v=` (se usa `bump-version.ps1` + `check-versions.cjs`), ni introduce `alert()`/`confirm()` nativos (usa `confirmDialog` y `toast`).
+
+---
+
+## 3. Plan de Acción Ejecutado
+
+Todos los pasos se aplicaron y verificaron:
+
+1. ✅ **E-1 / M-E4 / M-E5** — Confirmaciones separadas (tiempos vs modo línea), toast de éxito, re-auditoría automática post-corrección, conteo de corregidos/convertidos.  
+   *Verificación:* `auditarYCorregirKaraokesExistentes()` ahora muestra dos confirmDialogs separados y re-audita automáticamente tras corregir.
+
+2. ✅ **E-2 / M-E1 / O-E1** — Bucle `while` en `validarYCorregirTiempos` (máx. 10 iteraciones) que repite pasos 5-9 hasta estabilizar.  
+   *Verificación:* `node --check modules/estudio.js` OK; `test-audio.mjs` 24/24.
+
+3. ✅ **E-3 / M-E1** — El paso 8 (gap mínimo) se ejecuta dentro del bucle hasta estabilizar, evitando solapamientos nuevos.  
+   *Verificación:* misma verificación que E-2.
+
+4. ✅ **E-4 / M-E2** — Confirmaciones separadas: una para corregir problemas de tiempo y otra para convertir modo línea a palabra.  
+   *Verificación:* revisado en el código de `auditarYCorregirKaraokesExistentes`.
+
+5. ✅ **E-5 / M-E3 / O-E4** — Re-validación de tiempos dentro de `groupWordsToKaraokeSegments` tras normalizar palabras por segmento.  
+   *Verificación:* `node --check modules/estudio.js` OK.
+
+6. ✅ **E-6 corregido** — Limpieza del array `problemas` al inicio de cada iteración del bucle `while` en `validarYCorregirTiempos()` para evitar acumulación duplicada (190 problemas → conteo real).
+
+7. ✅ **Versión subida:** `estudio.js` de `?v=8` a `?v=10` vía `scripts/bump-version.ps1`.
+
+8. ✅ **Verificación automática:** `check-versions.cjs` OK (89 refs, 18 módulos, mapas coherentes); `check-syntax.cjs` OK (17 archivos); `test-audio.mjs` 24/24; `pitch-harness.cjs` OK (pitch-shifter y vocal-gate sanos).
+
+9. ⏳ **Regresión manual pendiente:** sincronizar karaoke en modo línea → convertir a palabra → auditar → corregir → verificar que los problemas desaparecen y el pentagrama dibuja correctamente.
