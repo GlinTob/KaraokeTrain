@@ -19,6 +19,11 @@ const ALLOWED_STORAGE_PREFIXES = new Set([
 // clave salió del flujo legado; cualquier otra clave raíz sigue rechazándose.
 const LEGACY_ROOT_KEY_PATTERN = /^\d{10,16}_[a-z0-9]{1,20}_[^/]+$/;
 
+// Versión del Worker: incrementarla en cada cambio desplegado. La ruta "/" la
+// expone SIN auth para poder verificar de un vistazo qué código está vivo
+// (antes la raíz devolvía 404 y la prueba del dashboard parecía un fallo).
+const WORKER_VERSION = "v2 (patrón legado ampliado: sync/texto/letra borrables)";
+
 function normalizeOrigin(value) {
   return String(value || "").trim().replace(/\/+$/, "");
 }
@@ -106,6 +111,23 @@ export default {
         status: 204,
         headers: corsHeaders
       });
+    }
+
+    // Raíz pública: estado + versión (único endpoint sin auth; no revela
+    // datos sensibles). Sirve para verificar despliegues desde el dashboard.
+    if (request.method === "GET" && path === "/") {
+      return jsonResponse({
+        ok: true,
+        worker: "vocal-app-storage-worker",
+        version: WORKER_VERSION,
+        endpoints: {
+          "POST /api/upload": "sube un objeto a R2 (exige Bearer)",
+          "DELETE /api/delete/<clave>": "borra un objeto (exige Bearer)",
+          "GET /api/list": "lista objetos paginado (exige Bearer)",
+          "GET /api/file/<clave>": "sirve un objeto (público)"
+        },
+        hint: "Las rutas /api/* responden 401 sin token: es el comportamiento esperado."
+      }, 200, corsHeaders);
     }
 
     try {
