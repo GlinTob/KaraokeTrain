@@ -308,14 +308,32 @@ async function saveLibraryItemToCloudflare({
  * conservar el registro). Las claves con espacios/unicode se codifican.
  */
 async function deleteFileFromCloudflare(filePath) {
+  const { ok } = await deleteFileFromCloudflareDetailed(filePath);
+  return ok;
+}
+
+/**
+ * Igual que deleteFileFromCloudflare pero retorna { ok, status, error } con el
+ * motivo exacto del fallo, para que la tarjeta de mantenimiento de R2 pueda
+ * mostrarlo (antes solo devolvía un booleano y los fallos quedaban ocultos).
+ *
+ * B4 corregido: el borrado de R2 vía Worker es IDEMPOTENTE — responde 200 incluso
+ * si el objeto no existe. Por eso un 404 en este endpoint NO puede significar
+ * "el objeto ya no está": significa que la petición no llegó a la ruta (URL o
+ * Worker equivocado/desactualizado). Antes se trataba como éxito y la UI decía
+ * "borrado" sin borrar nada; ahora se reporta como fallo con su motivo.
+ */
+async function deleteFileFromCloudflareDetailed(filePath) {
   const config = getCloudflareConfig();
 
-  if (!config || !filePath) return false;
+  if (!config || !filePath) {
+    return { ok: false, status: 0, error: "Falta la configuración de R2 o la clave a borrar." };
+  }
 
   const uploadToken = getCloudflareUploadToken();
   if (!uploadToken) {
     console.warn("⚠️ Cloudflare R2: falta configurar el token de subida; no se puede eliminar el archivo.");
-    return false;
+    return { ok: false, status: 0, error: "Falta el token de subida (CLOUDFLARE_UPLOAD_TOKEN)." };
   }
 
   const controller = new AbortController();
@@ -332,23 +350,29 @@ async function deleteFileFromCloudflare(filePath) {
       signal: controller.signal
     });
 
-    // B4: 404 = el objeto ya no existe. El borrado es idempotente: hay que
-    // dejar borrar la fila de Supabase, no bloquearla para siempre.
+    const { rawText, json } = await readResponseSafely(response);
+
     if (response.status === 404) {
-      console.log(`🗑️ R2 ya no tenía el objeto (404), se considera eliminado: ${filePath}`);
-      return true;
+      console.warn(`⚠️ El Worker respondió 404 al eliminar (ruta no encontrada): ${filePath}`);
+      return {
+        ok: false,
+        status: 404,
+        error: "El Worker respondió 404 (ruta no encontrada). Revisa que el Worker desplegado sea el actualizado y la URL de R2."
+      };
     }
 
     if (!response.ok) {
-      const errorText = await response.text();
+      const errorText = json?.error || json?.message || rawText || `Error HTTP ${response.status}`;
       console.warn(`⚠️ Error al eliminar de R2 (${response.status}): ${errorText}`);
-      return false;
+      return { ok: false, status: response.status, error: String(errorText).slice(0, 200) };
     }
+
     console.log(`🗑️ Eliminado de R2: ${filePath}`);
-    return true;
+    return { ok: true, status: response.status, error: "" };
   } catch (error) {
-    console.warn("No se pudo eliminar de R2:", error?.name === "AbortError" ? "timeout de 15 s" : error);
-    return false;
+    const msg = error?.name === "AbortError" ? "timeout de 15 s" : (error?.message || String(error));
+    console.warn("No se pudo eliminar de R2:", msg);
+    return { ok: false, status: 0, error: msg };
   } finally {
     clearTimeout(timeoutId);
   }
@@ -428,6 +452,7 @@ window.CloudflareStorage = {
   uploadFileToCloudflare,
   saveLibraryItemToCloudflare,
   deleteFileFromCloudflare,
+  deleteFileFromCloudflareDetailed,
   listFilesFromCloudflare,
   getCloudflareConfig
 };
