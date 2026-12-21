@@ -1033,34 +1033,66 @@ function isFiniteMidi(value) {
 
 function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
   const safeWords = Array.isArray(lineWords) ? lineWords : [];
-  const duration = Math.max(0.05, (lineEnd || 0) - (lineStart || 0));
+  const lineStartTime = Number.isFinite(lineStart) ? lineStart : 0;
+  const lineEndTime =
+    Number.isFinite(lineEnd) && lineEnd > lineStartTime ? lineEnd : lineStartTime + 0.3;
 
   if (!safeWords.length) return [];
 
-  const totalChars = safeWords.reduce((sum, w) => {
-    const txt = (w.text || w.word || "").trim();
-    return sum + Math.max(1, txt.length);
-  }, 0) || safeWords.length;
+  const MIN_WORD_DURATION = 0.2;
+  const MIN_WORD_GAP = 0.05;
 
-  let cursor = lineStart;
+  // Si las palabras ya tienen start/end válidos (p. ej. al convertir karaokes
+  // existentes que ya tienen tiempos por palabra), usarlos directamente en
+  // vez de repartir proporcionalmente. Así no se inventan tiempos y no
+  // hay problemas de duración/gap que validarYCorregirTiempos no pueda arreglar.
+  const allHaveTimes = safeWords.every((w) =>
+    Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start
+  );
+
+  if (allHaveTimes) {
+    return safeWords.map((w) => {
+      const start = Math.max(lineStartTime, Number(w.start));
+      const end = Math.min(lineEndTime, Math.max(start + MIN_WORD_DURATION, Number(w.end)));
+      return {
+        ...w,
+        text: w.text || w.word || "",
+        word: w.word || w.text || "",
+        startTime: start,
+        start,
+        end
+      };
+    });
+  }
+
+  // Si no hay tiempos (modo línea puro), asignar duración mínima y gap
+  // mínimo en lugar de repartir proporcionalmente. El reparto proporcional
+  // creaba duraciones imposibles (< 0.2s) y gaps < 0.05s que luego
+  // validarYCorregirTiempos marcaba como "no corregibles".
+  const n = safeWords.length;
+  let cursor = lineStartTime;
 
   return safeWords.map((w, index) => {
     const txt = (w.text || w.word || "").trim();
-    const weight = Math.max(1, txt.length) / totalChars;
 
-    let wordDuration = duration * weight;
-    if (index === safeWords.length - 1) {
-      wordDuration = Math.max(0.05, lineEnd - cursor);
+    // Última palabra: se lleva todo lo que resta hasta lineEndTime
+    let end = index === n - 1 ? lineEndTime : cursor + MIN_WORD_DURATION;
+
+    // Si no cabe la duración mínima + gap con la siguiente, recortar
+    if (index < n - 1 && end > lineEndTime - MIN_WORD_GAP) {
+      end = lineEndTime - MIN_WORD_GAP;
     }
 
+    // Asegurar end > start
+    if (end <= cursor) end = cursor + 0.05;
+
     const start = cursor;
-    const end = cursor + wordDuration;
-    cursor = end;
+    cursor = end + MIN_WORD_GAP;
 
     return {
       ...w,
-      text: w.text || w.word || "",
-      word: w.word || w.text || "",
+      text: txt,
+      word: txt,
       startTime: start,
       start,
       end
@@ -3724,20 +3756,23 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           }
 
           if (spanDuration <= 0.1) {
-            // Sin voz detectable: repartir uniformemente
-            let cursor = startLine;
-            const dur = Math.max(0.15, (endLine - startLine) / palabrasLinea.length);
-            palabrasLinea.forEach((w) => {
+            // Sin voz detectable: usar duraciones mínimas válidas (0.2s + 0.05s gap)
+            // en lugar de reparto proporcional que creaba duraciones imposibles.
+            const estimated = estimateWordWindowsFromLine(
+              palabrasLinea.map((w) => ({ ...w, start: startLine, end: endLine })),
+              startLine,
+              endLine
+            );
+            estimated.forEach((w) => {
               baseWords.push({
                 id: ordenGlobal++,
                 text: w.text || w.word || "",
                 word: w.word || w.text || "",
                 renglon: renglonNum,
                 parte,
-                start: cursor,
-                end: cursor + dur
+                start: w.start,
+                end: w.end
               });
-              cursor += dur;
             });
             continue;
           }
@@ -3762,19 +3797,22 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           }
 
           if (rmsFrames.length === 0) {
-            let cursor = spanStart;
-            const dur = spanDuration / textosLinea.length;
-            textosLinea.forEach((txt) => {
+            // Sin frames RMS: usar duraciones mínimas válidas (0.2s + 0.05s gap)
+            const estimated = estimateWordWindowsFromLine(
+              textosLinea.map((txt) => ({ text: txt, word: txt, start: spanStart, end: spanEnd })),
+              spanStart,
+              spanEnd
+            );
+            estimated.forEach((w) => {
               baseWords.push({
                 id: ordenGlobal++,
-                text: txt,
-                word: txt,
+                text: w.text || w.word || "",
+                word: w.word || w.text || "",
                 renglon: renglonNum,
                 parte,
-                start: cursor,
-                end: cursor + dur
+                start: w.start,
+                end: w.end
               });
-              cursor += dur;
             });
             continue;
           }
@@ -3794,19 +3832,22 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           limits.push(endSample);
 
           if (limits.length - 1 < textosLinea.length) {
-            let cursor = spanStart;
-            const dur = spanDuration / textosLinea.length;
-            textosLinea.forEach((txt) => {
+            // Pocos segmentos detectados: usar duraciones mínimas válidas (0.2s + 0.05s gap)
+            const estimated = estimateWordWindowsFromLine(
+              textosLinea.map((txt) => ({ text: txt, word: txt, start: spanStart, end: spanEnd })),
+              spanStart,
+              spanEnd
+            );
+            estimated.forEach((w) => {
               baseWords.push({
                 id: ordenGlobal++,
-                text: txt,
-                word: txt,
+                text: w.text || w.word || "",
+                word: w.word || w.text || "",
                 renglon: renglonNum,
                 parte,
-                start: cursor,
-                end: cursor + dur
+                start: w.start,
+                end: w.end
               });
-              cursor += dur;
             });
             continue;
           }
