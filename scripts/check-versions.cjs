@@ -18,7 +18,8 @@ function listRuntimeFiles() {
     'index.html',
     'script.js',
     'cloudflare-storage.js',
-    'supabase-config.js'
+    'supabase-config.js',
+    'env-config.js'
   ];
   const modulesDir = path.join(ROOT, 'modules');
   if (fs.existsSync(modulesDir)) {

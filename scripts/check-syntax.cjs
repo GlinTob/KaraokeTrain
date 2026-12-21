@@ -19,6 +19,7 @@ const FILES = [
   'script.js',
   'cloudflare-storage.js',
   'supabase-config.js',
+  'env-config.js',
   // modules/*.js (orden alfabético)
 ];
 
