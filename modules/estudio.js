@@ -1713,6 +1713,9 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
   while (cambios && iteraciones < MAX_ITER) {
     cambios = false;
     iteraciones++;
+    // Limpiar problemas de la iteración anterior: solo queremos los de esta pasada.
+    // Si no se limpian, los mismos problemas se cuentan N veces (una por iteración).
+    problemas.length = 0;
 
     // 5. Solapamiento con la palabra anterior → start = previo.end
     for (let i = 1; i < corregidas.length; i++) {
