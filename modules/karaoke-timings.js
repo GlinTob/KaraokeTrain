@@ -42,35 +42,56 @@ export function computeTextLineTimings(segments, totalDuration) {
       ? rawWords.every(w => wordHasRealTime(w) && wordEndIsAfterStart(w))
       : false;
 
-    if (allWordsHaveRealTimes) return seg;
-
-    // Sin tiempos reales por palabra: repartir este segmento uniformemente.
+    // Rango del segmento (línea) dentro de la pista.
     const usable = Math.max(2, totalDuration - 1.0);
     const step = usable / segments.length;
-
     const lineStart = 0.5 + i * step;
     const lineEnd = 0.5 + (i + 1) * step;
 
+    if (allWordsHaveRealTimes && rawWords) {
+      return seg;
+    }
+
+    // Sin tiempos reales por palabra (o algunos faltan): respetar los que
+    // existan y rellenar solo los que faltan dentro del rango [lineStart, lineEnd].
     let words = [];
     if (rawWords) {
-      const totalChars = rawWords.reduce((sum, w) => {
-        const txt = (w.text || w.word || "").trim();
-        return sum + Math.max(1, txt.length);
-      }, 0) || rawWords.length;
+      const hasTime = (w) => {
+        const s = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : null;
+        const e = Number.isFinite(w.end) ? w.end : null;
+        return s !== null && e !== null && e > s;
+      };
+
       let cursor = lineStart;
-      words = rawWords.map((w, wi) => {
-        const txt = (w.text || w.word || "").trim();
-        const weight = Math.max(1, txt.length) / totalChars;
-        let wDur = (lineEnd - lineStart) * weight;
-        if (wi === rawWords.length - 1) wDur = Math.max(0.05, lineEnd - cursor);
-        const start = Math.round(cursor * 1000) / 1000;
-        cursor += wDur;
-        const end = Math.round(Math.min(lineEnd, cursor) * 1000) / 1000;
+      words = rawWords.map((w) => {
+        const s = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : null;
+        const e = Number.isFinite(w.end) ? w.end : null;
+
+        if (s !== null && e !== null && e > s) {
+          // Tiempo real: respetarlo, pinzado al segmento, y avanzar cursor.
+          const start = Math.max(lineStart, Math.min(lineEnd, s));
+          const end = Math.max(lineStart, Math.min(lineEnd, e));
+          cursor = Math.max(cursor, end);
+          return {
+            word: w.word || w.text || "",
+            text: w.text || w.word || "",
+            start,
+            end,
+            midi: Number.isFinite(w.midi) ? w.midi : null,
+            parte: w.parte || seg.parte || "P1"
+          };
+        }
+
+        // Sin tiempo real: asignar un bloque mínimo dentro del segmento.
+        const minDur = 0.05;
+        const start = cursor;
+        const end = Math.min(lineEnd, cursor + minDur);
+        cursor = end + 0.02;
         return {
-          word: w.word || w.text || txt,
-          text: w.text || w.word || txt,
+          word: w.word || w.text || "",
+          text: w.text || w.word || "",
           start,
-          end,
+          end: end > start ? end : start + minDur,
           midi: Number.isFinite(w.midi) ? w.midi : null,
           parte: w.parte || seg.parte || "P1"
         };

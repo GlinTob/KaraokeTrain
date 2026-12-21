@@ -7,9 +7,9 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js?v=1";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=6";
-import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=13";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=14";
 import { midiToNoteName } from "./afinador.js?v=2";
-import { computeTextLineTimings } from "./karaoke-timings.js?v=1";
+import { computeTextLineTimings } from "./karaoke-timings.js?v=2";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
 
 let textSegments = [];
@@ -176,15 +176,20 @@ function obtenerPaleta(hue = 0) {
   // frame (el canvas se repinta con rAF y localStorage es síncrono/lento).
   // Se invalida con el evento "karaokeThemeChanged" (disparado desde config.js).
   const temaActual = karaokeStageThemeCache;
-  let config = { fondo: "#111827", lineas: "#333333", etiquetas: "#666666", barraFutura: "#1e40af", bordeFuturo: "#3b82f6", tamanoTexto: "15px" };
+  // M-T3: `lineas` (líneas del staff + clave de sol) y `etiquetas` (nombres de
+  // nota) son ahora colores SÓLIDOS y visibles por tema. Antes `lineas` usaba
+  // rgba con alpha 0.15-0.4 (casi invisible), por eso drawRegion forzaba un gris
+  // fijo y estos campos quedaban sin usar. Con alpha=1 y tonos legibles sobre el
+  // fondo oscuro de cada tema, el pentagrama refleja el tema sin perder visibilidad.
+  let config = { fondo: "#111827", lineas: "#4b5563", etiquetas: "#d1d5db", barraFutura: "#1e40af", bordeFuturo: "#3b82f6", tamanoTexto: "15px" };
 
   switch (temaActual) {
-    case "theme-clasico": config = { fondo: "#111827", lineas: "#333333", etiquetas: "#666666", barraFutura: "#1e40af", bordeFuturo: "#3b82f6", tamanoTexto: "12px" }; break;
-    case "theme-moderno": config = { fondo: "#082f49", lineas: "rgba(6, 182, 212, 0.2)", etiquetas: "#06b6d4", barraFutura: "#1e3a8a", bordeFuturo: "#06b6d4", tamanoTexto: "13px" }; break;
-    case "theme-disco": config = { fondo: "#2e1065", lineas: "rgba(219, 39, 119, 0.25)", etiquetas: "#facc15", barraFutura: "#701a75", bordeFuturo: "#db2777", tamanoTexto: "14px" }; break;
-    case "theme-acustico": config = { fondo: "#451a03", lineas: "rgba(120, 53, 15, 0.4)", etiquetas: "#fcd34d", barraFutura: "#78350f", bordeFuturo: "#b45309", tamanoTexto: "11px" }; break;
-    case "theme-fiesta": config = { fondo: `hsl(${hue}, 40%, 12%)`, lineas: "rgba(255, 255, 255, 0.15)", etiquetas: "#ff007f", barraFutura: `hsl(${(hue + 180) % 360}, 50%, 25%)`, bordeFuturo: `hsl(${(hue + 180) % 360}, 70%, 50%)`, tamanoTexto: "15px" }; break;
-    case "theme-retrowave": config = { fondo: "#1a1155", lineas: "rgba(255, 45, 149, 0.35)", etiquetas: "#00e5ff", barraFutura: "#3b0764", bordeFuturo: "#00e5ff", tamanoTexto: "13px" }; break;
+    case "theme-clasico": config = { fondo: "#111827", lineas: "#4b5563", etiquetas: "#d1d5db", barraFutura: "#1e40af", bordeFuturo: "#3b82f6", tamanoTexto: "12px" }; break;
+    case "theme-moderno": config = { fondo: "#082f49", lineas: "#0e7490", etiquetas: "#67e8f9", barraFutura: "#1e3a8a", bordeFuturo: "#06b6d4", tamanoTexto: "13px" }; break;
+    case "theme-disco": config = { fondo: "#2e1065", lineas: "#a21caf", etiquetas: "#f0abfc", barraFutura: "#701a75", bordeFuturo: "#db2777", tamanoTexto: "14px" }; break;
+    case "theme-acustico": config = { fondo: "#451a03", lineas: "#9a3412", etiquetas: "#fcd34d", barraFutura: "#78350f", bordeFuturo: "#b45309", tamanoTexto: "11px" }; break;
+    case "theme-fiesta": config = { fondo: `hsl(${hue}, 40%, 12%)`, lineas: "#be185d", etiquetas: "#fbcfe8", barraFutura: `hsl(${(hue + 180) % 360}, 50%, 25%)`, bordeFuturo: `hsl(${(hue + 180) % 360}, 70%, 50%)`, tamanoTexto: "15px" }; break;
+    case "theme-retrowave": config = { fondo: "#1a1155", lineas: "#6d28d9", etiquetas: "#00e5ff", barraFutura: "#3b0764", bordeFuturo: "#00e5ff", tamanoTexto: "13px" }; break;
   }
   return config;
 }
@@ -413,7 +418,10 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   if (etiqueta) drawAvatarBlock(pTop, pBottom, etiqueta, avatarBlockW, ctx);
 
   // Pentagrama: una línea por cada nota natural C..B.
-  ctx.strokeStyle = "#4b5563";
+  // M-T3: usa el color del tema (paleta.lineas, ahora sólido y visible) con un
+  // fallback gris por seguridad. Antes estaba fijado en "#4b5563" y el tema no
+  // afectaba las líneas del staff.
+  ctx.strokeStyle = paleta.lineas || "#4b5563";
   ctx.lineWidth = 2;
   for (const { y } of notasStaff) {
     ctx.beginPath();
@@ -424,7 +432,8 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   ctx.lineWidth = 1;
 
   // Etiquetas de todas las notas naturales de la escala completa (C2–C6).
-  ctx.fillStyle = "#e5e7eb";
+  // M-T3: color del tema (paleta.etiquetas) con fallback claro legible.
+  ctx.fillStyle = paleta.etiquetas || "#e5e7eb";
   ctx.font = "bold 8px Arial";
   ctx.textAlign = "right";
   ctx.textBaseline = "alphabetic";
@@ -941,11 +950,11 @@ function targetMidiAt(time, parte) {
     }
   }
   // Buscar hacia atrás desde 'found' para encontrar el segmento que contenga time
-  // y coincida con la parte
+  // y coincida con la parte. No romper por st < time - 1: un segmento largo
+  // (modo línea convertido) empieza muy atrás pero aún contiene time.
   for (let i = found; i >= 0; i--) {
     const seg = textSegments[i];
     const st = Number.isFinite(seg.start) ? seg.start : -1;
-    if (st < time - 1) break; // start ya muy atrás, no puede contener time
     if (!(parte === seg.parte || seg.parte === "DUO")) continue;
     const en = Number.isFinite(seg.end) ? seg.end : st;
     if (time >= st && time <= en) {
@@ -1066,7 +1075,7 @@ function summarizeScore(quien) {
     if (!w || w.total < MIN_FRAMES_POR_PALABRA) continue;
     evaluatedWords++;
     totalFrames += w.total;
-    if (w.ok / w.total > 0.5) correctWords++;
+    if (w.ok / w.total >= 0.5) correctWords++;
   }
 
   // El % principal usa el voto por palabra cuando hay datos de palabra; si no,
@@ -2427,12 +2436,13 @@ async function loop(sesion = karaokeLoopSession) {
 
         if (karaokeDuoSplitMode) updateDuoLevels();
         else setBarWidth("karaokeMic1Level", karaokePitchDetectionAnalyser, smoothedMic1, false);
+      }
 
-        // Puntaje: solo mientras se graba (no en previsualización).
-        if (isRecording) {
-          accumulateScore("P1", currentTime, karaokePitchP1);
-          if (karaokeDuoSplitMode) accumulateScore("P2", currentTime, karaokePitchP2);
-        }
+      // Puntaje: evaluar cada frame con el pitch disponible para no perder
+      // palabras cantadas entre frames (justicia del puntaje).
+      if (isRecording) {
+        accumulateScore("P1", currentTime, karaokePitchP1);
+        if (karaokeDuoSplitMode) accumulateScore("P2", currentTime, karaokePitchP2);
       }
 
       drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
@@ -2647,15 +2657,17 @@ function normalizeKaraokeSegments(rawSegments = []) {
     if (rawWords.length > 0) {
       words = rawWords.map((w, wordIndex) => {
         // PRIORIDAD: usar start/end reales de la palabra si existen. Si no hay
-        // tiempo real, dejar null (no inventar 0 ni dividir la duración del
-        // segmento entre palabras). drawRegion() ya salta palabras con
-        // start/end no finitos, así que simplemente no se pintan.
+        // tiempo real, heredar el rango del segmento padre para que la palabra
+        // siempre tenga un rango finito y se pinte en el pentagrama y entre al
+        // scoring. Nunca se deja null.
+        const segStart = Number.isFinite(seg.start) ? seg.start : null;
+        const segEnd = Number.isFinite(seg.end) ? seg.end : null;
         const start = Number.isFinite(w.start)
           ? w.start
-          : (Number.isFinite(w.startTime) ? w.startTime : null);
+          : (Number.isFinite(w.startTime) ? w.startTime : (segStart !== null ? segStart : null));
         const end = Number.isFinite(w.end) && w.end > (start ?? 0)
           ? w.end
-          : null;
+          : (segEnd !== null && segEnd > (start ?? 0) ? segEnd : (start !== null ? start + 0.3 : null));
 
         return {
           word: w.word || w.text || "",
@@ -3367,7 +3379,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=28?v=21);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=29?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).

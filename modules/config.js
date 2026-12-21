@@ -279,17 +279,23 @@ export function renderThemeOptions(gridId, storageKey, eventName, appTheme = fal
     card.setAttribute("role", "button");
     card.setAttribute("aria-pressed", isActive ? "true" : "false");
     card.setAttribute("data-tema", t.id);
+    // M-T1: la clase del preview debe coincidir con el CSS (.theme-preview.clasico,
+    // selector compuesto). Antes se generaba "theme-preview-clasico" (con guion),
+    // que NINGÚN selectivo CSS coincidía, y además cada .pv-bar/.pv-line llevaba
+    // un style="background: var(--…)" inline que pisaba el color por tema con los
+    // colores del tema de app vigente → las 6 tarjetas se veían idénticas. Ahora la
+    // clase es "theme-preview <nombre>" y el color lo pone solo la regla CSS del tema.
     card.innerHTML = `
-      <div class="theme-preview theme-preview-${t.id.replace('theme-', '')}" aria-hidden="true">
+      <div class="theme-preview ${t.id.replace('theme-', '')}" aria-hidden="true">
         <div class="pv-sidebar">
-          <div class="pv-bar" style="background: var(--accent);"></div>
-          <div class="pv-bar" style="background: var(--border);"></div>
-          <div class="pv-bar" style="background: var(--bg-card);"></div>
+          <div class="pv-bar"></div>
+          <div class="pv-bar"></div>
+          <div class="pv-bar"></div>
         </div>
         <div class="pv-content">
-          <div class="pv-line" style="background: var(--text-main);"></div>
-          <div class="pv-line" style="background: var(--text-muted);"></div>
-          <div class="pv-line" style="background: var(--border);"></div>
+          <div class="pv-line"></div>
+          <div class="pv-line"></div>
+          <div class="pv-line"></div>
         </div>
       </div>
       <div class="theme-card-name">${t.nombre}</div>
