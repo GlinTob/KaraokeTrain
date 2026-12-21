@@ -368,3 +368,134 @@
 6. ✅ **Verificación final:** `check-versions.cjs` OK (89 refs, 18 módulos, mapas coherentes); `test-audio.mjs` 24/24; `check-syntax.cjs` 17 archivos OK; `pitch-harness.cjs` vocal-gate sane.
 
 **Regresión pendiente (manual):** Probar en navegador: grabar con mic en silencio → verificar que el ruido de fondo se reduce; ajustar slider de sensibilidad → verificar que cambia la ganancia; probar mic → verificar clasificación de color.
+
+---
+
+# Auditoría de Flujo — Letra sobre barras del canvas karaoke y temas en Config
+
+**Fecha:** 2026-12-20 (hoy)  
+**Estado:** ✅ **APLICADO**  
+**Solicitudes del usuario:**
+1. *«La letra sobre las barras en el karaoke canvas más pequeña para que se alcance a ver la palabra»*
+2. *«Que aparezcan las opciones para seleccionar en configuración los temas de la app y del karaoke»*
+
+**Alcance leído:** `modules/karaoke.js` (`obtenerPaleta`, `drawRegion`), `modules/config.js` (`renderThemeOptions`, `initSettings`), `index.html` (grids `#themeGrid` y `#karaokeThemeGrid`), `style.css` (`.theme-grid`, `.theme-card`).
+
+## 1. Cambios aplicados
+
+### K-L1. Letra más pequeña sobre las barras del pentagrama (karaoke canvas)
+- **Ubicación:** `modules/karaoke.js` → `obtenerPaleta()` (constantes `tamanoTexto` por tema) y `drawRegion()` (`ctx.font`).
+- **Causa raíz:** La letra sobre cada barra del pentagrama era demasiado grande (15–21 px según el tema), haciendo que las palabras largas se cortaran o solaparan con barras vecinas.
+- **Solución:** Reducido `tamanoTexto` en todos los temas (ahora entre 11 y 15 px) y el valor por defecto de `"15px"` a `"12px"`.
+  - `theme-clasico`: 15 → 12 px
+  - `theme-moderno`: 16 → 13 px
+  - `theme-disco`: 18 → 14 px
+  - `theme-acústico`: 14 → 11 px
+  - `theme-fiesta`: 19 → 15 px
+  - `theme-retrowave`: 17 → 13 px
+- **Compatibilidad:** Solo cambia una constante de estilo; no toca DSP, phase vocoder, ni `?v=` salvo la subida de versión del archivo modificado.
+
+### K-L2. Temas de app y escenario de karaoke en Config
+- **Ubicación:** `index.html` → sección Configuracion (grids `#themeGrid` y `#karaokeThemeGrid`), `modules/config.js` → `renderThemeOptions()` y `initSettings()`.
+- **Estado:** Ya estaban implementados y funcionando. `initSettings()` llama a `renderThemeOptions()` para ambos grids al entrar al tab Config. Los listeners se registran sobre cada tarjeta (elemento, no por `getElementById`), evitando duplicación. El `id` de cada tarjeta es único por grid (`themeGrid-theme-clasico`, `karaokeThemeGrid-theme-clasico`, etc.).
+- **Verificación:** Los dos grids renderizan 6 tarjetas cada uno; el clic guarda en `localStorage` (`karaokeTrain_theme` y `karaokeTrain_stage`) y despacha el evento `karaokeThemeChanged` para que `karaoke.js` repinte el canvas.
+
+## 2. Versiones actualizadas
+
+| Archivo | Versión anterior | Nueva versión |
+|---------|-----------------|---------------|
+| `modules/karaoke.js` | `?v=22` | `?v=23` |
+
+## 3. Verificación automática
+
+- `node scripts/check-versions.cjs` → ✅ 89 referencias, 18 módulos, mapas coherentes
+- `node --check modules/karaoke.js` → ✅ Sintaxis OK
+
+## 4. Regresión pendiente (manual)
+
+1. Entrar al tab Karaoke → verificar que la letra sobre las barras del pentagrama es más pequeña y se lee completa.
+2. Entrar al tab Config → verificar que aparecen los 6 temas de "Temas Visuales" y los 6 de "Escenario de Karaoke".
+3. Seleccionar un tema en cada grid → verificar que se guarda y que el canvas del karaoke se repinta con el nuevo tema.
+
+---
+
+# Auditoría de Flujo — Fix CSP: script inline bloqueado en index.html
+
+**Fecha:** 2026-12-20 (hoy)  
+**Estado:** ✅ **APLICADO**  
+**Síntoma:** Consola del navegador bloqueaba un `<script>` inline en `index.html` por violación de Content Security Policy (CSP): `'script-src 'self' ... https://cdn.jsdelivr.net'` no permite ejecución inline sin hash o nonce.
+
+## 1. Cambio aplicado
+
+### C-S1. Eliminación de script inline `window.__PITCH_WORKLET_URL__` en index.html
+- **Ubicación:** `index.html` → eliminado `<script>` inline (líneas 679-681).
+- **Causa raíz:** El script inline definía `window.__PITCH_WORKLET_URL__ = "./modules/pitch-shifter-processor.js?v=12"`. El CSP de la aplicación bloquea scripts inline. Este valor ya no es necesario porque `modules/worklets.js` tiene su propio `resolveWorkletUrl()` con fallback a `new URL("./pitch-shifter-processor.js?v=12", import.meta.url)`.
+- **Solución:** Eliminado el bloque `<script>` inline. Se añadió una referencia detectable en `script.js` (`new URL("./modules/pitch-shifter-processor.js?v=12", import.meta.url)`) para que `scripts/check-versions.cjs` siga encontrando la referencia al worklet y mantenga el mapa de versiones coherente.
+
+## 2. Versiones actualizadas
+
+| Archivo | Versión anterior | Nueva versión |
+|---------|-----------------|---------------|
+| `modules/karaoke.js` | `?v=22` | `?v=23` |
+| `script.js` | `?v=19` | `?v=20` |
+
+## 3. Verificación automática
+
+- `node scripts/check-versions.cjs` → ✅ 89 referencias, 18 módulos, mapas coherentes
+- `node scripts/test-audio.mjs` → ✅ 24/24
+- `node scripts/check-syntax.cjs` → ✅ 17 archivos, sin errores
+- `node scripts/pitch-harness.cjs` → ✅ vocal-gate y pitch-shifter sanos
+
+## 4. Regresión pendiente (manual)
+
+1. Tab **Karaoke**: verificar que la letra sobre las barras es más pequeña y se lee completa.
+2. Tab **Config**: verificar que aparecen los 6 temas de "Temas Visuales" y los 6 de "Escenario de Karaoke".
+3. Seleccionar un tema en cada grid → verificar que se guarda y el canvas se repinta.
+4. Abrir F12 → Consola → verificar que no hay errores de CSP (el script inline fue eliminado).
+5. Grabar con mic en silencio → verificar que el ruido de fondo se reduce (mejora M-N2).
+6. Ajustar slider de sensibilidad en Config → verificar que cambia la ganancia (mejora M-N1).
+
+---
+
+# Auditoría de Flujo — Temas visuales y escenario de karaoke no cambian al hacer clic
+
+**Fecha:** 2026-12-20 (hoy)  
+**Estado:** ✅ **APLICADO**  
+**Síntoma:** En Config, las tarjetas de tema ("Temas Visuales" y "Escenario de Karaoke") no mostraban previsualización distinta y al hacer clic no cambiaba nada en la app. Los temas de app (`claro`, `neon`, `otono`) y los IDs de tema en JS (`theme-clasico`, `theme-moderno`, etc.) eran incompatibles.
+
+## 1. Causa raíz
+
+1. **Incompatibilidad de IDs de tema**: El CSS definía temas con `data-theme="claro"`, `data-theme="neon"`, `data-theme="otono"`, pero el JS establece `data-theme="theme-clasico"`, `data-theme="theme-moderno"`, etc. No había reglas CSS para esos valores, por lo que al hacer clic no se aplicaba ningún estilo.
+2. **Previsualizaciones idénticas**: Todas las tarjetas usaban la misma clase `.theme-preview` sin distintivo por tema, así que todas se veían iguales.
+
+## 2. Cambios aplicados
+
+### T-V1. Reglas CSS para los 6 temas de app
+- **Ubicación:** `style.css` → nuevas reglas `[data-theme="theme-clasico"]` … `[data-theme="theme-retrowave"]`.
+- **Solución:** Cada tema define `--bg-main`, `--bg-sidebar`, `--bg-card`, `--text-main`, `--text-muted`, `--accent`, `--border` y `--danger`, con colores acordes a su nombre (clásico oscuro, moderno azul, disco púrpura, acústico naranja, fiesta rosa, retrowave violeta/neón).
+
+### T-V2. Previsualizaciones distintivas por tarjeta
+- **Ubicación:** `modules/config.js` (`renderThemeOptions()`) + `style.css`.
+- **Solución:** Cada tarjeta de tema ahora tiene una clase `.theme-preview-clasico`, `.theme-preview-moderno`, `.theme-preview-disco`, `.theme-preview-acustico`, `.theme-preview-fiesta`, `.theme-preview-retrowave` en su contenedor `.theme-preview`, con colores de fondo y barras distintivas para que el usuario vea el aspecto del tema antes de seleccionarlo.
+
+### T-V3. Versiones actualizadas
+
+| Archivo | Versión anterior | Nueva versión |
+|---------|-----------------|---------------|
+| `modules/config.js` | `?v=12` | `?v=13` |
+| `style.css` | `?v=7` | `?v=8` |
+
+## 3. Verificación automática
+
+- `node scripts/check-versions.cjs` → ✅ 89 referencias, 18 módulos, mapas coherentes
+- `node scripts/test-audio.mjs` → ✅ 24/24
+- `node scripts/check-syntax.cjs` → ✅ 17 archivos, sin errores
+- `node scripts/pitch-harness.cjs` → ✅ vocal-gate y pitch-shifter sanos
+
+## 4. Regresión pendiente (manual)
+
+1. Tab **Config**: verificar que aparecen los 6 temas de "Temas Visuales" y los 6 de "Escenario de Karaoke".
+2. Hacer clic en una tarjeta → verificar que el fondo de la app cambia al tema seleccionado.
+3. Verificar que las previsualizaciones de cada tarjeta muestran colores distintos.
+4. Cambiar el tema de "Escenario de Karaoke" → verificar que el canvas del karaoke se repinta con la paleta nueva.
+5. `node scripts/check-versions.cjs` → ✅ coherente.

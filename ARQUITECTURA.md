@@ -33,7 +33,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase.
 - `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet.
-- `script.js?v=19` — enrutador y punto de entrada principal.
+- `script.js?v=20` — enrutador y punto de entrada principal.
 
 ---
 
@@ -83,7 +83,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=5` (funciones de Supabase)
 - `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=21` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=23` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -145,7 +145,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=5` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 - `modules/worklets.js?v=6` (`loadVocalGateProcessor`, `createVocalGateNode`)
-- `modules/config.js?v=11` (`getSelectedMicId`, `getPentagramTolerance`)
+- `modules/config.js?v=13` (`getSelectedMicId`, `getPentagramTolerance`)
 - `modules/afinador.js?v=2` (`midiToNoteName`)
 - `modules/karaoke-timings.js?v=1` (`computeTextLineTimings`)
 - `modules/karaoke-scoring.js?v=1` (`evaluatePitchFrame`)
@@ -239,7 +239,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
-- `modules/config.js?v=11` (`getSelectedMicId`)
+- `modules/config.js?v=13` (`getSelectedMicId`)
 
 **Estado:**
 - `state.isRecording`, `afinadorVisual`, `pitchLoopTimeout`, `pitchLoopRetries`, `audioContext`, `analyser`, `stream`, `recordingSession`, `afinadorStartInFlight`.
@@ -281,7 +281,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=5` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=21` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=23` (`loadKaraokeSong`)
 - `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 
@@ -406,7 +406,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | Función | Descripción |
 |---|---|
 | `loadPitchShifterProcessor(audioContext)` | Carga `pitch-shifter-processor` usando `window.__PITCH_WORKLET_URL__` o ruta relativa `./pitch-shifter-processor.js?v=12`. |
-| `loadVocalGateProcessor(audioContext, timeoutMs)` | Carga `vocal-gate-processor` desde `./vocal-gate-processor.js?v=3`. |
+| `loadVocalGateProcessor(audioContext, timeoutMs)` | Carga `vocal-gate-processor` desde `./vocal-gate-processor.js?v=4`. |
 | `createVocalGateNode(audioContext, channels)` | Crea un `AudioWorkletNode` del vocal-gate con configuración explícita de canales. |
 
 **Función interna `addModuleOnce(audioContext, url, processorName, timeoutMs)`:**
@@ -543,7 +543,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Contenido:** Variables CSS (`--bg-main`, `--bg-sidebar`, `--bg-card`, `--text-main`, `--text-muted`, `--accent`, `--danger`, `--border`, fuentes unificadas `--font-display`, `--font-ui`, etc.), estilos del afinador (`.afinador-hero`, `.aguja-canvas`, `.current-note` con estados `state-on`/`state-flat`/`state-sharp`/`state-idle`, `.cents-display`, `.guide-text`, animación `note-pop`), componentes de biblioteca, estudio, karaoke, cambiar-tono, temas visuales, avatar y escenarios de karaoke.
 
-**Conexiones:** Importada en `index.html` como `style.css?v=6`. `AfinadorVisual` lee `--bg-main` mediante `getComputedStyle` en `updateThemeColors()`.
+**Conexiones:** Importada en `index.html` como `style.css?v=8`. `AfinadorVisual` lee `--bg-main` mediante `getComputedStyle` en `updateThemeColors()`.
 
 ---
 
@@ -639,22 +639,22 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 Todas las referencias locales a módulos llevan `?v=N`, con una única versión por archivo en todo el frontend. `scripts/bump-version.ps1` sube la versión también en imports pelados y en `AGENTS.md`/`ARQUITECTURA.md`; `node scripts/check-versions.cjs` verifica la coherencia (código y ambos documentos).
 
-- `style.css?v=6`
+- `style.css?v=8`
 - `cloudflare-storage.js?v=4`
 - `supabase-config.js?v=3`
-- `script.js?v=19`
+- `script.js?v=20`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
 - `modules/audio-processor-worker.js?v=2`
 - `modules/worklets.js?v=6`
 - `modules/pitch-shifter-processor.js?v=12`
-- `modules/vocal-gate-processor.js?v=3`
-- `modules/config.js?v=11`
+- `modules/vocal-gate-processor.js?v=4`
+- `modules/config.js?v=13`
 - `modules/biblioteca.js?v=5`
 - `modules/estudio.js?v=8`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=21`
+- `modules/karaoke.js?v=23`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
 

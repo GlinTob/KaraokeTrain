@@ -52,7 +52,7 @@ async function cleanupTab(tabId, navAhora) {
       if (navAhora !== navSeq) return;
       if (typeof destroyCambiarTono === "function") destroyCambiarTono();
     } else if (tabId === "config") {
-      const { destroyConfig } = await import("./modules/config.js?v=12");
+      const { destroyConfig } = await import("./modules/config.js?v=13");
       if (navAhora !== navSeq) return;
       if (typeof destroyConfig === "function") destroyConfig();
     } else if (tabId === "estudio") {
@@ -137,7 +137,7 @@ export async function showTab(tabId) {
   try {
     if (normalizedTabId === "config") {
       console.log("⚙️ [Lazy Load] Cargando configuraciones de hardware...");
-      const { initSettings } = await import("./modules/config.js?v=12");
+      const { initSettings } = await import("./modules/config.js?v=13");
       if (navAhora !== navSeq) return;
       // P3: initSettings() cablea listeners una vez y refresca la lista de
       // micrófonos (una sola enumeración por entrada; antes showTab llamaba
@@ -190,7 +190,7 @@ export async function showTab(tabId) {
     } else if (normalizedTabId === "karaoke") {
       console.log("🎤 [Lazy Load] Inicializando Canvas e Históricos de Canto...");
       const { loadTrackOptionsInKaraoke, loadKaraokeSong } = await import("./modules/karaoke.js?v=23");
-      const { inicializarEscenarioDesdeMemoria } = await import("./modules/config.js?v=12");
+      const { inicializarEscenarioDesdeMemoria } = await import("./modules/config.js?v=13");
       if (navAhora !== navSeq) return;
 
       if (typeof inicializarEscenarioDesdeMemoria === "function") inicializarEscenarioDesdeMemoria();
@@ -619,23 +619,23 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
   safeAdd("refreshMicsBtn", "click", async () => {
-    const { loadAvailableMics } = await import("./modules/config.js?v=12");
+    const { loadAvailableMics } = await import("./modules/config.js?v=13");
     if (typeof loadAvailableMics === "function") loadAvailableMics();
   });
   safeAdd("testMic1Btn", "click", async () => {
-    const { testMicrophone } = await import("./modules/config.js?v=12");
+    const { testMicrophone } = await import("./modules/config.js?v=13");
     if (typeof testMicrophone === "function") testMicrophone(1);
   });
   safeAdd("testMic2Btn", "click", async () => {
-    const { testMicrophone } = await import("./modules/config.js?v=12");
+    const { testMicrophone } = await import("./modules/config.js?v=13");
     if (typeof testMicrophone === "function") testMicrophone(2);
   });
   safeAdd("stopMic1TestBtn", "click", async () => {
-    const { stopMicTest } = await import("./modules/config.js?v=12");
+    const { stopMicTest } = await import("./modules/config.js?v=13");
     if (typeof stopMicTest === "function") stopMicTest(1);
   });
   safeAdd("stopMic2TestBtn", "click", async () => {
-    const { stopMicTest } = await import("./modules/config.js?v=12");
+    const { stopMicTest } = await import("./modules/config.js?v=13");
     if (typeof stopMicTest === "function") stopMicTest(2);
   });
 
@@ -660,7 +660,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // H20: se quitó la llamada redundante a loadAvailableMics() — initSettings()
   // (config.js) ya la hace al final (y showTab la repite al entrar al tab).
   try {
-    const { initSettings, toggleMic2Visibility } = await import("./modules/config.js?v=12");
+    const { initSettings, toggleMic2Visibility } = await import("./modules/config.js?v=13");
     // M6: capturar la promesa para no dejar un rejection sin manejar.
     if (typeof initSettings === "function") {
       Promise.resolve(initSettings()).catch((err) =>

@@ -15,21 +15,21 @@
 ## 3. Mapa de Versiones de Caché (`?v=`) en Imports Dinámicos e Inclusiones
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)`, `src`/`href` en `index.html` y `__PITCH_WORKLET_URL__`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
 
-- `style.css?v=6`
+- `style.css?v=8`
 - `cloudflare-storage.js?v=4`
 - `supabase-config.js?v=3`
-- `script.js?v=19`
+- `script.js?v=20`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
 - `modules/audio-processor-worker.js?v=2`
 - `modules/worklets.js?v=6`
 - `modules/pitch-shifter-processor.js?v=12`
-- `modules/vocal-gate-processor.js?v=3`
-- `modules/config.js?v=11`
+- `modules/vocal-gate-processor.js?v=4`
+- `modules/config.js?v=13`
 - `modules/biblioteca.js?v=5`
 - `modules/estudio.js?v=8`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=7`
-- `modules/karaoke.js?v=21`
+- `modules/karaoke.js?v=23`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`

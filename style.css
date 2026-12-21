@@ -1420,6 +1420,154 @@ body[data-theme="otono"] {
 }
 
 /* ==========================================
+   TEMAS DE APP — IDs de tema (JS) → CSS
+   Los IDs de tema en JS son: theme-clasico, theme-moderno,
+   theme-disco, theme-acustico, theme-fiesta, theme-retrowave.
+========================================== */
+
+[data-theme="theme-clasico"] {
+  --bg-main: #111827;
+  --bg-sidebar: #0f172a;
+  --bg-card: #1e293b;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --danger: #ef4444;
+  --border: #334155;
+}
+[data-theme="theme-clasico"] body, body[data-theme="theme-clasico"] {
+  background: var(--bg-main); color: var(--text-main);
+}
+
+[data-theme="theme-moderno"] {
+  --bg-main: #082f49;
+  --bg-sidebar: #06344e;
+  --bg-card: #0e4a6b;
+  --text-main: #f0fdfa;
+  --text-muted: #67e8f9;
+  --accent: #06b6d4;
+  --accent-hover: #0891b2;
+  --danger: #f472b6;
+  --border: #22d3ee;
+}
+[data-theme="theme-moderno"] body, body[data-theme="theme-moderno"] {
+  background: var(--bg-main); color: var(--text-main);
+}
+
+[data-theme="theme-disco"] {
+  --bg-main: #2e1065;
+  --bg-sidebar: #1e0745;
+  --bg-card: #3f1278;
+  --text-main: #fce7f3;
+  --text-muted: #f0abfc;
+  --accent: #db2777;
+  --accent-hover: #be185d;
+  --danger: #facc15;
+  --border: #c026d3;
+}
+[data-theme="theme-disco"] body, body[data-theme="theme-disco"] {
+  background: var(--bg-main); color: var(--text-main);
+}
+
+[data-theme="theme-acustico"] {
+  --bg-main: #451a03;
+  --bg-sidebar: #351202;
+  --bg-card: #5c2a05;
+  --text-main: #fef3c7;
+  --text-muted: #fcd34d;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --danger: #d97706;
+  --border: #78350f;
+}
+[data-theme="theme-acustico"] body, body[data-theme="theme-acustico"] {
+  background: var(--bg-main); color: var(--text-main);
+}
+
+[data-theme="theme-fiesta"] {
+  --bg-main: #1a101d;
+  --bg-sidebar: #0f0812;
+  --bg-card: #2d1b32;
+  --text-main: #ffe4e6;
+  --text-muted: #ff007f;
+  --accent: #ff007f;
+  --accent-hover: #f50057;
+  --danger: #ffeb3b;
+  --border: #d5006d;
+}
+[data-theme="theme-fiesta"] body, body[data-theme="theme-fiesta"] {
+  background: var(--bg-main); color: var(--text-main);
+}
+
+[data-theme="theme-retrowave"] {
+  --bg-main: #1a1155;
+  --bg-sidebar: #0d0833;
+  --bg-card: #2d1e6e;
+  --text-main: #00e5ff;
+  --text-muted: #bc13fe;
+  --accent: #00e5ff;
+  --accent-hover: #00bcd4;
+  --danger: #bc13fe;
+  --border: #00e5ff;
+}
+[data-theme="theme-retrowave"] body, body[data-theme="theme-retrowave"] {
+  background: var(--bg-main); color: var(--text-main);
+}
+
+/* ==========================================
+   PREVIEWS DE TARJETAS DE TEMA
+========================================== */
+
+.theme-preview.clasico { background: linear-gradient(135deg, #111827 0%, #0f172a 100%); }
+.theme-preview.clasico .pv-bar:nth-child(1) { background: #3b82f6; }
+.theme-preview.clasico .pv-bar:nth-child(2) { background: #334155; }
+.theme-preview.clasico .pv-bar:nth-child(3) { background: #1e293b; }
+.theme-preview.clasico .pv-line:nth-child(1) { background: #f1f5f9; }
+.theme-preview.clasico .pv-line:nth-child(2) { background: #94a3b8; }
+.theme-preview.clasico .pv-line:nth-child(3) { background: #334155; }
+
+.theme-preview.moderno { background: linear-gradient(135deg, #082f49 0%, #06344e 100%); }
+.theme-preview.moderno .pv-bar:nth-child(1) { background: #06b6d4; }
+.theme-preview.moderno .pv-bar:nth-child(2) { background: #22d3ee; }
+.theme-preview.moderno .pv-bar:nth-child(3) { background: #0e4a6b; }
+.theme-preview.moderno .pv-line:nth-child(1) { background: #f0fdfa; }
+.theme-preview.moderno .pv-line:nth-child(2) { background: #67e8f9; }
+.theme-preview.moderno .pv-line:nth-child(3) { background: #22d3ee; }
+
+.theme-preview.disco { background: linear-gradient(135deg, #2e1065 0%, #1e0745 100%); }
+.theme-preview.disco .pv-bar:nth-child(1) { background: #db2777; }
+.theme-preview.disco .pv-bar:nth-child(2) { background: #c026d3; }
+.theme-preview.disco .pv-bar:nth-child(3) { background: #3f1278; }
+.theme-preview.disco .pv-line:nth-child(1) { background: #fce7f3; }
+.theme-preview.disco .pv-line:nth-child(2) { background: #f0abfc; }
+.theme-preview.disco .pv-line:nth-child(3) { background: #c026d3; }
+
+.theme-preview.acustico { background: linear-gradient(135deg, #451a03 0%, #351202 100%); }
+.theme-preview.acustico .pv-bar:nth-child(1) { background: #b45309; }
+.theme-preview.acustico .pv-bar:nth-child(2) { background: #78350f; }
+.theme-preview.acustico .pv-bar:nth-child(3) { background: #5c2a05; }
+.theme-preview.acustico .pv-line:nth-child(1) { background: #fef3c7; }
+.theme-preview.acustico .pv-line:nth-child(2) { background: #fcd34d; }
+.theme-preview.acustico .pv-line:nth-child(3) { background: #78350f; }
+
+.theme-preview.fiesta { background: linear-gradient(135deg, #1a101d 0%, #0f0812 100%); }
+.theme-preview.fiesta .pv-bar:nth-child(1) { background: #ff007f; }
+.theme-preview.fiesta .pv-bar:nth-child(2) { background: #d5006d; }
+.theme-preview.fiesta .pv-bar:nth-child(3) { background: #2d1b32; }
+.theme-preview.fiesta .pv-line:nth-child(1) { background: #ffe4e6; }
+.theme-preview.fiesta .pv-line:nth-child(2) { background: #ff007f; }
+.theme-preview.fiesta .pv-line:nth-child(3) { background: #d5006d; }
+
+.theme-preview.retrowave { background: linear-gradient(135deg, #1a1155 0%, #0d0833 100%); }
+.theme-preview.retrowave .pv-bar:nth-child(1) { background: #00e5ff; }
+.theme-preview.retrowave .pv-bar:nth-child(2) { background: #bc13fe; }
+.theme-preview.retrowave .pv-bar:nth-child(3) { background: #2d1e6e; }
+.theme-preview.retrowave .pv-line:nth-child(1) { background: #00e5ff; }
+.theme-preview.retrowave .pv-line:nth-child(2) { background: #bc13fe; }
+.theme-preview.retrowave .pv-line:nth-child(3) { background: #00e5ff; }
+
+/* ==========================================
    SELECTOR DE TEMAS
 ========================================= */
 .theme-grid {
