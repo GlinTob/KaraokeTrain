@@ -1349,7 +1349,7 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     }
     // Flujo central de carga (no réplica manual): resuelve letra, tiempos
     // (re-timing en loadedmetadata), selector y dataset en un solo lugar.
-    const { loadKaraokeSong } = await import("./karaoke.js?v=21");
+    const { loadKaraokeSong } = await import("./karaoke.js?v=24");
     await loadKaraokeSong(karaokeItem.id);
     // Marcar como ya cargado: entrar al tab recargaría el mismo tema por red.
     const track = document.getElementById("karaokeTrack");
