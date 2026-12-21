@@ -199,7 +199,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Gestor de almacenamiento remoto en Supabase y subida de archivos binarios a Cloudflare R2.
 
-**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=2` desde `initBiblioteca()` (auditoría/limpieza de R2).
+**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=3` desde `initBiblioteca()` (auditoría/limpieza de R2).
 
 **Cachés y estado:**
 - `libraryCache` (completo, con letras/transcripciones), `libraryCachePromise`, `libraryFetchSeq`.
@@ -358,6 +358,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Clasifica: en uso, huérfanos borrables (sin fila que los referencie y con más de 10 min desde `uploaded`), recientes excluidos, claves legadas en raíz (`<timestamp>_<tipo>_<nombre>`, sin carpeta), filas con referencia rota (apuntan a un objeto inexistente).
 - Duplicados: por contenido (mismo ETag + tamaño) y por nombre lógico (quita carpeta, timestamp, uuid y prefijo de tipo; detecta re-subidas de la misma canción/tipo).
 - `ejecutarAuditoria()` / `borrarHuerfanos(claves)`: pintan resumen + listas (máx. 200 filas por sección); el borrado exige `confirmDialog`, solo acepta claves marcadas como huérfanas en la última auditoría, borra secuencialmente con `deleteFileFromCloudflareDetailed` (si existe; fallback al booleano) y re-audita. Cada fallo se muestra con su motivo exacto (HTTP status + mensaje del Worker: 400 clave inválida, 401 token, 404 ruta no encontrada, 500 binding, etc.) en la tarjeta y en la consola.
+- `borrarRegistroRoto(id)`: elimina de Supabase un registro con referencia rota (su objeto R2 ya no existe; no se toca R2). Reutiliza `deleteLibraryItemsFromSupabase` (conserva audio compartido entre filas y maneja textos planos) y re-audita. En "Duplicados" (contenido y nombre), cada copia en uso muestra el/los registro(s) que la referencian (`"nombre" #id`) para poder borrar el sobrante desde la lista de la biblioteca.
 - `initR2Maintenance()`: engancha botones (idempotente con `dataset.r2Bound` y `safeAdd`) y delegación para el botón 🗑 por fila.
 
 **Funciones puras exportadas (testeables):** `formatearBytes`, `claveDesdeUrlArchivo`, `clavesDeFila`, `esClaveLegada`, `nombreLogicoDeClave`.
@@ -689,7 +690,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/karaoke.js?v=26`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
-- `modules/mantenimiento-r2.js?v=2`
+- `modules/mantenimiento-r2.js?v=3`
 
 ---
 
