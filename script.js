@@ -440,11 +440,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof recordTap === "function") recordTap();
   });
 
-  safeAdd("deshacerTapBtn", "click", async () => {
-    const { deshacerUltimoTap } = await import("./modules/estudio.js?v=15");
-    if (typeof deshacerUltimoTap === "function") deshacerUltimoTap();
-  });
-
   safeAdd("applyTapSyncBtn", "click", async () => {
     const { finishTapSync } = await import("./modules/estudio.js?v=15");
     if (typeof finishTapSync === "function") finishTapSync();

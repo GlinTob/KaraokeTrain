@@ -42,11 +42,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
 - `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet (módulo).
-- `script.js?v=21` — enrutador y punto de entrada principal (módulo).
+- `script.js?v=22` — enrutador y punto de entrada principal (módulo).
 
 ---
 
-### 1.2 `script.js` (663 líneas)
+### 1.2 `script.js` (641 líneas)
 
 **Propósito:** Enrutador dinámico (`showTab`), gestor de carga perezosa (lazy load) de pestañas con control de secuencia anti-carreras (`navSeq`), limpieza al salir de pestañas (`cleanupTab`) y punto de entrada (`DOMContentLoaded`).
 
@@ -673,7 +673,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `cloudflare-storage.js?v=5`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
-- `script.js?v=21`
+- `script.js?v=22`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
 - `modules/audio-processor-worker.js?v=2`
