@@ -1,4 +1,6 @@
-name = "vocal-app-storage"
+# Debe coincidir con el Worker desplegado en el dashboard (vocal-app-storage-worker),
+# que es el que sirve R2_PUBLIC_URL. El bucket sigue llamándose vocal-app-storage.
+name = "vocal-app-storage-worker"
 main = "cloudflare-worker.js"
 compatibility_date = "2024-09-10"
 
