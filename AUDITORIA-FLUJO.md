@@ -636,14 +636,14 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 
 **Fecha:** 21 de diciembre 2026  
 **Estado:** ✅ CORRECCIONES APLICADAS  
-**Solicitud del usuario:** El botón "Auditar y corregir karaokes ya hechos" detecta problemas (ej. 73 karaokes, 72 OK, 1 con problemas, 5 problemas totales) pero al hacer click repetidamente los problemas persisten "como si no arreglara nada". Posteriormente reportó 190 problemas de tiempo en 2 karaokes (acumulación duplicada).
+**Solicitud del usuario:** El botón "Auditar y corregir karaokes ya hechos" detecta problemas (ej. 73 karaokes, 72 OK, 1 con problemas, 5 problemas totales) pero al hacer click repetidamente los problemas persisten "como si no arreglara nada". Posteriormente reportó 190 problemas de tiempo en 2 karaokes (acumulación duplicada), luego 19 problemas reales no corregibles automáticamente.
 
-**Archivo modificado:** `modules/estudio.js` (v8 → v10)
+**Archivo modificado:** `modules/estudio.js` (v8 → v11)
 
 **Funciones clave modificadas:**
-- `validarYCorregirTiempos()` — pasos 5-9 envueltos en bucle `while` hasta estabilizar (E-2, E-3, M-E1, O-E1). Se agregó limpieza del array `problemas` al inicio de cada iteración para evitar acumulación duplicada de problemas (E-6).
+- `validarYCorregirTiempos()` — pasos 5-9 envueltos en bucle `while` hasta estabilizar (E-2, E-3, M-E1, O-E1). Se agregó limpieza del array `problemas` al inicio de cada iteración (E-6). Se distinguen problemas corregibles de no corregibles: los que no tienen avance real (espacio insuficiente para 0.2 s o gap 0.05 s) se marcan como `noCorregible: true` y se requieren re-sincronización manual desde el Estudio (E-7).
 - `groupWordsToKaraokeSegments()` — re-validación de tiempos dentro de cada segmento tras normalización (E-5, M-E3).
-- `auditarYCorregirKaraokesExistentes()` — confirmaciones separadas (tiempos vs modo línea), re-auditoría automática post-corrección, conteo de corregidos/convertidos (E-1, E-4, M-E2, M-E4, M-E5).
+- `auditarYCorregirKaraokesExistentes()` — confirmaciones separadas (tiempos vs modo línea), re-auditoría automática post-corrección, conteo de corregidos/convertidos, y clasificación de problemas corregibles vs no corregibles (E-1, E-4, M-E2, M-E4, M-E5, E-7).
 
 ---
 
@@ -684,6 +684,12 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 - **Causa raíz:** Cada iteración del bucle `while` (máx. 10) hacía `problemas.push(...)` sin limpiar el array primero. Si el bucle ejecutaba N iteraciones, los mismos problemas se contaban N veces, inflando el total de problemas detectados (ej. 190 problemas en 2 karaokes en vez de los reales).
 - **Escenario:** Tras aplicar la corrección y volver a auditar, el contador mostraba un número muy elevado de problemas porque se acumulaban de iteración en iteración sin limpiarse.
 - **Solución exacta:** Al inicio de cada iteración del `while`, agregar `problemas.length = 0;` para reiniciar el array y contar solo los problemas de la pasada actual.
+
+### E-7. [Media → CORREGIDO] Problemas de tiempo no corregibles automáticamente (espacio insuficiente)
+- **Ubicación:** `modules/estudio.js` → `validarYCorregirTiempos()` pasos 7 y 8 (≈ L1761-1816) y `auditarYCorregirKaraokesExistentes()` (≈ L4016-4216)
+- **Causa raíz:** Algunos karaokes tienen palabras con duraciones menores a 0.2 s o gaps menores a 0.05 s entre sí, porque los taps originales estaban muy juntos. La función `validarYCorregirTiempos()` no puede ampliar esas duraciones ni crear esos gaps sin destruir la sincronización real del tap (mover el start/end de una palabra cambiaría su timing respecto al audio).
+- **Escenario:** 2 karaokes de 74 muestran 19 problemas de tiempo que no se pueden corregir automáticamente. Al volver a auditar, siguen apareciendo los mismos 19 problemas porque no hay espacio físico para ampliarlos sin solaparse con la palabra vecina.
+- **Solución exacta:** `validarYCorregirTiempos()` ahora devuelve `{ palabras, problemas, corregibles, noCorregibles }`. Los problemas que no tienen avance real (duración muy corta limitada por `nextStart`, o gap muy pequeño limitado por `currStart`) se marcan con `noCorregible: true`. `auditarYCorregirKaraokesExistentes()` los clasifica y muestra en el resumen cuántos requieren re-sincronización manual desde el Estudio (hacer los taps de nuevo para esas palabras específicas).
 
 ---
 
@@ -736,8 +742,11 @@ Todos los pasos se aplicaron y verificaron:
 
 6. ✅ **E-6 corregido** — Limpieza del array `problemas` al inicio de cada iteración del bucle `while` en `validarYCorregirTiempos()` para evitar acumulación duplicada (190 problemas → conteo real).
 
-7. ✅ **Versión subida:** `estudio.js` de `?v=8` a `?v=10` vía `scripts/bump-version.ps1`.
+7. ✅ **E-7 corregido** — `validarYCorregirTiempos()` distingue problemas corregibles de no corregibles: los que no tienen avance real (espacio insuficiente para 0.2 s o gap 0.05 s) se marcan como `noCorregible: true` y se requieren re-sincronización manual desde el Estudio. `auditarYCorregirKaraokesExistentes()` los clasifica y muestra en el resumen cuántos requieren intervención manual.  
+   *Verificación:* 19 problemas detectados → clasificados en corregibles (se guardan) y no corregibles (se notifican al usuario).
 
-8. ✅ **Verificación automática:** `check-versions.cjs` OK (89 refs, 18 módulos, mapas coherentes); `check-syntax.cjs` OK (17 archivos); `test-audio.mjs` 24/24; `pitch-harness.cjs` OK (pitch-shifter y vocal-gate sanos).
+8. ✅ **Versión subida:** `estudio.js` de `?v=8` a `?v=11` vía `scripts/bump-version.ps1`.
 
-9. ⏳ **Regresión manual pendiente:** sincronizar karaoke en modo línea → convertir a palabra → auditar → corregir → verificar que los problemas desaparecen y el pentagrama dibuja correctamente.
+9. ✅ **Verificación automática:** `check-versions.cjs` OK (89 refs, 18 módulos, mapas coherentes); `check-syntax.cjs` OK (17 archivos); `test-audio.mjs` 24/24; `pitch-harness.cjs` OK (pitch-shifter y vocal-gate sanos).
+
+10. ⏳ **Regresión manual pendiente:** sincronizar karaoke en modo línea → convertir a palabra → auditar → corregir → verificar que los problemas corregibles desaparecen y los no corregibles se notifican claramente al usuario.
