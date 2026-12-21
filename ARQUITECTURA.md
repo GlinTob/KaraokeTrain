@@ -92,7 +92,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=6` (funciones de Supabase)
 - `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=26` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=28` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -290,7 +290,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=6` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=26` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=28` (`loadKaraokeSong`)
 - `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 
@@ -578,7 +578,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 3.2 `cloudflare-worker.js` (372 líneas)
+### 3.2 `cloudflare-worker.js` (399 líneas)
 
 **Propósito:** Worker backend en Cloudflare Workers para endpoints HTTP con R2.
 
@@ -586,6 +586,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 | Endpoint | Método | Descripción |
 |---|---|---|
+| `/` | GET | Estado + versión del Worker (`WORKER_VERSION`) y lista de endpoints. Único endpoint sin auth; permite verificar despliegues desde el dashboard (antes la raíz daba 404 y la prueba del Worker Previews parecía un fallo). |
 | `/api/upload` | POST | Sube archivo a R2. Exige `Authorization: Bearer <env.UPLOAD_TOKEN>`. Límite 100 MB (rechaza antes de consumir body). Allowlist MIME: `audio/*`, `text/plain`, `application/octet-stream`. Guarda la clave como `<tipo>/<timestamp>-<uuid>_<nombre saneado>`. Retorna `{ success, filePath, fileUrl, fileName }`. |
 | `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`) o que sea una clave legada de la raíz con formato `<timestamp>_<tipo>_<nombre>` (`LEGACY_ROOT_KEY_PATTERN`: tipo = cualquier palabra minúscula de 1-20 caracteres, para cubrir legados como `sync`; el prefijo de timestamp garantiza que la clave salió del flujo legado), no contenga `..` ni inicie con `/`. Clave inválida → 400. El borrado es idempotente (200 aunque el objeto no exista); el cliente NO trata 404 como éxito. |
 | `/api/list` | GET | Lista objetos del bucket (paginado por `cursor`, `limit` 1–1000, `prefix` opcional). Exige auth. Retorna `{ success, objects: [{key, size, uploaded, etag}], truncated, cursor }`. Lo usa la auditoría de R2 de la Biblioteca. |
@@ -687,7 +688,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/estudio.js?v=15`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=8`
-- `modules/karaoke.js?v=26`
+- `modules/karaoke.js?v=28`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=3`

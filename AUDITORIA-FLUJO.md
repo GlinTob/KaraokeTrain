@@ -750,3 +750,76 @@ Todos los pasos se aplicaron y verificaron:
 9. ✅ **Verificación automática:** `check-versions.cjs` OK (89 refs, 18 módulos, mapas coherentes); `check-syntax.cjs` OK (17 archivos); `test-audio.mjs` 24/24; `pitch-harness.cjs` OK (pitch-shifter y vocal-gate sanos).
 
 10. ⏳ **Regresión manual pendiente:** sincronizar karaoke en modo línea → convertir a palabra → auditar → corregir → verificar que los problemas corregibles desaparecen y los no corregibles se notifican claramente al usuario.
+
+---
+
+# Auditoría de Flujo — Evaluación de voz y asignación de puntajes (karaoke)
+
+**Fecha:** 21 de diciembre 2026  
+**Estado:** ✅ PLAN DE ACCIÓN APLICADO  
+**Solicitud del usuario:** Aplicar el plan de acción de la auditoría de evaluación de voz / puntajes.
+
+**Archivo modificado:** `modules/karaoke.js` (v27 → v28)
+
+## 1. Cambios aplicados
+
+### M-V-2 — Resetear `scoreData` al cambiar de tema
+- **Ubicación:** `modules/karaoke.js` → `limpiarVariablesMonitor()` (≈ L3301) y declaración de `wordScoreData` (≈ L67).
+- **Causa raíz:** los índices de `scoreData` podían apuntar a segmentos de la canción anterior al cambiar de karaoke entre tomas.
+- **Solución aplicada:** `limpiarVariablesMonitor()` ahora resetea `scoreData = { P1: [], P2: [] }` y `wordScoreData = { P1: {}, P2: {} }`. También se resetea en `startKaraokeRecording()`.
+
+### M-V-1 — El silencio ya no cuenta como fallo
+- **Ubicación:** `modules/karaoke.js` → `accumulateScore()` (≈ L997-1031).
+- **Causa raíz:** `slot.total++` se ejecutaba antes de `evaluatePitchFrame()`, así que cada frame de silencio/pausa penalizaba el porcentaje.
+- **Solución aplicada:** `slot.total++` y `slot.ok++` solo se ejecutan cuando `evaluation !== null` (hay voz detectada y objetivo MIDI válido). Las pausas entre frases ya no restan.
+
+### M-V-3 — Evaluación por palabra con voto mayoritario
+- **Ubicación:** `modules/karaoke.js` → `targetMidiAt()` (devuelve `wordIdx`), `accumulateScore()` (acumula por palabra en `wordScoreData`), `summarizeScore()` (% final por voto mayoritario).
+- **Causa raíz:** el % final dependía de frames, así que una nota larga pesaba más que una corta.
+- **Solución aplicada:** se agrega `wordScoreData` (clave `${segIdx}:${wordIdx}`, valor `{ total, ok, text, segIdx }`). `summarizeScore()` calcula el % principal como `palabrasCorrectas / palabrasEvaluadas`, donde una palabra es correcta si **más del 50 %** de sus frames evaluados estuvieron afinados (umbral `MIN_FRAMES_POR_PALABRA = 2`). Si no hay datos por palabra, cae al % por línea (fallback). `best`/`worst` se siguen mostrando por línea.
+
+### M-V-4 — Umbral mínimo de frames por línea
+- **Ubicación:** `modules/karaoke.js` → `summarizeScore()` (≈ L1038).
+- **Solución aplicada:** una línea solo cuenta en el resumen si tiene ≥ `MIN_FRAMES_POR_LINEA = 3` frames evaluados, evitando porcentajes basados en 1-2 frames (ruido estadístico).
+
+### M-V-5 — Mostrar frames evaluados en el scoreboard
+- **Ubicación:** `modules/karaoke.js` → `summarizeScore()` (devuelve `frames`, `words`, `correctWords`) y `renderScoreboard()` (≈ L1088).
+- **Solución aplicada:** el scoreboard muestra `(N palabras, M frames evaluados)` o `(N líneas, M frames evaluados)`. El acceso a `best`/`worst` se protege contra `null` (pueden no existir si no hubo líneas válidas pero sí palabras).
+
+### O-V-1 — Búsqueda binaria en `targetMidiAt`
+- **Ubicación:** `modules/karaoke.js` → `targetMidiAt()` (≈ L917-995).
+- **Solución aplicada:** búsqueda binaria sobre segmentos ordenados por `start` (O(log n)) con búsqueda hacia atrás para el segmento activo, y **fallback lineal** seguro si los segmentos no están ordenados. Mantiene la lógica de parte (P1/P2/DUO) y de preferencia por el segmento que arranca más tarde.
+
+### O-V-3 — Cachear texto del segmento
+- **Ubicación:** `modules/karaoke.js` → `accumulateScore()`.
+- **Solución aplicada:** el texto de la línea se cachea al crear el slot (no se relee `textSegments[hit.idx].text` en cada frame). Se eliminó la re-asignación redundante `slot.text = ...` al final.
+
+### O-V-4 — `getPentagramTolerance()` con caché (verificado)
+- **Ubicación:** `modules/config.js` → `pentagramToleranceCache` (≈ L64-96).
+- **Estado:** ya estaba implementado (caché en memoria, invalidado por evento `storage`). No requirió cambios.
+
+### O-V-5 — Map para `scoreData` (omitido a propósito)
+- **Decisión:** el array disperso actual es suficiente y eficiente para decenas de segmentos por canción. Cambiar a `Map` obligaría a reescribir la iteración de `summarizeScore` sin ganancia real de rendimiento; se omitió para no arriesgar.
+
+## 2. Versiones actualizadas
+
+| Archivo | Versión anterior | Nueva versión |
+|---------|-----------------|---------------|
+| `modules/karaoke.js` | `?v=27` | `?v=28` |
+
+## 3. Verificación automática
+
+- `node scripts/check-versions.cjs` → ✅ 91 referencias, 20 módulos, mapas coherentes
+- `node scripts/test-audio.mjs` → ✅ 24/24
+- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate sanos (DSP no tocado)
+- `node --check` (karaoke.js, script.js, biblioteca.js, cambiar-tono.js, estudio.js) → ✅
+
+## 4. Regresión manual pendiente
+
+1. Grabar una canción con pausas entre frases → verificar que el puntaje **no** baja por el silencio (M-V-1).
+2. Grabar con una nota larga bien afinada y una corta desafinada → verificar que el % refleja palabras correctas, no frames (M-V-3).
+3. Cambiar de karaoke entre tomas → verificar que el scoreboard no muestra textos de la canción anterior (M-V-2).
+4. Grabar muy poco (1-2 frames por línea) → verificar que el resumen dice "Sin datos de afinación suficientes" (M-V-4).
+5. Verificar que el scoreboard muestra "(N palabras, M frames evaluados)" (M-V-5).
+6. Probar dúo (P1 y P2) → verificar puntaje independiente por cantante.
+7. `node scripts/check-versions.cjs` y recarga dura (Ctrl+Shift+R) para descartar caché obsoleta.

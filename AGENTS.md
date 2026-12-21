@@ -31,7 +31,7 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/estudio.js?v=15`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=8`
-- `modules/karaoke.js?v=26`
+- `modules/karaoke.js?v=28`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=3`
