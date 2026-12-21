@@ -203,30 +203,11 @@ async function handleUpload(request, env, corsHeaders) {
     }
     const safePath = `${tipo}/${Date.now()}-${crypto.randomUUID()}_${cleanName}`;
 
-    // R3: el Content-Length se puede omitir con chunked. Este contador corta
-    // el stream en cuanto se pasa del límite real.
-    let totalBytes = 0;
-    let tooLarge = false;
-    const limitedBody = request.body.pipeThrough(new TransformStream({
-      transform(chunk, controller) {
-        totalBytes += chunk.byteLength;
-        if (totalBytes > MAX_BYTES) {
-          tooLarge = true;
-          controller.error(new Error("UPLOAD_TOO_LARGE"));
-          return;
-        }
-        controller.enqueue(chunk);
-      }
-    }));
-
     try {
-      await env.VOCAL_APP_STORAGE.put(safePath, limitedBody, {
+      await env.VOCAL_APP_STORAGE.put(safePath, request.body, {
         httpMetadata: { contentType: mimeType }
       });
     } catch (err) {
-      if (tooLarge) {
-        return jsonResponse({ error: "Archivo muy grande. Máximo 100 MB: comprime o divide el audio." }, 413, corsHeaders);
-      }
       throw err;
     }
 
