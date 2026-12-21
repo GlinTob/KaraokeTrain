@@ -19,21 +19,30 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Barra lateral de navegación (`.sidebar`) con botones: Config, Biblioteca, Estudio, Afinador, Cambiar Tono, Karaoke.
 - Contenedores de pestañas (`.tab`) para cada módulo funcional.
 - Canvas principal de monitoreo para Karaoke (`#karaokeCanvas`) y Afinador (`#agujaCanvas`).
-- Carga diferida de scripts principales y variables globales para Supabase y Cloudflare R2.
+- Carga diferida de scripts principales y configuración runtime para Supabase y Cloudflare R2.
 
-**Variables globales inyectadas (L14-20):**
+**Variables globales inyectadas (`env-config.js?v=1`, script clásico en `<head>`):**
+> Antes eran un `<script>` inline en `index.html`. La CSP de `vercel.json`
+> (`script-src 'self'` + hashes SHA-256) lo bloqueaba en cuanto su contenido
+> cambiaba, y la app arrancaba en producción SIN Supabase ni token R2
+> ("Supabase configuration missing" ×8 reintentos). Al ser archivo externo,
+> `'self'` lo permite siempre y ya no hay hashes que sincronizar.
+
 - `window.VITE_SUPABASE_URL` — URL del proyecto Supabase.
-- `window.VITE_SUPABASE_ANON_KEY` — clave anónima de Supabase.
+- `window.VITE_SUPABASE_ANON_KEY` — clave anónima de Supabase (pública por diseño; la protección real es RLS).
 - `window.VITE_CLOUDFLARE_R2_BASE_URL` — base URL del Worker de Cloudflare R2.
+- `window.CLOUDFLARE_UPLOAD_TOKEN` — token Bearer para `/api/upload`, `/api/delete` y `/api/list`. ⚠️ Ver nota de seguridad abajo.
 - `window.CLOUDFLARE_R2_CONFIG` — configuración de subida a R2.
 
-**Imports de scripts (L666-673):**
-- `window.__PITCH_WORKLET_URL__ = "./modules/pitch-shifter-processor.js?v=12"` — URL del worklet de cambio de tono.
-- `cloudflare-storage.js?v=5` — cliente de almacenamiento Cloudflare.
+**Nota de seguridad (token R2 expuesto):** `CLOUDFLARE_UPLOAD_TOKEN` viaja en un archivo estático público, así que cualquier visitante puede leerlo y subir/borrar objetos del bucket (el propio `wrangler.toml` lo llama SECRETO). Mitigación a corto plazo: rotarlo periódicamente con `npx wrangler secret put UPLOAD_TOKEN` y actualizar `env-config.js`. Solución de fondo: que el Worker autentique con el JWT de sesión de Supabase del usuario (o proxy serverless en Vercel) en lugar de un token fijo compartido con el navegador.
+
+**Imports de scripts:**
+- `env-config.js?v=1` — configuración runtime (clásico, sincrónico en `<head>`; los módulos son diferidos, así que siempre corre antes).
+- `cloudflare-storage.js?v=5` — cliente de almacenamiento Cloudflare (módulo).
 - Supabase CDN (UMD, `defer`).
-- `supabase-config.js?v=3` — configuración de cliente Supabase.
-- `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet.
-- `script.js?v=21` — enrutador y punto de entrada principal.
+- `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
+- `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet (módulo).
+- `script.js?v=21` — enrutador y punto de entrada principal (módulo).
 
 ---
 
@@ -663,6 +672,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `style.css?v=8`
 - `cloudflare-storage.js?v=5`
 - `supabase-config.js?v=3`
+- `env-config.js?v=1`
 - `script.js?v=21`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`

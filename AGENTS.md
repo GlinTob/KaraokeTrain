@@ -18,6 +18,7 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `style.css?v=8`
 - `cloudflare-storage.js?v=5`
 - `supabase-config.js?v=3`
+- `env-config.js?v=1`
 - `script.js?v=21`
 - `modules/utils.js?v=1`
 - `modules/audio-controller.js?v=1`
