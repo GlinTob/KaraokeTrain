@@ -574,7 +574,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Contenido:** Variables CSS (`--bg-main`, `--bg-sidebar`, `--bg-card`, `--text-main`, `--text-muted`, `--accent`, `--danger`, `--border`, fuentes unificadas `--font-display`, `--font-ui`, etc.), estilos del afinador (`.afinador-hero`, `.aguja-canvas`, `.current-note` con estados `state-on`/`state-flat`/`state-sharp`/`state-idle`, `.cents-display`, `.guide-text`, animación `note-pop`), componentes de biblioteca, estudio, karaoke, cambiar-tono, temas visuales, avatar y escenarios de karaoke.
 
-**Conexiones:** Importada en `index.html` como `style.css?v=9`. `AfinadorVisual` lee `--bg-main` mediante `getComputedStyle` en `updateThemeColors()`.
+**Conexiones:** Importada en `index.html` como `style.css?v=10`. `AfinadorVisual` lee `--bg-main` mediante `getComputedStyle` en `updateThemeColors()`.
 
 ---
 
@@ -672,7 +672,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 Todas las referencias locales a módulos llevan `?v=N`, con una única versión por archivo en todo el frontend. `scripts/bump-version.ps1` sube la versión también en imports pelados y en `AGENTS.md`/`ARQUITECTURA.md`; `node scripts/check-versions.cjs` verifica la coherencia (código y ambos documentos).
 
-- `style.css?v=9`
+- `style.css?v=10`
 - `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
