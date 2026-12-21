@@ -1657,56 +1657,10 @@ body[data-theme="otono"] {
   border-radius: 5px;
 }
 
-.theme-preview.oscuro .pv-sidebar,
-.theme-preview.oscuro .pv-content { background: #0f172a; }
-.theme-preview.oscuro .pv-sidebar .pv-bar { background: #1e293b; }
-.theme-preview.oscuro .pv-content .pv-line { background: #334155; }
-.theme-preview.oscuro .pv-block { background: #22c55e; }
-
-.theme-preview.claro .pv-sidebar,
-.theme-preview.claro .pv-content { background: #ffffff; }
-.theme-preview.claro .pv-sidebar .pv-bar { background: #e2e8f0; }
-.theme-preview.claro .pv-content .pv-line { background: #cbd5e1; }
-.theme-preview.claro .pv-block { background: #2563eb; }
-
-.theme-preview.neon .pv-sidebar,
-.theme-preview.neon .pv-content { background: #111827; }
-.theme-preview.neon .pv-sidebar .pv-bar { background: #1e293b; }
-.theme-preview.neon .pv-content .pv-line { background: #334155; }
-.theme-preview.neon .pv-block { background: #06b6d4; }
-
-.theme-preview.otono .pv-sidebar { background: #3a2515; }
-.theme-preview.otono .pv-sidebar .pv-bar { background: #f0a868; }
-.theme-preview.otono .pv-content { background: #f3e5c8; }
-.theme-preview.otono .pv-content .pv-line { background: #c9b489; }
-.theme-preview.otono .pv-block { background: #a8c686; }
-
-.theme-preview.stage {
-  height: 90px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 10px;
-  position: relative;
-  overflow: hidden;
-}
-
-.theme-preview.stage .pv-lyric {
-  font-size: 14px;
-  font-weight: 700;
-  text-align: center;
-  padding: 3px 10px;
-  border-radius: 4px;
-  margin-bottom: 4px;
-  max-width: 90%;
-}
-
-.theme-preview.stage .pv-line-row {
-  width: 100%;
-  height: 3px;
-  border-radius: 2px;
-}
+/* O-T1: eliminadas las reglas de preview de temas legacy (oscuro/claro/neon/
+   otono) y del preview ".stage" (pv-lyric/pv-line-row): config.js ya no genera
+   esas clases (solo theme-clasico…theme-retrowave con .pv-sidebar/.pv-bar/
+   .pv-content/.pv-line). CSS muerto sin efecto. */
 
 /* ==========================================
    TOASTS no bloqueantes
