@@ -38,7 +38,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports de scripts:**
 - `env-config.js?v=1` — configuración runtime (clásico, sincrónico en `<head>`; los módulos son diferidos, así que siempre corre antes).
-- `cloudflare-storage.js?v=5` — cliente de almacenamiento Cloudflare (módulo).
+- `cloudflare-storage.js?v=6` — cliente de almacenamiento Cloudflare (módulo).
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
 - `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet (módulo).
@@ -199,7 +199,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Gestor de almacenamiento remoto en Supabase y subida de archivos binarios a Cloudflare R2.
 
-**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=1` desde `initBiblioteca()` (auditoría/limpieza de R2).
+**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=2` desde `initBiblioteca()` (auditoría/limpieza de R2).
 
 **Cachés y estado:**
 - `libraryCache` (completo, con letras/transcripciones), `libraryCachePromise`, `libraryFetchSeq`.
@@ -357,7 +357,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `auditarAlmacenamientoR2()`: invalida caché, lee la tabla `library` fresca (paginada) y todos los objetos de R2 vía `CloudflareStorage.listFilesFromCloudflare` (`/api/list` paginado, tope 100 páginas × 500). Compara claves de `file_path` y `file_url` (`/api/file/<clave>` decodificada).
 - Clasifica: en uso, huérfanos borrables (sin fila que los referencie y con más de 10 min desde `uploaded`), recientes excluidos, claves legadas en raíz (`<timestamp>_<tipo>_<nombre>`, sin carpeta), filas con referencia rota (apuntan a un objeto inexistente).
 - Duplicados: por contenido (mismo ETag + tamaño) y por nombre lógico (quita carpeta, timestamp, uuid y prefijo de tipo; detecta re-subidas de la misma canción/tipo).
-- `ejecutarAuditoria()` / `borrarHuerfanos(claves)`: pintan resumen + listas (máx. 200 filas por sección); el borrado exige `confirmDialog`, solo acepta claves marcadas como huérfanas en la última auditoría, borra secuencialmente con `deleteFileFromCloudflare` y re-audita. Si el Worker viejo rechaza claves legadas (400), muestra cuáles fallaron y sugiere `wrangler deploy`.
+- `ejecutarAuditoria()` / `borrarHuerfanos(claves)`: pintan resumen + listas (máx. 200 filas por sección); el borrado exige `confirmDialog`, solo acepta claves marcadas como huérfanas en la última auditoría, borra secuencialmente con `deleteFileFromCloudflareDetailed` (si existe; fallback al booleano) y re-audita. Cada fallo se muestra con su motivo exacto (HTTP status + mensaje del Worker: 400 clave inválida, 401 token, 404 ruta no encontrada, 500 binding, etc.) en la tarjeta y en la consola.
 - `initR2Maintenance()`: engancha botones (idempotente con `dataset.r2Bound` y `safeAdd`) y delegación para el botón 🗑 por fila.
 
 **Funciones puras exportadas (testeables):** `formatearBytes`, `claveDesdeUrlArchivo`, `clavesDeFila`, `esClaveLegada`, `nombreLogicoDeClave`.
@@ -555,7 +555,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `getCloudflareUploadToken()` | Retorna token Bearer para `/api/upload`, `/api/delete` y `/api/list` (de `window.CLOUDFLARE_UPLOAD_TOKEN` o env Vite). |
 | `uploadFileToCloudflare(fileOrBlob, fileName, mimeType, tipo)` | Sube a R2 vía `POST /api/upload` con header `Authorization: Bearer <token>`, timeout 180 s con `AbortController`. Antepone `${tipo}_` al nombre; el Worker guarda la clave como `<tipo>/<timestamp>-<uuid>_<tipo>_<nombre>`. |
 | `saveLibraryItemToCloudflare({name, type, blob, transcription, metadata, textoPlano})` | Para texto: inserta en Supabase sin R2. Para audio: sube a R2, inserta en Supabase con `file_path`/`file_url`, compensa borrando R2 si falla el insert. Retorna `{ filePath, fileUrl, id }`. |
-| `deleteFileFromCloudflare(filePath)` | `DELETE /api/delete/<path>` con token Bearer, timeout 15 s, trata 404 como éxito (idempotente). |
+| `deleteFileFromCloudflare(filePath)` | Wrapper booleano de `deleteFileFromCloudflareDetailed` (`DELETE /api/delete/<path>` con token Bearer, timeout 15 s). El 404 ya NO se trata como éxito: el borrado de R2 vía Worker es idempotente (200 incluso si el objeto no existe), por lo que un 404 indica ruta/URL equivocada y se reporta como fallo. |
+| `deleteFileFromCloudflareDetailed(filePath)` | Igual que acima pero retorna `{ ok, status, error }` con el motivo exacto del fallo, para la tarjeta de mantenimiento de R2. |
 | `listFilesFromCloudflare({prefix, cursor, limit})` | `GET /api/list` con token Bearer (timeout 30 s), paginado; retorna `{ objects: [{key, size, uploaded, etag}], truncated, cursor }`. Si el Worker responde 404 explica que falta desplegar la versión con `/api/list`. |
 
 **Conexiones:** Usado por `biblioteca.js` (`saveLibraryItemToSupabase`, `saveManualFileToLibrary`) y `cambiar-tono.js` (`savePitchShiftedToLibrary` vía `window.CloudflareStorage.saveLibraryItemToCloudflare`). Se comunica con `cloudflare-worker.js`.
@@ -585,7 +586,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | Endpoint | Método | Descripción |
 |---|---|---|
 | `/api/upload` | POST | Sube archivo a R2. Exige `Authorization: Bearer <env.UPLOAD_TOKEN>`. Límite 100 MB (rechaza antes de consumir body). Allowlist MIME: `audio/*`, `text/plain`, `application/octet-stream`. Guarda la clave como `<tipo>/<timestamp>-<uuid>_<nombre saneado>`. Retorna `{ success, filePath, fileUrl, fileName }`. |
-| `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`) o que sea una clave legada de la raíz con formato `<timestamp>_<tipo>_<nombre>` (`LEGACY_ROOT_KEY_PATTERN`), no contenga `..` ni inicie con `/`. 404 se trata como éxito (idempotente). |
+| `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`) o que sea una clave legada de la raíz con formato `<timestamp>_<tipo>_<nombre>` (`LEGACY_ROOT_KEY_PATTERN`: tipo = cualquier palabra minúscula de 1-20 caracteres, para cubrir legados como `sync`; el prefijo de timestamp garantiza que la clave salió del flujo legado), no contenga `..` ni inicie con `/`. Clave inválida → 400. El borrado es idempotente (200 aunque el objeto no exista); el cliente NO trata 404 como éxito. |
 | `/api/list` | GET | Lista objetos del bucket (paginado por `cursor`, `limit` 1–1000, `prefix` opcional). Exige auth. Retorna `{ success, objects: [{key, size, uploaded, etag}], truncated, cursor }`. Lo usa la auditoría de R2 de la Biblioteca. |
 | `/api/file/<key>` | GET | Descarga/streaming de archivo. Soporte `Range` (206) para `<audio>` seeking. Respuesta 200 incluye `Content-Length` y `X-Content-Type-Options: nosniff`. |
 
@@ -670,7 +671,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 Todas las referencias locales a módulos llevan `?v=N`, con una única versión por archivo en todo el frontend. `scripts/bump-version.ps1` sube la versión también en imports pelados y en `AGENTS.md`/`ARQUITECTURA.md`; `node scripts/check-versions.cjs` verifica la coherencia (código y ambos documentos).
 
 - `style.css?v=8`
-- `cloudflare-storage.js?v=5`
+- `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
 - `script.js?v=22`
@@ -688,7 +689,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/karaoke.js?v=26`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
-- `modules/mantenimiento-r2.js?v=1`
+- `modules/mantenimiento-r2.js?v=2`
 
 ---
 

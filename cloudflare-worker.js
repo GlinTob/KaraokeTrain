@@ -10,10 +10,14 @@ const ALLOWED_STORAGE_PREFIXES = new Set([
 ]);
 
 // Claves antiguas: versiones previas del Worker subían los objetos a la raíz
-// del bucket como "<timestamp>_<tipo>_<nombre>" (sin carpeta). Se permite
-// borrarlas (siempre con token) para poder limpiar huérfanos; cualquier otra
-// clave raíz sigue rechazándose.
-const LEGACY_ROOT_KEY_PATTERN = /^\d{10,16}_(audio|voz|pista|karaoke|grabacion)_[^/]+$/;
+// del bucket como "<timestamp>_<tipo>_<nombre>" (sin carpeta). El tipo conocido
+// include audio/voz/pista/karaoke/grabacion, pero el flujo viejo también
+// generaba otros (p. ej. "sync" para letras sincronizadas:
+// "<ts>_sync_<cancion>_sync.txt"); el patrón original los rechazaba con 400
+// "Clave inválida" e impedía limpiarlos. Ahora el tipo es cualquier palabra
+// minúscula corta: el prefijo de timestamp (10-16 dígitos) garantiza que la
+// clave salió del flujo legado; cualquier otra clave raíz sigue rechazándose.
+const LEGACY_ROOT_KEY_PATTERN = /^\d{10,16}_[a-z0-9]{1,20}_[^/]+$/;
 
 function normalizeOrigin(value) {
   return String(value || "").trim().replace(/\/+$/, "");

@@ -16,7 +16,7 @@
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)`, `src`/`href` en `index.html` y `__PITCH_WORKLET_URL__`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
 
 - `style.css?v=8`
-- `cloudflare-storage.js?v=5`
+- `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
 - `script.js?v=22`
@@ -34,4 +34,4 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/karaoke.js?v=26`
 - `modules/karaoke-timings.js?v=1`
 - `modules/karaoke-scoring.js?v=1`
-- `modules/mantenimiento-r2.js?v=1`
+- `modules/mantenimiento-r2.js?v=2`
