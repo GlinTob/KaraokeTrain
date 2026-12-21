@@ -172,7 +172,7 @@ export function initBiblioteca() {
 
   // 🧹 Mantenimiento R2 (auditoría de huérfanos/duplicados): carga perezosa
   // para no acoplar el módulo principal y mantener el coste solo al entrar.
-  import("./mantenimiento-r2.js?v=1")
+  import("./mantenimiento-r2.js?v=3")
     .then((mod) => {
       if (typeof mod.initR2Maintenance === "function") mod.initR2Maintenance();
     })

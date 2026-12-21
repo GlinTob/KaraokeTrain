@@ -1,5 +1,5 @@
 import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1";
-import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML } from "./biblioteca.js?v=6";
+import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=6";
 
 /**
  * MÓDULO MANTENIMIENTO R2 — Auditoría y limpieza de objetos huérfanos/duplicados.
@@ -370,9 +370,19 @@ function pintarAuditoria(auditoria) {
     filaInformativa(obj.key, `${formatearBytes(obj.size)} · ${formatearFecha(obj.uploaded)} · excluido por ser reciente`, "")
   );
 
+  // Para duplicados: qué registros de la biblioteca referencian cada copia,
+  // así el usuario sabe cuál sobra y puede borrarlo desde "Archivos guardados".
+  const registrosQueReferencian = (clave) => {
+    const filas = auditoria.referencias.get(clave) || [];
+    return filas.map((f) => `"${f?.name || "s/n"}" #${f?.id ?? "?"}`).join(", ");
+  };
+  const etiquetaUso = (obj) => referenciada(obj.key)
+    ? `en uso → ${registrosQueReferencian(obj.key) || "?"}`
+    : "huérfano (borrable)";
+
   const htmlDuplicadosContenido = auditoria.duplicadosContenido.map((grupo) => {
     const detalle = grupo
-      .map((obj) => `${obj.key} (${formatearBytes(obj.size)}) [${referenciada(obj.key) ? "en uso" : "huérfano"}]`)
+      .map((obj) => `${obj.key} (${formatearBytes(obj.size)}) [${etiquetaUso(obj)}]`)
       .join("  •  ");
     return filaInformativa(
       `Mismo contenido (${grupo.length} copias, ${formatearBytes(grupo[0]?.size)}):`,
@@ -382,7 +392,7 @@ function pintarAuditoria(auditoria) {
 
   const htmlDuplicadosNombre = auditoria.duplicadosNombre.map(({ grupo, objetos }) => {
     const detalle = objetos
-      .map((obj) => `${obj.key} (${formatearBytes(obj.size)}) [${referenciada(obj.key) ? "en uso" : "huérfano"}]`)
+      .map((obj) => `${obj.key} (${formatearBytes(obj.size)}) [${etiquetaUso(obj)}]`)
       .join("  •  ");
     return filaInformativa(
       `Misma canción/tipo (${objetos.length} copias): ${grupo}`,
@@ -397,7 +407,10 @@ function pintarAuditoria(auditoria) {
   const htmlFilasRotas = auditoria.filasSinObjeto.map(({ fila, faltantes }) =>
     filaInformativa(
       `${fila?.name || "(sin nombre)"} · ${fila?.type || "?"} · id ${fila?.id ?? "?"}`,
-      `El registro apunta a un objeto que no existe en R2: ${faltantes.join(", ")}`
+      `El registro apunta a un objeto que no existe en R2: ${faltantes.join(", ")}`,
+      fila?.id != null
+        ? `<button type="button" class="r2-broken-delete-btn btn-danger" data-fila-id="${escapeHTML(String(fila.id))}" title="Eliminar el registro de la biblioteca (el audio ya no existe; no se toca R2)" style="padding:4px 8px;white-space:nowrap;">🗑 Registro</button>`
+        : ""
     )
   );
 
@@ -437,7 +450,7 @@ function pintarAuditoria(auditoria) {
     )}
     ${seccionHTML(
       `⚠️ Referencias rotas (${auditoria.filasSinObjeto.length})`,
-      "Filas de la biblioteca cuyo file_path/file_url apunta a un objeto que ya no existe en R2. No se borra nada: revísalas manualmente (re-subir el audio o eliminar el registro).",
+      "Filas de la biblioteca cuyo file_path/file_url apunta a un objeto que ya no existe en R2 (peso muerto en Supabase). Eliminalas con 🗑 Registro —no se toca R2, el binario ya no existe— o re.subí el audio y volvé a guardar.",
       htmlFilasRotas,
       auditoria.filasSinObjeto.length
     )}
@@ -586,6 +599,45 @@ async function borrarHuerfanos(claves) {
 }
 
 /**
+ * Elimina de Supabase un registro con referencia rota (su objeto R2 ya no
+ * existe). No se toca R2: el binario desapareció. Reutiliza
+ * deleteLibraryItemsFromSupabase, que ya conserva audios compartidos entre
+ * filas y maneja textos planos.
+ */
+async function borrarRegistroRoto(id) {
+  if (auditando || borrando) return;
+  const entrada = (auditoriaActual?.filasSinObjeto || []).find((e) => String(e.fila?.id) === String(id));
+  const nombre = entrada?.fila?.name || `(id ${id})`;
+  const ok = await confirmDialog(
+    `¿Eliminar el registro "${nombre}" de la biblioteca?\n\n` +
+    "Su archivo ya no existe en R2 (referencia rota): el registro es solo peso muerto en Supabase.",
+    { okText: "Eliminar registro", cancelText: "Cancelar", danger: true }
+  );
+  if (!ok) return;
+
+  borrando = true;
+  actualizarBotones();
+  try {
+    await deleteLibraryItemsFromSupabase(id);
+    toast(`Registro "${nombre}" eliminado de la biblioteca.`, "ok");
+  } catch (error) {
+    console.error("Error eliminando registro con referencia rota:", error);
+    toast("No se pudo eliminar el registro: " + (error?.message || "error desconocido"), "error");
+  } finally {
+    borrando = false;
+  }
+
+  // Refrescar la auditoría para que la sección refleje la realidad.
+  try {
+    auditoriaActual = await auditarAlmacenamientoR2();
+    pintarAuditoria(auditoriaActual);
+  } catch (error) {
+    console.warn("No se pudo re-auditar tras eliminar el registro:", error);
+  }
+  actualizarBotones();
+}
+
+/**
  * Engancha los botones de la tarjeta "Mantenimiento de almacenamiento (R2)".
  * Idempotente: seguro llamarlo en cada entrada a Biblioteca.
  */
@@ -605,9 +657,16 @@ export function initR2Maintenance() {
   if (results) {
     results.addEventListener("click", (e) => {
       const btn = e.target.closest(".r2-orphan-delete-btn");
-      if (!btn || !btn.dataset.key) return;
-      e.preventDefault();
-      borrarHuerfanos([btn.dataset.key]);
+      if (btn && btn.dataset.key) {
+        e.preventDefault();
+        borrarHuerfanos([btn.dataset.key]);
+        return;
+      }
+      const btnRoto = e.target.closest(".r2-broken-delete-btn");
+      if (btnRoto && btnRoto.dataset.filaId) {
+        e.preventDefault();
+        borrarRegistroRoto(btnRoto.dataset.filaId);
+      }
     });
   }
 
