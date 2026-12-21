@@ -518,20 +518,34 @@ async function borrarHuerfanos(claves) {
   borrando = true;
   actualizarBotones();
 
+  const detallesDisponibles = typeof cs.deleteFileFromCloudflareDetailed === "function";
   let eliminados = 0;
   const fallidos = [];
+  const motivos = new Map(); // clave -> motivo exacto del fallo
   try {
     for (let i = 0; i < aBorrar.length; i++) {
       const clave = aBorrar[i];
       setEstado(`⏳ Borrando ${i + 1}/${aBorrar.length}: ${clave}`, "info");
       let res = false;
+      let motivo = "respuesta sin detalle";
       try {
-        res = await cs.deleteFileFromCloudflare(clave);
+        if (detallesDisponibles) {
+          const det = await cs.deleteFileFromCloudflareDetailed(clave);
+          res = !!det.ok;
+          motivo = det.ok ? "" : (det.error || `HTTP ${det.status}`);
+        } else {
+          res = await cs.deleteFileFromCloudflare(clave);
+          motivo = "versión vieja de cloudflare-storage.js (sin detalle del error)";
+        }
       } catch (err) {
         console.warn("Error borrando clave R2:", clave, err);
+        motivo = err?.message || "error desconocido";
       }
       if (res) eliminados++;
-      else fallidos.push(clave);
+      else {
+        fallidos.push(clave);
+        motivos.set(clave, motivo);
+      }
     }
   } finally {
     borrando = false;
@@ -553,12 +567,17 @@ async function borrarHuerfanos(claves) {
   }
 
   if (fallidos.length) {
-    const muestra = fallidos.slice(0, 5).join(", ") + (fallidos.length > 5 ? "…" : "");
+    const muestra = fallidos
+      .slice(0, 3)
+      .map((clave) => `${clave} → ${motivos.get(clave) || "sin detalle"}`)
+      .join("  |  ");
+    const resto = fallidos.length > 3 ? `  (y ${fallidos.length - 3} más)` : "";
     setEstado(
-      `⚠️ Se borraron ${eliminados}/${aBorrar.length}. Fallaron ${fallidos.length}: ${muestra}. ` +
-      "Si son claves antiguas de la raíz, despliega el Worker actualizado (wrangler deploy) para permitir su borrado.",
+      `⚠️ Se borraron ${eliminados}/${aBorrar.length}. Fallaron ${fallidos.length}: ${muestra}${resto}. ` +
+      "Abre la consola (F12) para ver el detalle completo de cada intento.",
       "error"
     );
+    toast(`No se pudo borrar ${fallidos.length} objeto(s). Revisa el mensaje de la tarjeta de mantenimiento.`, "error", 8000);
   } else {
     setEstado(`✅ Listo: ${eliminados} objeto(s) huérfano(s) borrado(s) de R2.`, "ok");
   }
