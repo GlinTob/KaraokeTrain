@@ -10,3 +10,12 @@ bucket_name = "vocal-app-storage"
 
 [vars]
 R2_PUBLIC_URL = "https://vocal-app-storage-worker.jodatomx.workers.dev"
+# Orígenes permitidos para CORS (lista separada por comas, sin "/" final).
+# Si se omite, el Worker solo acepta peticiones de su propio origen y el
+# navegador bloqueará las llamadas hechas desde la app en Vercel.
+# Ejemplo: ALLOWED_ORIGINS = "https://tu-app.vercel.app,http://localhost:5500"
+
+# UPLOAD_TOKEN es un SECRETO: NO se escribe aquí ni se sube al repo.
+# Debe valer exactamente lo mismo que VITE_CLOUDFLARE_UPLOAD_TOKEN en Vercel.
+# Se configura con `npx wrangler secret put UPLOAD_TOKEN` o en el dashboard
+# (Settings -> Variables and Secrets -> tipo Secret).
