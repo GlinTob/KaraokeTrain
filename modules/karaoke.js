@@ -1,5 +1,5 @@
 import { $, toast, safeAdd } from "./utils.js?v=1";
-import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=5";
+import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=6";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesión (no se destruye en flujos normales)
 // para evitar romper las promesas en vuelo de otros consumidores (afina-dor).
@@ -881,7 +881,7 @@ function summarizeScore(quien) {
   let t = 0, ok = 0, n = 0, best = null, worst = null;
   for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
-    if (!s || s.total < 5) continue;
+    if (!s || s.total < 1) continue;
     n++;
     t += s.total;
     ok += s.ok;
@@ -903,8 +903,13 @@ function renderScoreboard() {
     : "";
   const html = line(karaokeDuoSplitMode ? "🟦 P1" : "🎤 Tu puntaje", s1) + (s2 ? line("🟧 P2", s2) : "");
   if (box) {
-    box.innerHTML = html ? `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinación</h4>${html}` : "";
-    box.style.display = html ? "block" : "none";
+    if (html) {
+      box.innerHTML = `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinación</h4>${html}`;
+      box.style.display = "block";
+    } else {
+      box.innerHTML = `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinación</h4><p style="color: var(--text-muted);">Sin datos de afinación suficientes para mostrar puntaje.</p>`;
+      box.style.display = "block";
+    }
   }
   if (s1 && !s2) return `Puntaje: ${s1.pct}/100 ${starStr(s1.pct)}`;
   if (s1 && s2) return `P1: ${s1.pct} · P2: ${s2.pct}`;
@@ -1600,6 +1605,10 @@ function finishStopUi() {
       ? `⏹️ Grabación detenida. ${scoreTxt}. Escucha tu voz abajo.`
       : "⏹️ Grabación detenida. Escucha tu voz abajo.";
   }
+  // M-K4: feedback inmediato cuando no hay datos de afinación para mostrar
+  if (!scoreTxt) {
+    toast("⚠️ Sin datos de afinación para mostrar puntaje en este karaoke.", "warn", 4000);
+  }
   console.log("🛑 Grabación de karaoke detenida.");
 }
 
@@ -1676,6 +1685,13 @@ export async function startKaraokeRecording() {
   if (!track || !track.src) {
     toast("Primero selecciona un karaoke desde la Biblioteca.", "warn");
     return;
+  }
+
+  // M-K3: validar que haya letras con notas MIDI para evaluar afinación.
+  const hasValidLyrics = Array.isArray(textSegments) && textSegments.length > 0 &&
+    textSegments.some(s => Number.isFinite(s.midi));
+  if (!hasValidLyrics) {
+    toast("⚠️ Este karaoke no tiene notas de referencia para evaluar afinación. Grabarás sin puntaje.", "warn", 5000);
   }
 
   // Toma nueva: invalida cualquier resto de la toma anterior (recorders,
@@ -2282,6 +2298,7 @@ export async function stopKaraokeRecording() {
     cleanup();
     const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
     if (track) { try { track.pause(); } catch (e) {} }
+    finishStopUi();
     const statusEl = $("karaokeStatus");
     if (statusEl) statusEl.textContent = "⏹️ Grabación detenida.";
     console.log("🛑 Inicio de grabación cancelado.");
@@ -3158,7 +3175,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=24?v=21);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=26?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).

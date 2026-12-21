@@ -14,7 +14,7 @@
 //   "DOMException: This name has already been used..."
 //
 // Además, las llamadas concurrentes a `addModule` desde dos módulos distintos
-// (p.ej. `cambiar-tono.js?v=7` y dependencias al navegar entre pestañas)
+// (p.ej. `cambiar-tono.js?v=8` y dependencias al navegar entre pestañas)
 // generaban una race condition: ambos esperan su propio `addModule`
 // y durante una fracción de segundo los registros están en vuelo.
 //
@@ -144,7 +144,7 @@ export async function loadPitchShifterProcessor(audioContext) {
  * @returns {Promise<void>}
  */
 export async function loadVocalGateProcessor(audioContext, timeoutMs = 15000) {
-  const url = new URL("./vocal-gate-processor.js?v=3", import.meta.url).href;
+  const url = new URL("./vocal-gate-processor.js?v=4", import.meta.url).href;
   return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate, timeoutMs);
 }
 

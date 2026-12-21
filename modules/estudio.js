@@ -8,7 +8,7 @@ import {
   insertLibraryItemInSupabase,
   renderLibrary,
   escapeHTML
-} from './biblioteca.js?v=5';
+} from './biblioteca.js?v=6';
 import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=2";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesión del navegador (no se destruye en
@@ -22,7 +22,7 @@ import { getAudioController } from "./audio-controller.js?v=1";
 // "typeof === function": si la pestaña Karaoke nunca se había abierto,
 // karaoke.js no existía y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retiró cargarLetrasEnMonitor() (era un no-op).
-import { renderKaraokeLyrics } from "./karaoke.js?v=24";
+import { renderKaraokeLyrics } from "./karaoke.js?v=26";
 
 /** 
  * MÓDULO ESTUDIO — Sincronizador de Letras (Tap-Sync), Segmentación de Renglones e Inyección a Supabase
@@ -380,48 +380,10 @@ function getTapPlayer() {
 }
 
 function updateTapSyncEditPanel() {
-  const panel = $("tapSyncEditPanel");
-  const hint = $("editarTiempoHint");
-  const timestamps = tapSyncManager.timestamps;
-  const total = Array.isArray(timestamps) ? timestamps.length : 0;
-  if (panel) panel.style.display = total > 0 ? "block" : "none";
-  if (hint && total > 0) {
-    const unidades = tapSyncManager.tapSyncModeType === "palabra" ? "palabras" : "líneas";
-    const totalLineas = Array.isArray(tapSyncManager.tapSyncLines) ? tapSyncManager.tapSyncLines.length : 0;
-    hint.textContent = `Taps registrados: ${total}/${totalLineas} ${unidades}. N.º vacío = último tap. Backspace/← deshace el último tap (con la sesión activa).`;
-  }
+  // El panel de edición manual de tiempos se eliminó del DOM.
+  // Esta función se mantiene como no-op por compatibilidad con llamadas
+  // pendientes, pero no hace nada visible.
 }
-
-// Edita manualmente el tiempo de una palabra/línea ya tapeada. Funciona con la
-// sesión activa Y con la sesión ya finalizada (solo requiere timestamps).
-export function editarTiempoPalabraTap(indexPalabra, nuevoStart) {
-  const timestamps = tapSyncManager.tapSyncTimestamps;
-  if (!timestamps.length) {
-    toast("⚠️ Aún no hay taps registrados para editar.", "warn");
-    return;
-  }
-  const indice = Number(indexPalabra);
-  if (!Number.isInteger(indice) || indice < 0 || indice >= timestamps.length) {
-    toast("⚠️ Índice de palabra fuera de rango.", "warn");
-    return;
-  }
-
-  const nuevoTiempo = Number(nuevoStart);
-  if (!Number.isFinite(nuevoTiempo) || nuevoTiempo < 0) {
-    toast("⚠️ Tiempo inválido.", "warn");
-    return;
-  }
-
-  timestamps[indice] = nuevoTiempo;
-  // P17: persistir la mutación en localStorage (antes fallaba por `session`
-  // inexistente y la edición se perdía al recargar/cambiar de pestaña).
-  tapSyncManager.saveToStorage();
-  updateTapSyncDisplay();
-  updateTapSyncEditPanel();
-  toast(`✅ Tiempo de palabra ${indice + 1} actualizado a ${nuevoTiempo.toFixed(2)}s`, "ok", 3000);
-  console.log(`✏️ [estudio.js] Palabra ${indice} tiempo = ${nuevoTiempo.toFixed(2)}s`);
-}
-
 
 // Checklist visible: qué falta para poder crear el karaoke. Se refresca al
 // entrar al tab y tras cada carga.

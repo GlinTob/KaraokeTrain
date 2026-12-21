@@ -169,6 +169,14 @@ export function initBiblioteca() {
       renderLibrary(libraryCurrentFilter);
     });
   }
+
+  // 🧹 Mantenimiento R2 (auditoría de huérfanos/duplicados): carga perezosa
+  // para no acoplar el módulo principal y mantener el coste solo al entrar.
+  import("./mantenimiento-r2.js?v=1")
+    .then((mod) => {
+      if (typeof mod.initR2Maintenance === "function") mod.initR2Maintenance();
+    })
+    .catch((err) => console.warn("No se pudo cargar mantenimiento-r2.js:", err));
 }
 
 // ============================================
@@ -1051,7 +1059,7 @@ export async function saveManualFileToLibrary() {
     // para que el finally siempre lo re-habilite si algo falla.
     try {
       if (typeof window.segmentarTextoPlano !== "function") {
-        await import("./estudio.js?v=13");
+        await import("./estudio.js?v=15");
       }
     } catch (e) {
       console.warn("No se pudo pre-cargar estudio.js:", e);
@@ -1113,7 +1121,7 @@ export async function saveManualFileToLibrary() {
 
         // 🔄 AUTO-CARGA EN ESTUDIO: refrescar y cargar el ítem recién guardado
         try {
-          const estudio = await import("./estudio.js?v=13");
+          const estudio = await import("./estudio.js?v=15");
           if (typeof estudio.autoLoadSelectedInEstudio === "function") {
             await estudio.autoLoadSelectedInEstudio(type, saveResult?.id);
           }
@@ -1349,7 +1357,7 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     }
     // Flujo central de carga (no réplica manual): resuelve letra, tiempos
     // (re-timing en loadedmetadata), selector y dataset en un solo lugar.
-    const { loadKaraokeSong } = await import("./karaoke.js?v=24");
+    const { loadKaraokeSong } = await import("./karaoke.js?v=26");
     await loadKaraokeSong(karaokeItem.id);
     // Marcar como ya cargado: entrar al tab recargaría el mismo tema por red.
     const track = document.getElementById("karaokeTrack");
