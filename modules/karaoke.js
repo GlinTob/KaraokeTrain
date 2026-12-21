@@ -259,6 +259,36 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
 // desfasadas. Este loop de preview repinta cada frame mientras la pista suena;
 // durante la toma manda `programarLoop()` y este loop queda apagado.
 let karaokePreviewRafId = null;
+// ResizeObserver del canvas del pentagrama: ajusta el backing store cuando el
+// contenedor cambia de tamaño (ventana, sidebar, modo dúo/solista) y fuerza un
+// redibujo inmediato para que barras, rastro y letras no queden desalineadas.
+let karaokeCanvasResizeObserver = null;
+
+function setupKaraokeCanvasResizeObserver(canvas, track) {
+  if (karaokeCanvasResizeObserver) {
+    karaokeCanvasResizeObserver.disconnect();
+    karaokeCanvasResizeObserver = null;
+  }
+  try {
+    karaokeCanvasResizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const box = entry.contentBoxRect || entry.borderBoxRect;
+        if (!box) continue;
+        const w = Math.max(1, Math.floor(box.inlineSize || box.width || 0));
+        const h = Math.max(1, Math.floor(box.blockSize || box.height || 0));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+      }
+      const t = track ? (track.currentTime || 0) : 0;
+      drawKaraokeMonitor(t, karaokePitchP1, karaokePitchP2);
+    });
+    karaokeCanvasResizeObserver.observe(canvas);
+  } catch (e) {
+    // ResizeObserver no soportado: el canvas sigue dibujando en cada frame.
+  }
+}
 
 function getKaraokeTrackElement() {
   return $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
@@ -366,17 +396,22 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const staffMax = MAX_MIDI;
   const midiToY = (midi) => pTop + ((staffMax - Math.min(staffMax, Math.max(staffMin, midi > 0 ? midi : staffMin))) / (staffMax - staffMin) * pHeight);
 
+  // O-K1: precalcular posiciones Y de las notas naturales del staff (estáticas
+  // mientras la región no cambie de alto). Evita recalcular midiToY en dos
+  // bucles por frame (líneas del staff + etiquetas de nota).
+  const notasStaff = [];
+  for (let m = staffMin; m <= staffMax; m++) {
+    if (MAJOR_NATURALS.includes(m % 12)) {
+      notasStaff.push({ midi: m, y: midiToY(m) });
+    }
+  }
+
   if (etiqueta) drawAvatarBlock(pTop, pBottom, etiqueta, avatarBlockW, ctx);
 
-  // Pentagrama: una línea (más gruesa/oscura) por cada nota natural C..B.
-  // FIX (pentagrama): las líneas del staff usan un color SOLIDO y visible.
-  // Antes usaban paleta.lineas, que en varios temas es rgba con alpha baja
-  // (transparente), así que no se veían y solo quedaba la nota suelta.
+  // Pentagrama: una línea por cada nota natural C..B.
   ctx.strokeStyle = "#4b5563";
   ctx.lineWidth = 2;
-  for (let m = staffMin; m <= staffMax; m++) {
-    if (!MAJOR_NATURALS.includes(m % 12)) continue;
-    const y = midiToY(m);
+  for (const { y } of notasStaff) {
     ctx.beginPath();
     ctx.moveTo(pentagramStartX, y);
     ctx.lineTo(canvas.width, y);
@@ -385,15 +420,12 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   ctx.lineWidth = 1;
 
   // Etiquetas de todas las notas naturales de la escala completa (C2–C6).
-  // Fuente pequeña para que quepan entre líneas sin solaparse.
   ctx.fillStyle = "#e5e7eb";
   ctx.font = "bold 8px Arial";
   ctx.textAlign = "right";
   ctx.textBaseline = "alphabetic";
-  for (let m = staffMin; m <= staffMax; m++) {
-    if (!MAJOR_NATURALS.includes(m % 12)) continue;
-    const y = midiToY(m);
-    ctx.fillText(midiToNoteName(m), noteLabelsX, y + 4);
+  for (const { midi, y } of notasStaff) {
+    ctx.fillText(midiToNoteName(midi), noteLabelsX, y + 4);
   }
 
   // Símbolo de pentagrama (clave de sol) en modo solitario; en dúo ese
@@ -417,14 +449,19 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     textSegments.forEach(seg => {
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
       (seg.words || []).forEach(w => {
-        const start = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : 0);
-        const end = Number.isFinite(w.end) ? w.end : (start + 0.35);
+        const start = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
+        const end = Number.isFinite(w.end) ? w.end : null;
         if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(currentTime)) return;
-        const x = dynLineX + (start - currentTime) * pixelsPerSecond;
+        // O-K2: culling rápido — si la palabra está completamente fuera del área
+        // visible del pentagrama, saltar sin calcular ancho, posición Y, banda de
+        // tolerancia ni dibujo.
+        const xEstimado = dynLineX + (start - currentTime) * pixelsPerSecond;
+        if (xEstimado + 2 < pentagramStartX || xEstimado > canvas.width - 10) return;
+        const x = xEstimado;
         // Ancho real de la barra (start→end). Sin tope por segundos: solo se
         // recorta a la zona visible del pentagrama/canvas. Mínimo 2 px ≈ 11 ms.
         const rawWidth = Math.max(2, (end - start) * pixelsPerSecond);
-        if (!Number.isFinite(x) || !Number.isFinite(rawWidth)) return;
+        if (!Number.isFinite(rawWidth)) return;
         // Recorte geométrico (2026-12-18): antes, si el INICIO de la palabra ya
         // había pasado `pentagramStartX`, la barra se descartaba entera y una
         // nota larga desaparecía a mitad. Ahora se dibuja solo la parte visible:
@@ -497,17 +534,21 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         ctx.textAlign = "center";
         // "middle": el texto queda exactamente centrado verticalmente en la barra
         ctx.textBaseline = "middle";
-        // El texto se centra en el tramo VISIBLE de la barra (no en la barra
-        // completa) para que siga siendo legible cuando la palabra entra o sale
-        // por el borde izquierdo del canvas. Se recorta al tramo visible para
-        // no invadir palabras vecinas cuando la barra es más estrecha que su
-        // texto. El margen vertical evita cortar ascendentes/descendentes.
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(visibleLeft, y - h / 2 - 6, width, h + 12);
-        ctx.clip();
-        ctx.fillText(w.word || w.text || "", (visibleLeft + visibleRight) / 2, y);
-        ctx.restore();
+        const textoPalabra = w.word || w.text || "";
+        const textoAncho = ctx.measureText(textoPalabra).width;
+        const necesitaClip = textoAncho > width;
+        // O-K3: solo aplicar save/clip/restore cuando el texto no cabe en el
+        // ancho visible de la barra; si cabe entero, se dibuja sin recorte.
+        if (necesitaClip) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(visibleLeft, y - h / 2 - 6, width, h + 12);
+          ctx.clip();
+        }
+        ctx.fillText(textoPalabra, (visibleLeft + visibleRight) / 2, y);
+        if (necesitaClip) {
+          ctx.restore();
+        }
       });
     });
   }
@@ -631,10 +672,26 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
   if (info && info.avatar && info.avatar.img) {
     let img = avatarImageCache[user];
 
+    const dibujarEmojiFallback = () => {
+      const avatarEmoji = isP1 ? "👩" : "🧔🏾";
+      ctx.font = `${avatarSize}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",Arial`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(avatarEmoji, cx, avTop + avatarSize / 2);
+    };
+
     if (!img || img.datasetSrc !== info.avatar.img) {
       img = new Image();
       img.datasetSrc = info.avatar.img;
+      img.datasetFailed = false;
       img.onload = () => {
+        img.datasetFailed = false;
+        const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
+        const currentTime = track ? track.currentTime : 0;
+        drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
+      };
+      img.onerror = () => {
+        img.datasetFailed = true;
         const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
         const currentTime = track ? track.currentTime : 0;
         drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
@@ -643,7 +700,9 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
       avatarImageCache[user] = img;
     }
 
-    if (img.complete) {
+    const imgListo = img.complete && !img.datasetFailed && img.datasetSrc === info.avatar.img;
+
+    if (imgListo) {
       ctx.save();
       ctx.beginPath();
       if (ctx.roundRect) {
@@ -658,6 +717,8 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
       ctx.strokeStyle = "rgba(255,255,255,0.35)";
       ctx.lineWidth = 2;
       ctx.strokeRect(cx - avatarSize / 2, avTop, avatarSize, avatarSize);
+    } else {
+      dibujarEmojiFallback();
     }
   } else {
     const avatarEmoji = isP1 ? "👩" : "🧔🏾";
@@ -694,25 +755,29 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
 
 // Índice del segmento de letra que debe mostrarse como "actual",
 // sincronizado exactamente con las barras de notas (sin margen extra).
+// Retorna -1 cuando no existe un segmento con ventana [start, end) válida
+// que contenga currentTime, en vez de forzar el último segmento.
 function getActiveSegmentIndex(segments, currentTime) {
   if (!Array.isArray(segments) || !segments.length) return -1;
 
+  // Solo considerar segmentos con start y end finitos y end > start.
+  const esValido = (s) => {
+    const st = Number.isFinite(s.start) ? s.start : -1;
+    const en = Number.isFinite(s.end) ? s.end : -1;
+    return st >= 0 && en > st;
+  };
+
   // 1. Segmento activo dentro de su ventana [start, end)
   // (end excluyente para no resaltar dos segmentos que comparten un límite)
-  let idx = segments.findIndex(s => {
-    const st = Number.isFinite(s.start) ? s.start : 0;
-    const en = Number.isFinite(s.end) ? s.end : st;
-    return currentTime >= st && currentTime < en;
-  });
+  let idx = segments.findIndex(s => esValido(s) && currentTime >= s.start && currentTime < s.end);
 
   // 2. Si ninguno está activo, mostrar el próximo que empiece después
   if (idx === -1) {
-    idx = segments.findIndex(s => (s.start || 0) > currentTime);
+    idx = segments.findIndex(s => esValido(s) && s.start > currentTime);
   }
 
-  // 3. Si ya pasó el último, quedarse en el último para no dejar en blanco
-  if (idx === -1) idx = segments.length - 1;
-
+  // 3. Si no hay ventana válida futura ni actual, retornar -1 (no forzar el
+  // último segmento, que dejaría la letra desincronizada con el audio).
   return idx;
 }
 
@@ -742,6 +807,42 @@ function drawLyricsBar(canvas, ctx, currentTime) {
   ctx.font = "bold 30px Arial";
   ctx.textBaseline = "alphabetic";
   ctx.fillText(seg.text || "", canvas.width / 2, lyricY + lyricH * 0.35);
+
+  // Resaltar la palabra activa dentro de la línea actual (fondo verde sobre la
+  // palabra que se está cantando). Se calcula su posición X dentro del texto
+  // centrado acumulando los anchos de las palabras previas con la misma fuente.
+  if (Array.isArray(seg.words) && seg.words.length) {
+    const palabraActiva = seg.words.find((w) => {
+      const st = Number.isFinite(w.start) ? w.start : -1;
+      const en = Number.isFinite(w.end) ? w.end : -1;
+      return st >= 0 && en > st && currentTime >= st && currentTime < en;
+    });
+    if (palabraActiva) {
+      const textoCompleto = seg.text || "";
+      const totalWidth = ctx.measureText(textoCompleto).width;
+      const startX = canvas.width / 2 - totalWidth / 2;
+      const espacioAncho = ctx.measureText(" ").width;
+      let x = startX;
+      const palabraTexto = palabraActiva.word || palabraActiva.text || "";
+      const palabraAncho = ctx.measureText(palabraTexto).width;
+      let encontrado = false;
+      for (const w of seg.words) {
+        const t = w.word || w.text || "";
+        if (w === palabraActiva) {
+          encontrado = true;
+          break;
+        }
+        x += ctx.measureText(t).width + espacioAncho;
+      }
+      if (encontrado && palabraAncho > 0) {
+        const pad = 4;
+        ctx.fillStyle = "rgba(34, 197, 94, 0.35)";
+        const bx = x - pad;
+        const by = lyricY + lyricH * 0.35 - 26;
+        ctx.fillRect(bx, by, palabraAncho + pad * 2, 32);
+      }
+    }
+  }
 
   // Siguiente línea (opcional: un poco de contexto)
   const next = textSegments[currentIdx + 1];
@@ -2362,6 +2463,12 @@ export async function destroyKaraoke() {
   // El preview no debe seguir repintando un canvas oculto ni competir con una
   // toma que pudiera arrancar en otra navegación.
   stopKaraokePreviewLoop();
+  // Desconectar el ResizeObserver del canvas para no recibir callbacks tras
+  // salir del tab.
+  if (karaokeCanvasResizeObserver) {
+    try { karaokeCanvasResizeObserver.disconnect(); } catch (e) {}
+    karaokeCanvasResizeObserver = null;
+  }
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
   if (karaokeRec.phase === REC_PHASE.STARTING) {
     // P16: salir durante el arranque (await de play/resume/mic) invalida el
@@ -2439,27 +2546,16 @@ function normalizeKaraokeSegments(rawSegments = []) {
     let words;
     if (rawWords.length > 0) {
       words = rawWords.map((w, wordIndex) => {
+        // PRIORIDAD: usar start/end reales de la palabra si existen. Si no hay
+        // tiempo real, dejar null (no inventar 0 ni dividir la duración del
+        // segmento entre palabras). drawRegion() ya salta palabras con
+        // start/end no finitos, así que simplemente no se pintan.
         const start = Number.isFinite(w.start)
           ? w.start
-          : (Number.isFinite(w.startTime) ? w.startTime : 0);
-
-        const nextWord = rawWords[wordIndex + 1];
-        // Si la palabra no trae end real, usar start + 0.35 (duración fija corta)
-        // en vez del start de la siguiente palabra, que podría estar a varios
-        // segundos y crear una barra gigante en el pentagrama.
-        let end = Number.isFinite(w.end) && w.end > start
+          : (Number.isFinite(w.startTime) ? w.startTime : null);
+        const end = Number.isFinite(w.end) && w.end > (start ?? 0)
           ? w.end
-          : Math.min(
-              Number.isFinite(nextWord?.start) && nextWord.start > start + 0.05
-                ? Math.min(nextWord.start, start + 0.5) // tope 0.5s si la siguiente está muy lejos
-                : start + 0.35,
-              start + 4.0 // tope absoluto de 4 s por palabra (notas sostenidas)
-            );
-        // Defensa en profundidad: aplicar tope de 4 s también al end que viene
-        // de Supabase (datos guardados previamente con duraciones desproporcionadas).
-        if (end - start > 4.0) {
-          end = start + 4.0;
-        }
+          : null;
 
         return {
           word: w.word || w.text || "",
@@ -2471,34 +2567,32 @@ function normalizeKaraokeSegments(rawSegments = []) {
         };
       });
     } else {
-      // Segmento sin palabras: dividir el texto en palabras individuales.
-      // Usar duración fija por palabra (0.3 s) en vez de repartir proporcionalmente
-      // todo segEnd - segStart, que creaba barras gigantes cuando el segmento
-      // abarcaba toda la línea. Los silencios entre palabras se respetan así.
-      const txt = (seg.text || "").trim();
-      const palabraTxt = txt.split(/\s+/).filter(Boolean);
-      const segStart = Number.isFinite(seg.start) ? seg.start : 0;
-      const WORD_DUR = 0.3;
-      words = palabraTxt.map((t, i) => {
-        const start = segStart + i * WORD_DUR;
-        return {
-          word: t,
-          text: t,
-          start: Math.round(start * 1000) / 1000,
-          end: Math.round((start + WORD_DUR) * 1000) / 1000,
+      // Segmento sin palabras individuales: si tiene start/end reales, crear
+      // una sola entrada con todo el texto y ese rango. No dividir en palabras
+      // con duraciones inventadas (0.3 s cada una) porque falsearía el
+      // pentagrama. Si no hay rango válido, dejar words vacío.
+      const segStart = Number.isFinite(seg.start) ? seg.start : null;
+      const segEnd = Number.isFinite(seg.end) ? seg.end : null;
+      if (segStart !== null && segEnd !== null && segEnd > segStart) {
+        words = [{
+          word: seg.text || "",
+          text: seg.text || "",
+          start: segStart,
+          end: segEnd,
           midi: null,
           parte: seg.parte || "P1"
-        };
-      });
+        }];
+      } else {
+        words = [];
+      }
     }
 
     const segStart = Number.isFinite(seg.start)
       ? seg.start
-      : (words[0]?.start ?? 0);
-
+      : (words[0]?.start ?? null);
     const segEnd = Number.isFinite(seg.end)
       ? seg.end
-      : (words[words.length - 1]?.end ?? segStart + 0.5);
+      : (words[words.length - 1]?.end ?? null);
 
     return {
       start: segStart,
@@ -2601,22 +2695,11 @@ function groupFlatWordsIntoSegments(flatWords) {
       if (nextWord && Number.isFinite(nextWord.start)) {
         normalizedWords[i].end = nextWord.start;
       } else {
-        normalizedWords[i].end = normalizedWords[i].start + 0.35;
+        normalizedWords[i].end = null; // no inventar duracion
       }
     }
   }
-  
-  // FIX: si ninguna palabra trae tiempo real (todas start=0), repartirlas uniformemente
-  // para que las barras no se amontonen en una línea continua.
-  const hasRealStart = normalizedWords.some(w => Number.isFinite(w.start) && w.start > 0);
-  if (!hasRealStart && normalizedWords.length > 1) {
-    const step = 0.5;
-    normalizedWords.forEach((w, i) => {
-      w.start = +(i * step).toFixed(3);
-      w.end = +(w.start + 0.45).toFixed(3);
-    });
-  }
-  
+
   // Agrupar en segmentos
   const segments = [];
   let currentSegment = {
@@ -2764,6 +2847,11 @@ export async function loadKaraokeSong(id) {
       track.dataset.loadedId = String(item.id);
       track.volume = 0.5;
       track.load();
+
+      // ResizeObserver: ajustar backing store del canvas al tamaño del
+      // contenedor y forzar redibujo inmediato al cambiar de tema o de tamaño.
+      const canvas = $("karaokeCanvas");
+      if (canvas) setupKaraokeCanvasResizeObserver(canvas, track);
 
       // addEventListener (no asignación): no pisa handlers de otros módulos.
       // El token descarta metadatos obsoletos si se cargó otro tema después.
@@ -3175,7 +3263,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=26?v=21);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=27?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).
