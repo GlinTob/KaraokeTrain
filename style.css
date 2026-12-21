@@ -1516,6 +1516,34 @@ body[data-theme="otono"] {
 }
 
 /* ==========================================
+   ESCENARIOS karaoke (paletas del canvas y reglas legacy)
+   Colores espejo de KARAOKE_STAGES en config.js
+========================================== */
+.karaoke-lyrics.theme-clasico { background: transparent; }
+.karaoke-lyrics.theme-clasico .karaoke-live-line.active { background: transparent; }
+.karaoke-lyrics.theme-clasico .karaoke-palabra-actual { color: #3b82f6; }
+
+.karaoke-lyrics.theme-moderno { background: transparent; }
+.karaoke-lyrics.theme-moderno .karaoke-live-line.active { background: transparent; }
+.karaoke-lyrics.theme-moderno .karaoke-palabra-actual { color: #06b6d4; }
+
+.karaoke-lyrics.theme-disco { background: transparent; }
+.karaoke-lyrics.theme-disco .karaoke-live-line.active { background: transparent; }
+.karaoke-lyrics.theme-disco .karaoke-palabra-actual { color: #facc15; }
+
+.karaoke-lyrics.theme-acustico { background: transparent; }
+.karaoke-lyrics.theme-acustico .karaoke-live-line.active { background: transparent; }
+.karaoke-lyrics.theme-acustico .karaoke-palabra-actual { color: #fcd34d; }
+
+.karaoke-lyrics.theme-fiesta { background: transparent; }
+.karaoke-lyrics.theme-fiesta .karaoke-live-line.active { background: transparent; }
+.karaoke-lyrics.theme-fiesta .karaoke-palabra-actual { color: #ff007f; }
+
+.karaoke-lyrics.theme-retrowave { background: transparent; }
+.karaoke-lyrics.theme-retrowave .karaoke-live-line.active { background: transparent; }
+.karaoke-lyrics.theme-retrowave .karaoke-palabra-actual { color: #00e5ff; }
+
+/* ==========================================
    PREVIEWS DE TARJETAS DE TEMA
 ========================================== */
 
