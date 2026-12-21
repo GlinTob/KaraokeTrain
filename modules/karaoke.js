@@ -65,6 +65,10 @@ let karaokePitchBuf1 = null;
 let karaokePitchBuf2 = null;
 // Puntaje por frase: frames totales/afinados por índice de segmento y cantante.
 let scoreData = { P1: [], P2: [] };
+// M-V-3: puntaje por palabra para voto mayoritario. Clave `${segIdx}:${wordIdx}`,
+// valor { total, ok, text, segIdx }. El % final se calcula sobre palabras
+// correctas (más del 50% de sus frames afinados), no sobre frames.
+let wordScoreData = { P1: {}, P2: {} };
 let karaokeChunks2 = [];
 let karaokeRecordedBlob2 = null;
 let duoPitchTurn = 0;
@@ -920,37 +924,74 @@ function targetMidiAt(time, parte) {
   // pseudo-"DUO" es solo fallback. Entre segmentos candidatos que empiezan
   // dentro del rango, se prefiere el que arranca más tarde (es el que suena
   // ahora), evitando que el score caiga en una frase anterior.
-  const candidates = [];
-  for (let i = 0; i < textSegments.length; i++) {
-    const seg = textSegments[i];
-    if (!(parte === seg.parte || seg.parte === "DUO")) continue;
-    if (time < (seg.start || 0) || time > (seg.end || 0)) continue;
-    candidates.push({ i, seg });
-  }
-  const exact = candidates.filter(c => c.seg.parte === parte);
-  const list = exact.length ? exact : candidates;
+  // O-V-1: búsqueda binaria sobre segmentos ordenados por start para letras
+  // largas. Si no están ordenados, cae al recorrido lineal (fallback seguro).
   let best = null;
-  for (const c of list) {
-    const st = c.seg.start || 0;
-    const bst = best ? (best.seg.start || 0) : -1;
-    if (!best || st > bst) best = c;
+  const n = textSegments.length;
+  // Búsqueda binaria: encontrar el último segmento con start <= time
+  let left = 0, right = n - 1, found = -1;
+  while (left <= right) {
+    const mid = (left + right) >> 1;
+    const st = Number.isFinite(textSegments[mid].start) ? textSegments[mid].start : -1;
+    if (st <= time) {
+      found = mid;
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  // Buscar hacia atrás desde 'found' para encontrar el segmento que contenga time
+  // y coincida con la parte
+  for (let i = found; i >= 0; i--) {
+    const seg = textSegments[i];
+    const st = Number.isFinite(seg.start) ? seg.start : -1;
+    if (st < time - 1) break; // start ya muy atrás, no puede contener time
+    if (!(parte === seg.parte || seg.parte === "DUO")) continue;
+    const en = Number.isFinite(seg.end) ? seg.end : st;
+    if (time >= st && time <= en) {
+      best = { i, seg };
+      break;
+    }
+  }
+  // Fallback lineal si la búsqueda binaria no encontró nada (segmentos no ordenados)
+  if (!best) {
+    const candidates = [];
+    for (let i = 0; i < n; i++) {
+      const seg = textSegments[i];
+      if (!(parte === seg.parte || seg.parte === "DUO")) continue;
+      if (time < (seg.start || 0) || time > (seg.end || 0)) continue;
+      candidates.push({ i, seg });
+    }
+    const exact = candidates.filter(c => c.seg.parte === parte);
+    const list = exact.length ? exact : candidates;
+    for (const c of list) {
+      const st = c.seg.start || 0;
+      const bst = best ? (best.seg.start || 0) : -1;
+      if (!best || st > bst) best = c;
+    }
   }
   if (!best) return null;
   const seg = best.seg;
   // P10: sin MIDI real no se inventa Do4 (60); se devuelve null y el frame no
   // se evalúa en accumulateScore().
   let target = Number.isFinite(seg.midi) ? seg.midi : null;
+  // M-V-3: también se devuelve el índice de la palabra activa (para el voto
+  // mayoritario por palabra). -1 si no hay palabra activa o el segmento no
+  // trae words[].
+  let wordIdx = -1;
   if (Array.isArray(seg.words)) {
-    for (const w of seg.words) {
+    for (let wi = 0; wi < seg.words.length; wi++) {
+      const w = seg.words[wi];
       const ws = Number.isFinite(w.start) ? w.start : -1;
       const we = Number.isFinite(w.end) ? w.end : -1;
       if (time >= ws && time <= we) {
         if (Number.isFinite(w.midi)) target = w.midi;
+        wordIdx = wi;
         break;
       }
     }
   }
-  return { idx: best.i, target };
+  return { idx: best.i, target, wordIdx };
 }
 
 function accumulateScore(quien, time, freq) {
@@ -961,15 +1002,32 @@ function accumulateScore(quien, time, freq) {
   // = ±0,3 semitonos). Antes se redondeaba la voz a semitono entero y se
   // comparaba contra tol en semitonos (30 semitonos = casi siempre acierto).
   const tolCents = getPentagramTolerance();
-  let slot = scoreData[quien][hit.idx];
-  if (!slot) slot = scoreData[quien][hit.idx] = { total: 0, ok: 0, text: textSegments[hit.idx]?.text || `Línea ${hit.idx + 1}` };
-  slot.total++;
-  // P10: dentro de una línea con nota, el silencio (freq <= 0) cuenta como
-  // fallo (evaluatePitchFrame devuelve null → no suma ok). Antes freq<=0 salía
-  // antes de sumar a total, así que el % solo medía frames con voz detectada.
+  // M-V-1: solo contar frames con voz detectada (evaluation !== null). El
+  // silencio o pausa entre frases no penalizan el porcentaje.
   const evaluation = evaluatePitchFrame(freq, hit.target, tolCents);
-  if (evaluation && evaluation.ok) slot.ok++;
-  slot.text = textSegments[hit.idx]?.text || slot.text;
+  if (!evaluation) return;
+
+  // O-V-3: cachear texto del segmento al crear el slot para evitar lecturas repetidas
+  let slot = scoreData[quien][hit.idx];
+  if (!slot) {
+    const textoLinea = textSegments[hit.idx]?.text || `Línea ${hit.idx + 1}`;
+    slot = scoreData[quien][hit.idx] = { total: 0, ok: 0, text: textoLinea };
+  }
+  slot.total++;
+  if (evaluation.ok) slot.ok++;
+
+  // M-V-3: acumular también por palabra para el voto mayoritario del % final.
+  if (hit.wordIdx >= 0) {
+    const word = textSegments[hit.idx]?.words?.[hit.wordIdx];
+    const wordKey = `${hit.idx}:${hit.wordIdx}`;
+    let wSlot = wordScoreData[quien][wordKey];
+    if (!wSlot) {
+      const wordText = (word && (word.word || word.text)) || `Palabra ${hit.wordIdx + 1}`;
+      wSlot = wordScoreData[quien][wordKey] = { total: 0, ok: 0, text: wordText, segIdx: hit.idx };
+    }
+    wSlot.total++;
+    if (evaluation.ok) wSlot.ok++;
+  }
 }
 
 function starStr(pct) {
@@ -979,29 +1037,70 @@ function starStr(pct) {
 
 function summarizeScore(quien) {
   const slots = scoreData[quien];
-  let t = 0, ok = 0, n = 0, best = null, worst = null;
+  let lineTotal = 0, lineOk = 0, nLines = 0, best = null, worst = null;
+  // M-V-4: umbral mínimo de frames evaluados por línea para que cuente en el
+  // resumen. Evita porcentajes basados en 1-2 frames (ruido estadístico).
+  const MIN_FRAMES_POR_LINEA = 3;
   for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
-    if (!s || s.total < 1) continue;
-    n++;
-    t += s.total;
-    ok += s.ok;
+    if (!s || s.total < MIN_FRAMES_POR_LINEA) continue;
+    nLines++;
+    lineTotal += s.total;
+    lineOk += s.ok;
     const p = Math.round(100 * s.ok / s.total);
     const txt = s.text || (textSegments[i] && textSegments[i].text) || `Línea ${i + 1}`;
     if (!best || p > best.p) best = { p, txt };
     if (!worst || p < worst.p) worst = { p, txt };
   }
-  if (!n) return null;
-  return { pct: Math.round(100 * ok / t), n, best, worst };
+
+  // M-V-3: el % final se calcula con voto mayoritario por palabra: una palabra
+  // cuenta como correcta si más del 50% de sus frames evaluados estuvieron
+  // afinados. Así el puntaje refleja notas/palabras correctas y no la cantidad
+  // de frames (una nota larga ya no pesa más que una corta).
+  const words = wordScoreData[quien];
+  const wordKeys = Object.keys(words);
+  let correctWords = 0, evaluatedWords = 0, totalFrames = 0;
+  const MIN_FRAMES_POR_PALABRA = 2;
+  for (const key of wordKeys) {
+    const w = words[key];
+    if (!w || w.total < MIN_FRAMES_POR_PALABRA) continue;
+    evaluatedWords++;
+    totalFrames += w.total;
+    if (w.ok / w.total > 0.5) correctWords++;
+  }
+
+  // El % principal usa el voto por palabra cuando hay datos de palabra; si no,
+  // cae al % por línea (letras sin tiempos por palabra); si no hay nada, null.
+  let pct, frames, n;
+  if (evaluatedWords > 0) {
+    pct = Math.round(100 * correctWords / evaluatedWords);
+    frames = totalFrames;
+    n = evaluatedWords;
+  } else if (lineTotal > 0) {
+    pct = Math.round(100 * lineOk / lineTotal);
+    frames = lineTotal;
+    n = nLines;
+  } else {
+    return null;
+  }
+
+  return { pct, n, frames, best, worst, words: evaluatedWords, correctWords };
 }
 
 function renderScoreboard() {
   const box = $("karaokeScore");
   const s1 = summarizeScore("P1");
   const s2 = karaokeDuoSplitMode ? summarizeScore("P2") : null;
-  const line = (tag, s) => s
-    ? `<div style="margin-top:8px;"><b>${tag}: ${s.pct}/100 ${starStr(s.pct)}</b> <span style="color:var(--text-muted);">(${s.n} líneas)</span><br><small>✅ Mejor: ${escHtml(s.best.txt)} (${s.best.p}%) · ⚠️ A pulir: ${escHtml(s.worst.txt)} (${s.worst.p}%)</small></div>`
-    : "";
+  const line = (tag, s) => {
+    if (!s) return "";
+    // M-V-3/M-V-5: muestra palabras evaluadas cuando hay datos por palabra y
+    // protege el acceso a best/worst (pueden ser null si no hubo líneas válidas).
+    const unidad = s.words > 0 ? `${s.words} palabras` : `${s.n} líneas`;
+    const detalleLineas = (s.best && s.worst)
+      ? `<br><small>✅ Mejor: ${escHtml(s.best.txt)} (${s.best.p}%) · ⚠️ A pulir: ${escHtml(s.worst.txt)} (${s.worst.p}%)</small>`
+      : "";
+    return `<div style="margin-top:8px;"><b>${tag}: ${s.pct}/100 ${starStr(s.pct)}</b> <span style="color:var(--text-muted);">(${unidad}, ${s.frames} frames evaluados)</span>${detalleLineas}</div>`;
+  };
   const html = line(karaokeDuoSplitMode ? "🟦 P1" : "🎤 Tu puntaje", s1) + (s2 ? line("🟧 P2", s2) : "");
   if (box) {
     if (html) {
@@ -1822,6 +1921,7 @@ export async function startKaraokeRecording() {
   resetBlobReadyPromise();
   duoPitchTurn = 0;
   scoreData = { P1: [], P2: [] };
+  wordScoreData = { P1: {}, P2: {} };
   const scoreBoxAtStart = $("karaokeScore");
   if (scoreBoxAtStart) { scoreBoxAtStart.innerHTML = ""; scoreBoxAtStart.style.display = "none"; }
 
@@ -3258,12 +3358,16 @@ function limpiarVariablesMonitor() {
   smoothedPitchP1 = -1;
   smoothedPitchP2 = -1;
   karaokeLoadedLyrics = [];
+  // M-V-2: resetear puntaje al cambiar de tema para que los índices de
+  // scoreData no apunten a segmentos de la canción anterior.
+  scoreData = { P1: [], P2: [] };
+  wordScoreData = { P1: {}, P2: {} };
 }
 
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=27?v=21);
+ * FIX #12: estudio.js lo importa ya de forma ESTÁTICA (./karaoke.js?v=28?v=21);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposición en window para script.js
  * (timeupdate del reproductor del estudio).
