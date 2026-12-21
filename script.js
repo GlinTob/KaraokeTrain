@@ -16,7 +16,7 @@ export const state = {
 };
 
 // FIX #6: eliminada la variable local `autoScrollEnabled` que duplicaba la de
-// `estudio.js?v=11`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
+// `estudio.js?v=13`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
 // (que retorna el valor actualizado) para evitar desincronización en hot-reload
 // o reimportaciones del módulo.
 
@@ -59,7 +59,7 @@ async function cleanupTab(tabId, navAhora) {
       // P11: el módulo Estudio expone su propia limpieza (invalida cargas en
       // vuelo, pausa reproductores y suelta el teclado de taps sin cancelar la
       // sesión).
-      const { destroyEstudio } = await import("./modules/estudio.js?v=11");
+      const { destroyEstudio } = await import("./modules/estudio.js?v=13");
       if (navAhora !== navSeq) return;
       if (typeof destroyEstudio === "function") destroyEstudio();
     } else if (tabId === "biblioteca") {
@@ -161,7 +161,7 @@ export async function showTab(tabId) {
       if (navAhora !== navSeq) return;
     } else if (normalizedTabId === "estudio") {
       console.log("🎧 [Lazy Load] Cargando entorno de sincronización y listados...");
-      const { initEstudio, refreshStudioChecklist, reattachTapKeys, refreshStudioSelectors } = await import("./modules/estudio.js?v=11");
+      const { initEstudio, refreshStudioChecklist, reattachTapKeys, refreshStudioSelectors } = await import("./modules/estudio.js?v=13");
       if (navAhora !== navSeq) return;
       if (typeof initEstudio === "function" && initUnaVez("estudio")) {
         await initEstudio();
@@ -397,26 +397,26 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS ESTUDIO ---
   safeAdd("loadStudioTrackBtn", "click", async () => {
-    const { loadSelectedTrackFromLibraryStudio } = await import("./modules/estudio.js?v=11");
+    const { loadSelectedTrackFromLibraryStudio } = await import("./modules/estudio.js?v=13");
     if (typeof loadSelectedTrackFromLibraryStudio === "function") loadSelectedTrackFromLibraryStudio();
   });
   safeAdd("loadSelectedVoiceBtn", "click", async () => {
-    const { loadSelectedVoiceFromLibrary } = await import("./modules/estudio.js?v=11");
+    const { loadSelectedVoiceFromLibrary } = await import("./modules/estudio.js?v=13");
     if (typeof loadSelectedVoiceFromLibrary === "function") loadSelectedVoiceFromLibrary();
   });
   safeAdd("loadSelectedTextBtn", "click", async () => {
-    const { loadSelectedTextFromLibrary } = await import("./modules/estudio.js?v=11");
+    const { loadSelectedTextFromLibrary } = await import("./modules/estudio.js?v=13");
     if (typeof loadSelectedTextFromLibrary === "function") loadSelectedTextFromLibrary();
   });
   safeAdd("applyCorrectedLyricsBtn", "click", async () => {
-    const { applyCorrectedLyrics } = await import("./modules/estudio.js?v=11");
+    const { applyCorrectedLyrics } = await import("./modules/estudio.js?v=13");
     if (typeof applyCorrectedLyrics === "function") applyCorrectedLyrics();
   });
 
     safeAdd("toggleAutoScrollBtn", "click", async () => {
     // FIX #6: ahora pedimos a estudio.js que togglee Y nos devuelva el estado
     // actualizado. No guardamos una copia local para evitar desincronización.
-    const estudioModule = await import("./modules/estudio.js?v=11");
+    const estudioModule = await import("./modules/estudio.js?v=13");
     const enabled = typeof estudioModule.toggleAutoScrollEstudio === "function"
       ? estudioModule.toggleAutoScrollEstudio()
       : !document.getElementById("toggleAutoScrollBtn")?.textContent.includes("ON");
@@ -428,25 +428,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   safeAdd("startTapSyncBtn", "click", async () => {
-    const { startTapSync } = await import("./modules/estudio.js?v=11");
+    const { startTapSync } = await import("./modules/estudio.js?v=13");
     if (typeof startTapSync === "function") startTapSync();
   });
   safeAdd("cancelTapSyncBtn", "click", async () => {
-    const { cancelTapSync } = await import("./modules/estudio.js?v=11");
+    const { cancelTapSync } = await import("./modules/estudio.js?v=13");
     if (typeof cancelTapSync === "function") cancelTapSync();
   });
   safeAdd("tapBeatBtn", "click", async () => {
-    const { recordTap } = await import("./modules/estudio.js?v=11");
+    const { recordTap } = await import("./modules/estudio.js?v=13");
     if (typeof recordTap === "function") recordTap();
   });
 
   safeAdd("deshacerTapBtn", "click", async () => {
-    const { deshacerUltimoTap } = await import("./modules/estudio.js?v=11");
+    const { deshacerUltimoTap } = await import("./modules/estudio.js?v=13");
     if (typeof deshacerUltimoTap === "function") deshacerUltimoTap();
   });
 
   safeAdd("aplicarEditarTiempoBtn", "click", async () => {
-    const { editarTiempoPalabraTap, obtenerEstadoTap } = await import("./modules/estudio.js?v=11");
+    const { editarTiempoPalabraTap, obtenerEstadoTap } = await import("./modules/estudio.js?v=13");
     if (typeof editarTiempoPalabraTap === "function" && typeof obtenerEstadoTap === "function") {
       const input = $("editarTiempoInput");
       const valor = input ? input.value : "";
@@ -476,30 +476,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
   safeAdd("applyTapSyncBtn", "click", async () => {
-    const { finishTapSync } = await import("./modules/estudio.js?v=11");
+    const { finishTapSync } = await import("./modules/estudio.js?v=13");
     if (typeof finishTapSync === "function") finishTapSync();
   });
   safeAdd("redoTapSyncBtn", "click", async () => {
     // No borra los taps: reintenta aplicar si la sesión está completa, la
     // reanuda si está a medias o arranca si no hay nada guardado.
-    const { retryTapSync } = await import("./modules/estudio.js?v=11");
+    const { retryTapSync } = await import("./modules/estudio.js?v=13");
     if (typeof retryTapSync === "function") retryTapSync();
   });
   safeAdd("resetTapSyncBtn", "click", async () => {
     // "Empezar de cero": conserva letra y audio, borra SOLO los taps.
-    const { resetTapSync } = await import("./modules/estudio.js?v=11");
+    const { resetTapSync } = await import("./modules/estudio.js?v=13");
     if (typeof resetTapSync === "function") resetTapSync();
   });
   safeAdd("tapPartP1Btn", "click", async () => {
-    const { setCurrentTapPart } = await import("./modules/estudio.js?v=11");
+    const { setCurrentTapPart } = await import("./modules/estudio.js?v=13");
     if (typeof setCurrentTapPart === "function") setCurrentTapPart("P1");
   });
   safeAdd("tapPartP2Btn", "click", async () => {
-    const { setCurrentTapPart } = await import("./modules/estudio.js?v=11");
+    const { setCurrentTapPart } = await import("./modules/estudio.js?v=13");
     if (typeof setCurrentTapPart === "function") setCurrentTapPart("P2");
   });
   safeAdd("tapPartDuoBtn", "click", async () => {
-    const { setCurrentTapPart } = await import("./modules/estudio.js?v=11");
+    const { setCurrentTapPart } = await import("./modules/estudio.js?v=13");
     if (typeof setCurrentTapPart === "function") setCurrentTapPart("DUO");
   });
 
@@ -587,7 +587,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
     console.log("🎼 [script.js] clic en convertir karaokes existentes");
     try {
-      const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js?v=11");
+      const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js?v=13");
       if (typeof convertirKaraokesLineaAPalabraExistentes === "function") {
         // A7: pasar el checkbox "Repetir proceso a todos" (marcado = reprocesar
         // también los karaokes ya en modo Palabra).
@@ -604,7 +604,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("auditarKaraokesExistentesBtn", "click", async () => {
     console.log("🔍 [script.js] clic en auditar karaokes existentes");
     try {
-      const { auditarYCorregirKaraokesExistentes } = await import("./modules/estudio.js?v=11");
+      const { auditarYCorregirKaraokesExistentes } = await import("./modules/estudio.js?v=13");
       if (typeof auditarYCorregirKaraokesExistentes === "function") {
         console.log("🔍 [script.js] ejecutando auditarYCorregirKaraokesExistentes");
         auditarYCorregirKaraokesExistentes();
