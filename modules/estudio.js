@@ -1,4 +1,4 @@
-﻿import { $, toast, confirmDialog } from "./utils.js?v=1";
+import { $, toast, confirmDialog } from "./utils.js?v=1";
 import {
   getLibraryItemsByTypeFromSupabase,
   getLibraryItemsByIdFromSupabase,
@@ -22,7 +22,7 @@ import { getAudioController } from "./audio-controller.js?v=1";
 // "typeof === function": si la pestaÃ±a Karaoke nunca se habÃ­a abierto,
 // karaoke.js no existÃ­a y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retirÃ³ cargarLetrasEnMonitor() (era un no-op).
-import { renderKaraokeLyrics } from "./karaoke.js?v=30";
+import { renderKaraokeLyrics } from "./karaoke.js?v=33";
 
 /** 
  * MÃ“DULO ESTUDIO â€” Sincronizador de Letras (Tap-Sync), SegmentaciÃ³n de Renglones e InyecciÃ³n a Supabase
@@ -4460,5 +4460,7 @@ async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) 
 
   return resultado;
 }
+
+
 
 

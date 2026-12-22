@@ -1,4 +1,4 @@
-﻿import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
+import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
 
 /** 
  * MÃ“DULO BIBLIOTECA â€” Gestor de Almacenamiento Remoto, SincronizaciÃ³n Supabase y Cargas R2
@@ -1357,7 +1357,7 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     }
     // Flujo central de carga (no rÃ©plica manual): resuelve letra, tiempos
     // (re-timing en loadedmetadata), selector y dataset en un solo lugar.
-    const { loadKaraokeSong } = await import("./karaoke.js?v=30");
+    const { loadKaraokeSong } = await import("./karaoke.js?v=33");
     await loadKaraokeSong(karaokeItem.id);
     // Marcar como ya cargado: entrar al tab recargarÃ­a el mismo tema por red.
     const track = document.getElementById("karaokeTrack");
@@ -1412,4 +1412,6 @@ export function clearUploadSelection() {
 
   console.log("ðŸ§¼ Interfaz de carga reiniciada de forma segura.");
 }
+
+
 

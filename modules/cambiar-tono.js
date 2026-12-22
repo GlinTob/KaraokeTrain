@@ -1,6 +1,6 @@
-﻿import { $, toast, safeAdd } from "./utils.js?v=1";
+import { $, toast, safeAdd } from "./utils.js?v=1";
 import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=6";
-import { loadKaraokeSong } from "./karaoke.js?v=30";
+import { loadKaraokeSong } from "./karaoke.js?v=33";
 import { loadPitchShifterProcessor } from "./worklets.js?v=6";
 import { getAudioController } from "./audio-controller.js?v=1";
 
@@ -750,4 +750,6 @@ function trimAudioBufferFront(buffer, skip) {
   }
   return out;
 }
+
+
 
