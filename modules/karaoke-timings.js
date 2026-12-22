@@ -1,30 +1,30 @@
 // modules/karaoke-timings.js
-// Funciones PURAS de temporización de letras del monitor de karaoke.
-// Sin DOM ni estado de módulo: se pueden probar con Node (scripts/test-audio.mjs).
+// Funciones PURAS de temporizaci🎤n de letras del monitor de karaoke.
+// Sin DOM ni estado de m⚠️dulo: se pueden probar con Node (scripts/test-audio.mjs).
 
 /**
- * Reparte uniformemente los tiempos de líneas y palabras de los segmentos que
+ * Reparte uniformemente los tiempos de l⚠️neas y palabras de los segmentos que
  * llegan SIN tiempos reales (letra plana): los renglones se reparten a lo
- * largo de la duración total y las palabras dentro de cada renglón, para que
+ * largo de la duraci📝n total y las palabras dentro de cada rengl📝n, para que
  * el canvas pinte las barras y el teleprompter ilumine palabra por palabra.
  *
  * Los segmentos con todas sus palabras con `start`/`startTime` y `end` reales
  * (`end > start`) se devuelven tal cual, respetando sus silencios.
  *
  * @param {Array} segments Segmentos normalizados (pueden no traer `words[]`).
- * @param {number} totalDuration Duración total de la pista en segundos.
+ * @param {number} totalDuration Duraci⚠️n total de la pista en segundos.
  * @returns {Array} Nuevos segmentos con tiempos, o `segments` sin tocar si no
- *   hay datos válidos o duración utilizable.
+ *   hay datos v⚠️lidos o duraciín utilizable.
  */
 export function computeTextLineTimings(segments, totalDuration) {
   if (!Array.isArray(segments) || !segments.length) return segments;
 
-  // Si no hay duración válida del track, no repartir: devolver tal cual para
+  // Si no hay duraci⚠️n v⚠️lida del track, no repartir: devolver tal cual para
   // no destruir los tiempos reales ya calculados por el analizador (B1/M2).
   if (!(Number.isFinite(totalDuration) && totalDuration > 1)) return segments;
 
   return segments.map((seg, i) => {
-    // segmentos sin words[] (letra plana) o con words vacío → null
+    // segmentos sin words[] (letra plana) o con words vac⚠️o → null
     const rawWords = (Array.isArray(seg.words) && seg.words.length)
       ? seg.words
       : null;
@@ -42,7 +42,7 @@ export function computeTextLineTimings(segments, totalDuration) {
       ? rawWords.every(w => wordHasRealTime(w) && wordEndIsAfterStart(w))
       : false;
 
-    // Rango del segmento (línea) dentro de la pista.
+    // Rango del segmento (l🎤nea) dentro de la pista.
     const usable = Math.max(2, totalDuration - 1.0);
     const step = usable / segments.length;
     const lineStart = 0.5 + i * step;
@@ -82,7 +82,7 @@ export function computeTextLineTimings(segments, totalDuration) {
           };
         }
 
-        // Sin tiempo real: asignar un bloque mínimo dentro del segmento.
+        // Sin tiempo real: asignar un bloque m🎤nimo dentro del segmento.
         const minDur = 0.05;
         const start = cursor;
         const end = Math.min(lineEnd, cursor + minDur);

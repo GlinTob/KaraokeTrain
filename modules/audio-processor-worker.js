@@ -39,7 +39,7 @@ class AudioProcessor {
         gains && gains[index] !== undefined
           ? gains[index]
           : 1;
-      // Un gain NaN/Infinito contaminaría todo el mix sin que ningún max lo
+      // Un gain NaN/Infinito contaminar�a todo el mix sin que ning�n max lo
       // detecte (NaN > max siempre es falso).
       if (!Number.isFinite(gain)) gain = 1;
 
@@ -80,8 +80,8 @@ class AudioProcessor {
     let sum = 0;
     let maxVal = 0;
 
-    // Pasada única: RMS + Max Value (ignora no-finitos como el vocal-gate;
-    // un solo NaN ponía rms=NaN y devolvía -1 todo el frame).
+    // Pasada ⚠️nica: RMS + Max Value (ignora no-finitos como el vocal-gate;
+    // un solo NaN pon⚠️a rms=NaN y devolv�a -1 todo el frame).
     for (let i = 0; i < len; i++) {
       const v = buffer[i];
       if (!Number.isFinite(v)) continue;
@@ -123,7 +123,7 @@ class AudioProcessor {
     const maxOffset = Math.ceil(sampleRate / 60);    // 60 Hz
     const maxOff = Math.min(maxOffset, bufferSize / 2);
 
-    // Calcular la correlación de TODOS los offsets de una vez (y reutilizar
+    // Calcular la correlaciín de TODOS los offsets de una vez (y reutilizar
     // el buffer) para poder elegir el pico fundamental de forma informada.
     if (this._tempCorr.length < maxOff + 1) this._tempCorr = new Float32Array(maxOff + 1);
     const corrArr = this._tempCorr;
@@ -141,10 +141,10 @@ class AudioProcessor {
 
     if (bestOffset === -1 || bestCorrelation <= 0) return -1;
 
-    // FIX sub-octava: el pico del fundamental suele ser MÁS DÉBIL que el de
-    // sus armónicos, así que el offset ganador tiende a 2x/3x el periodo real
-    // (el punto cae una octava o más "hacia el suelo"). Preferimos el offset
-    // más temprano cuya correlación sea >= 90% de la máxima, si además forma
+    // FIX sub-octava: el pico del fundamental suele ser M�S D�BIL que el de
+    // sus arm�nicos, as� que el offset ganador tiende a 2x/3x el periodo real
+    // (el punto cae una octava o m�s "hacia el suelo"). Preferimos el offset
+    // m⚠️s temprano cuya correlaci⚠️n sea >= 90% de la m�xima, si adem⚠️s forma
     // un pico local. Si no hay candidato temprano fuerte, se conserva el mejor.
     let chosenOffset = bestOffset;
     for (let offset = minOffset; offset < bestOffset; offset++) {
@@ -160,10 +160,10 @@ class AudioProcessor {
     const chosenCorr = corrArr[chosenOffset];
 
     // FIX #17: OCTAVA ALTA EXIGENTE. El piso de ruido de un mic USB (espectro
-    // 1/f "rosa") produce una autocorrelación que decae monótonamente; su
+    // 1/f "rosa") produce una autocorrelaci🎤n que decae monñtonamente; su
     // pico cae casi siempre en el PRIMER lag (f ~ 1000 Hz, "B5") de forma
     // CONSTANTE de frame a frame — insostenible de filtrar solo en la app.
-    // Un tono/voz real (>630 Hz) vuelve a correlar fuerte en sus múltiplos
+    // Un tono/voz real (>630 Hz) vuelve a correlar fuerte en sus m⚠️ltiplos
     // (2x, 3x); el ruido rosa no (mide ~0.75/0.60 vs 0.90+ del tono real).
     // Se exige esa evidencia SOLO en esta octava alta; el resto del rango
     // (donde el ruido no correlaciona y la voz de karaoke vive) no se toca.
@@ -187,9 +187,9 @@ class AudioProcessor {
       }
 
       // FIX: el denominador era 2*(2*corr - cMinus - cPlus), que es el
-      // NEGATIVO del correcto: el desplazamiento se aplicaba al revés
-      // (alejaba el lag del pico real en vez de acercarlo). Fórmula estándar
-      // del vértice de la parábola (−1, cMinus), (0, corr), (+1, cPlus):
+      // NEGATIVO del correcto: el desplazamiento se aplicaba al rev�s
+      // (alejaba el lag del pico real en vez de acercarlo). F�rmula est�ndar
+      // del v�rtice de la par�bola (−1, cMinus), (0, corr), (+1, cPlus):
       // delta = (cMinus − cPlus) / (2*(cMinus − 2*corr + cPlus)).
       const denom = 2 * (cMinus - 2 * bestCorrelation + cPlus);
         if (denom !== 0 && isFinite(denom)) {
@@ -235,7 +235,7 @@ class AudioProcessor {
    */
   applyGain(buffer, gain = 1) {
     if (!buffer) throw new Error("Invalid buffer");
-    // Gain no-finito contaminaría todo el buffer: fallback a 1.
+    // Gain no-finito contaminar❌ todo el buffer: fallback a 1.
     const g = Number.isFinite(gain) ? gain : 1;
 
     const result = new Float32Array(buffer.length);
@@ -267,7 +267,7 @@ class AudioProcessor {
     const dt = 1 / sampleRate;
     const alpha = dt / (rc + dt);
 
-    // Un NaN a la entrada se propaga por recursión: sanear muestra a muestra.
+    // Un NaN a la entrada se propaga por recursiín: sanear muestra a muestra.
     result[0] = Number.isFinite(buffer[0]) ? buffer[0] : 0;
     for (let i = 1; i < buffer.length; i++) {
       const v = Number.isFinite(buffer[i]) ? buffer[i] : result[i - 1];
@@ -323,11 +323,11 @@ class AudioProcessor {
 
   /**
    * Codifica AudioBuffer channels (Float32Array[]) a WAV PCM16 en un ArrayBuffer.
-   * Estéreo si hay >= 2 canales, mono en caso contrario.
+   * Est⚠️reo si hay >= 2 canales, mono en caso contrario.
    */
   encodeWav(channels, sampleRate, numberOfChannels = (channels && channels.length) || 1) {
     if (!channels || !channels.length || !sampleRate || sampleRate <= 0) {
-      throw new Error("encodeWav requiere channels y sampleRate válidos.");
+      throw new Error("encodeWav requiere channels y sampleRate v❌idos.");
     }
 
     const requestedChannels = Math.max(1, numberOfChannels | 0);
@@ -337,7 +337,7 @@ class AudioProcessor {
     for (let c = 0; c < channels.length; c++) {
       const ch = channels[c];
       if (!(ch instanceof Float32Array) || ch.length === 0 || ch.byteLength === 0) {
-        throw new Error(`encodeWav: canal ${c} vacío o detached.`);
+        throw new Error(`encodeWav: canal ${c} vac❌ o detached.`);
       }
     }
     const numSamples = channels[0].length;
@@ -455,8 +455,8 @@ self.onmessage = function (event) {
 
       case "processChunks":
         result = processor.processAudioInChunks(data?.buffer, data?.chunkSize);
-        // processChunks devuelve array de Float32Arrays, no se puede transferir fácilmente el array padre
-        // pero los buffers internos sí son transferibles si el receptor lo espera.
+        // processChunks devuelve array de Float32Arrays, no se puede transferir f⚠️cilmente el array padre
+        // pero los buffers internos s⚠️ son transferibles si el receptor lo espera.
         // Por simplicidad y compatibilidad, enviamos normal.
         self.postMessage({ id, result, success: true });
         break;

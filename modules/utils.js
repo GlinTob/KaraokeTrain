@@ -4,14 +4,14 @@ export function $(id) {
 
 // safeAdd es idempotente por IDENTIDAD de handler (P5): un WeakMap por
 // elemento → Map<evento, Set<handler>>. Antes la clave era el texto de la
-// función (`handler.toString()`), así que dos handlers distintos con el mismo
+// funci📝n (`handler.toString()`), as� que dos handlers distintos con el mismo
 // cuerpo sobre el mismo elemento se descartaba el segundo en silencio.
 const _safeAddRegistrado = new WeakMap();
 
 export function safeAdd(id, event, handler) {
   const el = $(id);
   if (!el) {
-    console.warn(`⚠️ No se encontró el elemento con ID: ${id} para registrar el evento [${event}]`);
+    console.warn(`⚠️ No se encontr⚠️ el elemento con ID: ${id} para registrar el evento [${event}]`);
     return;
   }
   let porEvento = _safeAddRegistrado.get(el);
@@ -29,9 +29,9 @@ export function safeAdd(id, event, handler) {
   el.addEventListener(event, handler);
 }
 
-// Confirmación no bloqueante. Devuelve una Promise<boolean> y usa el mismo
+// Confirmaci⚠️n no bloqueante. Devuelve una Promise<boolean> y usa el mismo
 // lenguaje visual que el resto de la app (evita confirm() nativo, que congela
-// el hilo y en móvil se ve fuera de contexto).
+// el hilo y en m📝vil se ve fuera de contexto).
 let confirmDialogSeq = 0;
 
 export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cancelar", danger = false } = {}) {
@@ -61,7 +61,7 @@ export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cance
         close(false);
         return;
       }
-      // Enter solo actúa sobre el botón que tiene el foco. Antes confirmaba
+      // Enter solo act�a sobre el bot�n que tiene el foco. Antes confirmaba
       // siempre, aunque el foco estuviera en "Cancelar".
       if (e.key === "Enter") {
         if (document.activeElement === ok) {
@@ -73,7 +73,7 @@ export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cance
         }
         return;
       }
-      // Trampa de foco: Tab/Shift+Tab se quedan dentro del diálogo.
+      // Trampa de foco: Tab/Shift+Tab se quedan dentro del diílogo.
       if (e.key === "Tab") {
         e.preventDefault();
         const orden = [cancel, ok];
@@ -88,7 +88,7 @@ export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cance
     const close = (valor) => {
       document.removeEventListener("keydown", onKey);
       overlay.remove();
-      // Devolver el foco a quien abrió el diálogo (p. ej. el botón de borrar).
+      // Devolver el foco a quien abrií el diílogo (p. ej. el bot�n de borrar).
       if (previousFocus && typeof previousFocus.focus === "function" && document.contains(previousFocus)) {
         try { previousFocus.focus(); } catch (e) {}
       }

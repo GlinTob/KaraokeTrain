@@ -1,9 +1,9 @@
 ﻿import { $, toast, safeAdd } from "./utils.js?v=1";
 
 /**
- * Módulo de Configuración.
- * Gestiona preferencias locales, tema/escenario, micrófonos y avatares.
- * (Lógica base traída del repo antiguo y adaptada a la arquitectura actual.)
+ * M�dulo de Configuraciín.
+ * Gestiona preferencias locales, tema/escenario, micr�fonos y avatares.
+ * (L�gica base traáda del repo antiguo y adaptada a la arquitectura actual.)
  */
 
 // -------------------------------------------------------------------
@@ -30,8 +30,8 @@ function safeSetItem(key, value) {
 // CONSTANTES / ESTADO
 // -------------------------------------------------------------------
 const DEFAULT_MIC_GAIN = 100;
-export const MIC_SILENCE_THRESHOLD = 0.02;  // por debajo: silencio absoluto
-export const PITCH_RMS_THRESHOLD = 0.018;    // por debajo: no detectar pitch
+export const MIC_SILENCE_THRESHOLD = 0.008;  // por debajo: silencio absoluto
+export const PITCH_RMS_THRESHOLD = 0.006;    // por debajo: no detectar pitch
 export const MIC_NOISE_HIGH_THRESHOLD = 0.03; // por encima: ruido/fondo alto
 
 const DEFAULT_PENTAGRAM_TOLERANCE = 30; // cents
@@ -50,11 +50,11 @@ let activeAvatarUser = "P1";
 const deckIndex = {};
 
 // -------------------------------------------------------------------
-// AVATARES (traído del config antiguo)
+// AVATARES (traádo del config antiguo)
 // -------------------------------------------------------------------
 const AVATAR_CATEGORIES = {
   superheroes: {
-    name: "Superhéroes",
+    name: "Superh�roes",
     icon: "🦸",
     color: "#FF6B6B",
     characters: [
@@ -167,7 +167,7 @@ function showSaveNotification() {
     notif.classList.add("show");
     setTimeout(() => notif.classList.remove("show"), 2000);
   } else {
-    toast("Configuración guardada", "ok", 1400);
+    toast("Configuraciín guardada", "ok", 1400);
   }
 }
 
@@ -280,8 +280,17 @@ export function renderKaraokeThemeGrid() {
     card.setAttribute("aria-pressed", isActive ? "true" : "false");
     card.innerHTML = `
       <div class="theme-preview stage" style="background: ${stage.pv.fondo};">
-        <div class="pv-lyric" style="color: ${stage.pv.texto}; background: ${stage.pv.linea};">♪ La canción ♪</div>
-        <div class="pv-line-row" style="background: ${stage.pv.texto};"></div>
+        <div class="pv-sidebar">
+          <div class="pv-bar" style="background: ${stage.pv.texto};"></div>
+          <div class="pv-bar" style="background: ${stage.pv.linea};"></div>
+          <div class="pv-bar" style="background: ${stage.pv.texto};"></div>
+        </div>
+        <div class="pv-content">
+          <div class="pv-lyric" style="color: ${stage.pv.texto}; background: ${stage.pv.linea};">♪ La canciín ♪</div>
+          <div class="pv-line" style="background: ${stage.pv.texto};"></div>
+          <div class="pv-line short" style="background: ${stage.pv.linea};"></div>
+          <div class="pv-block" style="background: ${stage.pv.texto};"></div>
+        </div>
       </div>
       <div class="theme-card-name">${stage.name}</div>
       <span class="theme-card-check">${isActive ? "✓ Activo" : ""}</span>
@@ -302,7 +311,7 @@ export function inicializarEscenarioDesdeMemoria() {
 }
 
 // -------------------------------------------------------------------
-// API usada por otros módulos (compat)
+// API usada por otros m�dulos (compat)
 // -------------------------------------------------------------------
 export function getSelectedMicId(micNum = 1) {
   const select = $(micNum === 2 ? "mic2Select" : "mic1Select");
@@ -368,14 +377,14 @@ export function getMicCount() {
   return safeGetItem("karaokeTrain_micCount") === "2" ? "2" : "1";
 }
 
-// Dificultad de karaoke (pentagrama): la app actual usa una sola opción efectiva.
+// Dificultad de karaoke (pentagrama): la app actual usa una sola opciín efectiva.
 export function getPentagramDifficultyLevelLabel() {
-  return "Fácil (±3 semitonos)";
+  return "F�cil (�3 semitonos)";
 }
 
-// Dificultad del afinador: la app actual usa una sola opción efectiva.
+// Dificultad del afinador: la app actual usa una sola opciín efectiva.
 export function getDifficultyLevel() { return 1; }
-export function getDifficultyLevelLabel() { return "Medio (±30¢)"; }
+export function getDifficultyLevelLabel() { return "Medio (�30�)"; }
 
 export function saveSetting(key, element) {
   if (!element) return;
@@ -459,7 +468,7 @@ export async function loadAvailableMics() {
       if (!selectEl) return;
       selectEl.innerHTML = "";
       if (mics.length === 0) {
-        selectEl.innerHTML = `<option value="">No se detectaron micrófonos</option>`;
+        selectEl.innerHTML = `<option value="">No se detectaron micr�fonos</option>`;
         return;
       }
       mics.forEach((mic, index) => {
@@ -474,8 +483,8 @@ export async function loadAvailableMics() {
       }
     };
 
-    populateMicSelect($("mic1Select"), "karaokeTrain_mic1", "Micrófono");
-    populateMicSelect($("mic2Select"), "karaokeTrain_mic2", "Micrófono");
+    populateMicSelect($("mic1Select"), "karaokeTrain_mic1", "Micr�fono");
+    populateMicSelect($("mic2Select"), "karaokeTrain_mic2", "Micr�fono");
 
     const mic1Select = $("mic1Select");
     const mic2Select = $("mic2Select");
@@ -488,11 +497,11 @@ export async function loadAvailableMics() {
     }
   } catch (error) {
     if (mySeq !== loadMicsSeq) return;
-    console.error("Error al enumerar micrófonos:", error);
+    console.error("Error al enumerar micr�fonos:", error);
     const mic1Select = $("mic1Select");
     const mic2Select = $("mic2Select");
-    if (mic1Select) mic1Select.innerHTML = `<option value="">Error al detectar micrófonos</option>`;
-    if (mic2Select) mic2Select.innerHTML = `<option value="">Error al detectar micrófonos</option>`;
+    if (mic1Select) mic1Select.innerHTML = `<option value="">Error al detectar micr�fonos</option>`;
+    if (mic2Select) mic2Select.innerHTML = `<option value="">Error al detectar micr�fonos</option>`;
   } finally {
     if (btn && mySeq === loadMicsSeq) {
       btn.disabled = false;
@@ -511,7 +520,7 @@ export function saveMicSelection(micNumber) {
 
   const other = $(micNumber === 1 ? "mic2Select" : "mic1Select");
   if (other && other.value && other.value === select.value) {
-    toast("Mic 1 y Mic 2 usan el mismo dispositivo. El dúo necesita dos micrófonos distintos.", "warn", 3200);
+    toast("Mic 1 y Mic 2 usan el mismo dispositivo. El d�o necesita dos micr�fonos distintos.", "warn", 3200);
   }
   showSaveNotification();
 }
@@ -524,7 +533,7 @@ export async function testMicrophone(micNumber) {
   const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
   const select = $(selectId);
   if (!select?.value) {
-    toast("Selecciona un micrófono antes de probar.", "warn");
+    toast("Selecciona un micr�fono antes de probar.", "warn");
     return;
   }
 
@@ -587,7 +596,7 @@ export async function testMicrophone(micNumber) {
       st.animationId = requestAnimationFrame(tick);
     };
 
-    setMicStatus(micNumber, "Micrófono activo y sonando");
+    setMicStatus(micNumber, "Micr�fono activo y sonando");
     tick();
 
     st.timeoutId = setTimeout(() => {
@@ -602,10 +611,10 @@ export async function testMicrophone(micNumber) {
       try { await audioContext.close(); } catch (e) {}
     }
     if (mySeq !== micTestSeq[micNumber]) return;
-    clearMicTestState(micNumber);
+    clearMicTestState(micNum);
     setMicFill(micNumber, 0);
     setMicStatus(micNumber, "Error al acceder al mic");
-    toast("No se pudo acceder al micrófono. Revisa permisos o el dispositivo.", "error");
+    toast("No se pudo acceder al micr�fono. Revisa permisos o el dispositivo.", "error");
   }
 }
 // -------------------------------------------------------------------
@@ -883,7 +892,7 @@ function wireSettingsOnce() {
   window.addEventListener("pagehide", handleSettingsPageHide);
   window.addEventListener("storage", handleStorageSync);
 
-  // Mic count / gain sliders se cablean aquí por si initSettings se llama más de una vez.
+  // Mic count / gain sliders se cablean aquú por si initSettings se llama m�s de una vez.
   const micCountSel = $("micCount");
   if (micCountSel) {
     safeAdd("micCount", "change", (e) => {
@@ -911,7 +920,7 @@ function wireSettingsOnce() {
     });
   });
 
-  // Botones "Primeros pasos" / navegación declarativa.
+  // Botones "Primeros pasos" / navegaciín declarativa.
   document.querySelectorAll("[data-go]").forEach((btn) => {
     if (!(btn instanceof HTMLElement)) return;
     if (btn.dataset.goBound === "true") return;
@@ -941,7 +950,7 @@ export async function initSettings() {
   }
   toggleMic2Visibility();
 
-  // Sliders de ganancia (por si cambió en otra sesión antes de montar listeners).
+  // Sliders de ganancia (por si cambií en otra sesiín antes de montar listeners).
   [1, 2].forEach((micNum) => {
     const slider = $(`mic${micNum}Gain`);
     const valEl = $(`mic${micNum}GainVal`);
@@ -952,7 +961,7 @@ export async function initSettings() {
   try {
     await loadAvailableMics();
   } catch (e) {
-    console.warn("initSettings: no se pudo enumerar los micrófonos:", e);
+    console.warn("initSettings: no se pudo enumerar los micr�fonos:", e);
   }
 }
 
@@ -960,4 +969,3 @@ export function destroyConfig() {
   stopMicTest(1, { silent: true });
   stopMicTest(2, { silent: true });
 }
-

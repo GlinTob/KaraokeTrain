@@ -1,20 +1,20 @@
 // modules/karaoke-scoring.js
-// Evaluación PURA de afinación por frame (sin DOM ni estado de módulo).
+// Evaluaci🎤n PURA de afinaci🎤n por frame (sin DOM ni estado de m⚠️dulo).
 // Se usa en karaoke.js → accumulateScore() y se prueba con Node
 // (scripts/test-audio.mjs).
 
 /**
- * Evalúa una frecuencia detectada contra una nota MIDI objetivo con una
+ * Eval⚠️a una frecuencia detectada contra una nota MIDI objetivo con una
  * tolerancia expresada en CENTS (misma unidad que getPentagramTolerance()).
  *
- * No redondea la frecuencia a semitono entero: mide la desviación real en
- * cents respecto a la nota objetivo. Una frecuencia no válida (silencio,
+ * No redondea la frecuencia a semitono entero: mide la desviaci⚠️n real en
+ * cents respecto a la nota objetivo. Una frecuencia no v⚠️lida (silencio,
  * `freq <= 0`, `NaN`) o un objetivo sin MIDI finito devuelven `null` (no hay
- * evaluación de afinación).
+ * evaluaci⚠️n de afinaci🎤n).
  *
  * @param {number} freq Frecuencia detectada en Hz.
  * @param {number} targetMidi MIDI objetivo (p. ej. 69 = A4 = 440 Hz).
- * @param {number} tolCents Tolerancia en cents (p. ej. 30 = ±0,3 semitonos).
+ * @param {number} tolCents Tolerancia en cents (p. ej. 30 = ⚠️0,3 semitonos).
  * @returns {{ ok: boolean, centsDiff: number, userMidi: number } | null}
  */
 export function evaluatePitchFrame(freq, targetMidi, tolCents) {

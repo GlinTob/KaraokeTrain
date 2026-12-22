@@ -1,7 +1,7 @@
 import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
 
 /** 
- * MÃ“DULO BIBLIOTECA â€” Gestor de Almacenamiento Remoto, SincronizaciÃ³n Supabase y Cargas R2
+ * M📁“DULO BIBLIOTECA ✅” Gestor de Almacenamiento Remoto, Sincronizaciín Supabase y Cargas R2
  */
 
 let db = null;
@@ -12,13 +12,13 @@ let subidaManualEnCurso = false;
 let librarySearchText = "";
 let libraryCurrentFilter = "todos";
 let librarySearchTimer = null;
-// Turno de render: si dos renderLibrary se solapan (tecleo rÃ¡pido + red
+// Turno de render: si dos renderLibrary se solapan (tecleo r�pido + red
 // lenta), el viejo se descarta y no duplica la lista.
 let libraryRenderSeq = 0;
 
 // Columnas necesarias para pintar la Biblioteca y llenar los selectores.
 // Deja fuera lyrics/transcription/textoPlano, que son el 98 % del peso y solo
-// se necesitan al abrir o cantar un Ã­tem concreto.
+// se necesitan al abrir o cantar un �tem concreto.
 const LIBRARY_LIST_FIELDS = [
   "id", "name", "type", "file_path", "file_url", "mimeType", "date",
   "metadata", "isSincronizada", "isReadyKaraoke", "tapModeStyle"
@@ -26,7 +26,7 @@ const LIBRARY_LIST_FIELDS = [
 const LIBRARY_LIST_COLUMNS = LIBRARY_LIST_FIELDS.join(",");
 
 // Cache completo (incluye letras y transcripciones). Solo lo usan las
-// operaciones pesadas: reprocesar, backup, auditar y abrir un Ã­tem.
+// operaciones pesadas: reprocesar, backup, auditar y abrir un �tem.
 let libraryCache = null;
 let libraryCachePromise = null;
 let libraryFetchSeq = 0;
@@ -36,15 +36,15 @@ let libraryFetchSeq = 0;
 let libraryListCache = null;
 let libraryListPromise = null;
 let libraryListFetchSeq = 0;
-// ProyecciÃ³n del cache completo (sin campos pesados) para evitar re-mapear
+// Proyecciín del cache completo (sin campos pesados) para evitar re-mapear
 // en cada llamada a getLibraryListItemsFromSupabase().
 let libraryListProjectedCache = null;
 
 export function invalidateLibraryCache() {
   libraryCache = null;
   libraryCachePromise = null;
-  // Invalida tambiÃ©n las peticiones en vuelo: si una respuesta vieja llega
-  // despuÃ©s de una mutaciÃ³n, no debe volver a llenar el cache.
+  // Invalida tambiín las peticiones en vuelo: si una respuesta vieja llega
+  // despuús de una mutaciín, no debe volver a llenar el cache.
   libraryFetchSeq++;
 
   libraryListCache = null;
@@ -52,24 +52,24 @@ export function invalidateLibraryCache() {
   libraryListFetchSeq++;
   libraryListProjectedCache = null;
 
-  // Notificar a mÃ³dulos dependientes (karaoke, estudio, cambiar-tono) para
-  // que refresquen sus selectores sin necesidad de recargar la pestaÃ±a.
+  // Notificar a m�dulos dependientes (karaoke, estudio, cambiar-tono) para
+  // que refresquen sus selectores sin necesidad de recargar la pestaáa.
   try {
     window.dispatchEvent(new Event("libraryChanged"));
   } catch (e) {}
 }
 
-// Audio en reproducciÃ³n (solo uno a la vez en Biblioteca).
+// Audio en reproducciín (solo uno a la vez en Biblioteca).
 let libraryAudioPlayer = null;
 let libraryPlayingItemId = null;
-// H21: se eliminÃ³ la bandera `libraryStoppingIntencionalmente` â€” el handler
+// H21: se eliminñ la bandera `libraryStoppingIntencionalmente` ❌” el handler
 // "error" ahora usa identidad (`libraryAudioPlayer !== audio`) para ignorar el
 // error falso de vaciar el src (ver playLibraryItem).
 
 /**
  * Actualiza el estado disabled de los botones de audio (play/pausa/stop) en
  * el DOM, sin recargar toda la lista de la biblioteca. Solo toca los botones
- * de los Ã­tems con audio.
+ * de los �tems con audio.
  */
 function refreshAudioButtons() {
   const isPlaying = !!libraryAudioPlayer && !libraryAudioPlayer.paused;
@@ -88,7 +88,7 @@ function refreshAudioButtons() {
   });
 }
 
-// Normaliza para buscar sin importar mayÃºsculas ni tildes.
+// Normaliza para buscar sin importar may�sculas ni tildes.
 function normalizarBusqueda(texto) {
   return String(texto ?? "")
     .toLowerCase()
@@ -97,7 +97,7 @@ function normalizarBusqueda(texto) {
 }
 
 // Escapa texto para interpolar en innerHTML (nombres de archivo vienen del
-// usuario o de la nube y podrÃ­an inyectar HTML/JS).
+// usuario o de la nube y podr�an inyectar HTML/JS).
 export function escapeHTML(text) {
   return String(text ?? "")
     .replace(/&/g, "&amp;")
@@ -108,7 +108,7 @@ export function escapeHTML(text) {
 } 
 
 export function initBiblioteca() {
-  console.log("[biblioteca.js] Inicializado con Ã‰xito");
+  console.log("[biblioteca.js] Inicializado con 📁‰xito");
 
   const fileInput = $("libraryFileInput");
   const selectBtn = $("selectLibraryFileBtn");
@@ -170,8 +170,8 @@ export function initBiblioteca() {
     });
   }
 
-  // ðŸ§¹ Mantenimiento R2 (auditorÃ­a de huÃ©rfanos/duplicados): carga perezosa
-  // para no acoplar el mÃ³dulo principal y mantener el coste solo al entrar.
+  // ⚠️Ÿ�⚠️ Mantenimiento R2 (auditor�a de huúrfanos/duplicados): carga perezosa
+  // para no acoplar el m�dulo principal y mantener el coste solo al entrar.
   import("./mantenimiento-r2.js?v=3")
     .then((mod) => {
       if (typeof mod.initR2Maintenance === "function") mod.initR2Maintenance();
@@ -180,13 +180,13 @@ export function initBiblioteca() {
 }
 
 // ============================================
-// â˜ï¸ INTERACCIONES DIRECTAS CON SUPABASE Y R2
+// 📁˜📁️ INTERACCIONES DIRECTAS CON SUPABASE Y R2
 // ============================================ 
 
 export async function initSupabase() {
   if (typeof window.supabaseApp !== "undefined" || typeof window.getSupabaseClient === "function") {
-    // FIX #5: el arranque de la app YA no espera al retry de Supabase, asÃ­ que
-    // una acciÃ³n del usuario puede llegar antes de que el CDN (defer) cargue.
+    // FIX #5: el arranque de la app YA no espera al retry de Supabase, as� que
+    // una acciín del usuario puede llegar antes de que el CDN (defer) cargue.
     // Esperamos hasta 4 s antes de reventar con el error de "CDN no cargado".
     for (let i = 0; i < 40 && typeof window.supabase === "undefined"; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -195,14 +195,14 @@ export async function initSupabase() {
     console.log("Base de datos Supabase conectada en Biblioteca");
     return db;
   } else {
-    console.error("Error: No se encontrÃ³ la configuraciÃ³n de Supabase.");
+    console.error("Error: No se encontr� la configuraciín de Supabase.");
     throw new Error("Supabase configuration missing");
   }
 } 
 
 /**
  * Tabla COMPLETA (incluye lyrics, transcription y textoPlano). Reservada para
- * reprocesar, backups, auditorÃ­a y operaciones que necesitan el contenido.
+ * reprocesar, backups, auditor�a y operaciones que necesitan el contenido.
  * Para listar o llenar selectores usar getLibraryListItemsFromSupabase().
  */
 export async function getAllLibraryItemsFromSupabase() {
@@ -212,29 +212,29 @@ export async function getAllLibraryItemsFromSupabase() {
   if (libraryCache) return libraryCache;
 
   // Si ya hay una descarga en curso, todos los llamadores esperan la misma
-  // promesa (evita duplicar la peticiÃ³n al teclear rÃ¡pido o cambiar filtros).
+  // promesa (evita duplicar la peticiín al teclear r�pido o cambiar filtros).
   if (libraryCachePromise) return libraryCachePromise;
 
   const fetchSeq = ++libraryFetchSeq;
   const fetchPromise = (async () => {
     try {
-      // Sin tope: con mÃ¡s de 200 filas, el .range(0, 199) escondÃ­a los registros
-      // viejos en Biblioteca (pero sÃ­ salÃ­an en Karaoke, que no pagina). Se pagina.
+      // Sin tope: con m�s de 200 filas, el .range(0, 199) escond�a los registros
+      // viejos en Biblioteca (pero s� sal�an en Karaoke, que no pagina). Se pagina.
       const PAGE = 500;
       let desde = 0;
       let todos = [];
       for (;;) {
         const { data, error } = await db.from('library').select('*').order('date', { ascending: false }).range(desde, desde + PAGE - 1);
-        if (error) throw new Error(`âŒ Error al leer la Biblioteca: ${error.message}`);
+        if (error) throw new Error(`❌ Error al leer la Biblioteca: ${error.message}`);
         todos = todos.concat(data || []);
         if (!data || data.length < PAGE) break;
         desde += PAGE;
       }
-      // Solo la Ãºltima peticiÃ³n escribe el cache: una respuesta vieja que
-      // llegue tarde tras invalidar no debe pisar datos mÃ¡s recientes.
+      // Solo la �ltima peticiín escribe el cache: una respuesta vieja que
+      // llegue tarde tras invalidar no debe pisar datos m�s recientes.
       if (fetchSeq === libraryFetchSeq) {
         libraryCache = todos;
-        console.log(`âœ… Se recuperaron ${todos.length} elementos desde Supabase.`);
+        console.log(`📁œ… Se recuperaron ${todos.length} elementos desde Supabase.`);
       }
       return todos;
     } catch (error) {
@@ -255,7 +255,7 @@ function proyectarItemListaBiblioteca(item) {
   if (!item) return item;
   const salida = {};
   for (const campo of LIBRARY_LIST_FIELDS) salida[campo] = item[campo];
-  // audioBlob no viene de Supabase, pero puede existir en un Ã­tem ya cargado.
+  // audioBlob no viene de Supabase, pero puede existir en un �tem ya cargado.
   if (item.audioBlob !== undefined) salida.audioBlob = item.audioBlob;
   return salida;
 }
@@ -266,8 +266,8 @@ function proyectarListaBiblioteca(items) {
 
 /**
  * Lista ligera para pintar tarjetas y llenar selectores. No incluye lyrics,
- * transcription ni textoPlano: esos campos solo se piden al abrir un Ã­tem.
- * Si el cache completo ya estÃ¡ cargado, se proyecta desde ahÃ­ sin red.
+ * transcription ni textoPlano: esos campos solo se piden al abrir un �tem.
+ * Si el cache completo ya est� cargado, se proyecta desde ah� sin red.
  */
 export async function getLibraryListItemsFromSupabase() {
   if (!db) await initSupabase();
@@ -293,14 +293,14 @@ export async function getLibraryListItemsFromSupabase() {
           .select(LIBRARY_LIST_COLUMNS)
           .order('date', { ascending: false })
           .range(desde, desde + PAGE - 1);
-        if (error) throw new Error(`âŒ Error al leer la Biblioteca: ${error.message}`);
+        if (error) throw new Error(`❌ Error al leer la Biblioteca: ${error.message}`);
         todos = todos.concat(data || []);
         if (!data || data.length < PAGE) break;
         desde += PAGE;
       }
       if (fetchSeq === libraryListFetchSeq) {
         libraryListCache = todos;
-        console.log(`âœ… Se recuperaron ${todos.length} elementos (lista ligera) desde Supabase.`);
+        console.log(`✅… Se recuperaron ${todos.length} elementos (lista ligera) desde Supabase.`);
       }
       return todos;
     } catch (error) {
@@ -327,10 +327,10 @@ export async function updateLibraryItemsFromSupabase(id, changes) {
       .select(); 
 
     if (error) throw new Error(error.message);
-    if (!data || data.length === 0) throw new Error(`No se encontrÃ³ el Item con ID: ${id}`);
+    if (!data || data.length === 0) throw new Error(`No se encontr� el Item con ID: ${id}`);
 
     invalidateLibraryCache();
-    console.log("Registro actualizado con Ã‰xito en Supabase");
+    console.log("Registro actualizado con ❌xito en Supabase");
     return data[0];
 
   } catch (error) {
@@ -369,7 +369,7 @@ export async function insertLibraryItemInSupabase(payload = {}) {
 /**
  * Comprueba si otro registro de la biblioteca usa el mismo audio (mismo
  * file_path o file_url). Los karaokes creados en Estudio reutilizan el binario
- * de su pista, asÃ­ que borrar uno NO debe borrar el audio del otro.
+ * de su pista, as� que borrar uno NO debe borrar el audio del otro.
  */
 export async function tieneAudioCompartidoEnBiblioteca(id, item) {
   if (!db) await initSupabase();
@@ -383,7 +383,7 @@ export async function tieneAudioCompartidoEnBiblioteca(id, item) {
       .eq('file_path', r2Key)
       .neq('id', id)
       .limit(1);
-    if (error) throw new Error(`No se pudo comprobar si el audio estÃ¡ compartido: ${error.message}`);
+    if (error) throw new Error(`No se pudo comprobar si el audio est� compartido: ${error.message}`);
     if (data && data.length) return true;
   }
 
@@ -394,7 +394,7 @@ export async function tieneAudioCompartidoEnBiblioteca(id, item) {
       .eq('file_url', fileUrl)
       .neq('id', id)
       .limit(1);
-    if (error) throw new Error(`No se pudo comprobar si el audio estÃ¡ compartido: ${error.message}`);
+    if (error) throw new Error(`No se pudo comprobar si el audio est� compartido: ${error.message}`);
     if (data && data.length) return true;
   }
 
@@ -416,13 +416,13 @@ export async function deleteLibraryItemsFromSupabase(id) {
       return;
     }
 
-    // 1. Si otra fila usa el mismo audio (karaoke â†” pista), conservar el
-    // binario y borrar solo este registro. Si la comprobaciÃ³n falla, abortar
+    // 1. Si otra fila usa el mismo audio (karaoke 🎤†” pista), conservar el
+    // binario y borrar solo este registro. Si la comprobaciín falla, abortar
     // para no dejar a la otra fila sin audio.
     const compartido = await tieneAudioCompartidoEnBiblioteca(id, item);
     if (compartido) {
       const { error } = await db.from('library').delete().eq('id', id);
-      if (error) throw new Error(error.message + " (el audio compartido se conservÃ³)");
+      if (error) throw new Error(error.message + " (el audio compartido se conserv�)");
       invalidateLibraryCache();
       console.log(`Registro con ID ${id} eliminado. Audio compartido conservado en R2: ${r2Key}`);
       return;
@@ -430,7 +430,7 @@ export async function deleteLibraryItemsFromSupabase(id) {
 
     // 2. Sin otras referencias: borrar PRIMERO el registro en Supabase y
     // luego el binario en R2. Si falla R2, el registro ya se fue (es mejor
-    // tener un binario huÃ©rfano temporal que un registro que apunte a nada).
+    // tener un binario huúrfano temporal que un registro que apunte a nada).
     // Si falla Supabase, no tocamos R2 y se puede reintentar.
     const { error: dbErr } = await db.from('library').delete().eq('id', id);
     if (dbErr) throw new Error(dbErr.message);
@@ -467,16 +467,16 @@ function filtrarItemsPorTipo(items, type) {
 }
 
 /**
- * Ãtems de un tipo en forma de LISTA (sin lyrics/transcription/textoPlano).
+ * �tems de un tipo en forma de LISTA (sin lyrics/transcription/textoPlano).
  * Para el detalle completo usar getLibraryItemsByIdFromSupabase(id).
  */
 export async function getLibraryItemsByTypeFromSupabase(type) {
   if (!db) await initSupabase();
 
-  // Si la tabla completa o la lista ligera ya estÃ¡n en memoria, filtrar aquÃ­
-  // evita otra consulta a Supabase al cambiar de pestaÃ±a. El cache se invalida
-  // tras cualquier mutaciÃ³n. Se devuelve siempre forma de LISTA (sin letras ni
-  // transcripciones), aunque el cache completo estÃ© cargado.
+  // Si la tabla completa o la lista ligera ya est�n en memoria, filtrar aqu�
+  // evita otra consulta a Supabase al cambiar de pestaáa. El cache se invalida
+  // tras cualquier mutaciín. Se devuelve siempre forma de LISTA (sin letras ni
+  // transcripciones), aunque el cache completo est� cargado.
   const fuente = libraryCache ? proyectarListaBiblioteca(libraryCache) : libraryListCache;
   if (fuente) {
     const desdeCache = filtrarItemsPorTipo(fuente, type);
@@ -485,7 +485,7 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
   }
 
   try {
-    // âœ… PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
+    // ⚠️œ… PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
     // Los selectores solo necesitan columnas de lista, no letras ni transcripciones.
     // Se paginan en bloques de 500 para no traer miles de registros de golpe (M1).
     const PAGE = 500;
@@ -524,9 +524,9 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
 export async function getLibraryItemsByIdFromSupabase(id) {
   if (!db) await initSupabase();
 
-  // Si el cache COMPLETO ya estÃ¡ en memoria, el detalle tambiÃ©n estÃ¡ ahÃ­.
+  // Si el cache COMPLETO ya est� en memoria, el detalle tambiín est� ah�.
   // Si el ID no aparece (registro nuevo o cache invalidado), se consulta.
-  // El cache ligero no se usa aquÃ­: el detalle necesita letras/transcripciones.
+  // El cache ligero no se usa aqu�: el detalle necesita letras/transcripciones.
   if (id && libraryCache) {
     const cacheado = libraryCache.find((item) => item && String(item.id) === String(id));
     if (cacheado) return cacheado;
@@ -534,13 +534,13 @@ export async function getLibraryItemsByIdFromSupabase(id) {
 
   try {
     // maybeSingle (no single): si el ID ya fue borrado de la tabla, single()
-    // lanzaba "Cannot coerce the result to a single JSON object" y rompÃ­a la
+    // lanzaba "Cannot coerce the result to a single JSON object" y romp�a la
     // carga (p.ej. un karaoke que apuntaba a un track eliminado). maybeSingle
     // devuelve null y el llamador decide.
     const { data, error } = await db.from('library').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) {
-      console.warn(`getLibraryItemsByIdFromSupabase: no existe ningÃºn elemento con el ID ${id} (Â¿fue eliminado?).`);
+      console.warn(`getLibraryItemsByIdFromSupabase: no existe ning�n elemento con el ID ${id} (�fue eliminado?).`);
       return null;
     }
     return data;
@@ -552,19 +552,19 @@ export async function getLibraryItemsByIdFromSupabase(id) {
 
 export async function saveLibraryItemToSupabase({ name, type, blob, transcription = [], metadata = {} }) {
   if (!db) await initSupabase(); 
-  // FIX #25: guard explÃ­cito â€” si el script de Cloudflare Storage no cargÃ³
-  // (bloqueador, CDN caÃ­do), window.CloudflareStorage es undefined y el
-  // TypeError llegaba crudo al usuario. AquÃ­ lo interceptamos con mensaje claro.
+  // FIX #25: guard expl�cito ⚠️€” si el script de Cloudflare Storage no carg�
+  // (bloqueador, CDN caádo), window.CloudflareStorage es undefined y el
+  // TypeError llegaba crudo al usuario. Aquú lo interceptamos con mensaje claro.
   if (typeof window === 'undefined' || !window.CloudflareStorage) {
-    console.error("CloudflareStorage no estÃ¡ disponible (script no cargado o bloqueado).");
+    console.error("CloudflareStorage no est� disponible (script no cargado o bloqueado).");
     // BUG-B: lanzar (contrato original: devuelve la fila o lanza). Devolver
-    // { ok:false } hacÃ­a que saveToLibrary() lo tomara como Ã©xito.
-    throw new Error("El servicio de almacenamiento en la nube (Cloudflare R2) no estÃ¡ disponible. Recarga la pÃ¡gina o revisa la conexiÃ³n.");
+    // { ok:false } hac�a que saveToLibrary() lo tomara como �xito.
+    throw new Error("El servicio de almacenamiento en la nube (Cloudflare R2) no est� disponible. Recarga la p�gina o revisa la conexiín.");
   }
 
   const mimeType = blob.type || "application/octet-stream";
   
-  // 1. Obtener extensiÃ³n correcta basada en el MIME Type
+  // 1. Obtener extensiín correcta basada en el MIME Type
   const extension = mimeType.includes("wav") ? "wav" 
     : mimeType.includes("mpeg") || mimeType.includes("mp3") ? "mp3" 
     : mimeType.includes("webm") ? "webm" 
@@ -572,12 +572,12 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
     : mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a" 
     : "bin"; 
 
-  // 2. Quitar la extensiÃ³n original si el nombre ya la incluye (ej: "pista.mp3" -> "pista")
+  // 2. Quitar la extensiín original si el nombre ya la incluye (ej: "pista.mp3" -> "pista")
   let baseName = name;
   if (name.toLowerCase().endsWith(`.${extension}`)) {
     baseName = name.substring(0, name.length - (extension.length + 1));
   } else if (name.match(/\.[a-zA-Z0-9]{3,4}$/)) {
-    // Por si trae otra extensiÃ³n diferente (ej: .mpeg o .txt), se la removemos tambiÃ©n
+    // Por si trae otra extensiín diferente (ej: .mpeg o .txt), se la removemos tambiín
     baseName = name.substring(0, name.lastIndexOf('.'));
   }
 
@@ -585,10 +585,10 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
   let cleanName = baseName
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9_]/g, "_") // Reemplazar caracteres invÃ¡lidos por underscore
+    .replace(/[^a-zA-Z0-9_]/g, "_") // Reemplazar caracteres inv�lidos por underscore
     .replace(/_+/g, "_"); 
 
-  // 4. Unir el nombre limpio con la extensiÃ³n final una sola vez
+  // 4. Unir el nombre limpio con la extensiín final una sola vez
   const fileName = `${cleanName}.${extension}`;
   console.log(`Generando archivo seguro: ${fileName}`);
 
@@ -601,7 +601,7 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
     .from("library")
     .insert([
       {
-        name: baseName, // Guardamos el nombre limpio sin extensiÃ³n en la BD
+        name: baseName, // Guardamos el nombre limpio sin extensiín en la BD
         type,
         file_path: filePath,
         file_url: fileUrl,
@@ -624,9 +624,9 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
   }
 }
 
-// FIX #10: contrato explÃ­cito { ok, item, error }. Antes retornaba undefined
-// en fallo y el llamador (mezcla karaoke) mostraba "âœ… Guardado" igual, con el
-// botÃ³n clavado en deshabilitado.
+// FIX #10: contrato expl�cito { ok, item, error }. Antes retornaba undefined
+// en fallo y el llamador (mezcla karaoke) mostraba "❌… Guardado" igual, con el
+// bot�n clavado en deshabilitado.
 export async function saveToLibrary(blob, options = {}) {
   if (!blob) {
     console.error("No hay audio para guardar");
@@ -642,8 +642,8 @@ export async function saveToLibrary(blob, options = {}) {
       metadata: { textoPlano: options.textoPlano || null }
     }); 
 
-    // BUG-B: defensa extra â€” si el guardado devolviera { ok:false } o nada,
-    // no reportar Ã©xito ni dejar el botÃ³n del llamador deshabilitado.
+    // BUG-B: defensa extra ⚠️€” si el guardado devolviera { ok:false } o nada,
+    // no reportar �xito ni dejar el bot�n del llamador deshabilitado.
     if (!result || result.ok === false) {
       throw new Error(result?.error || "No se pudo guardar en la biblioteca.");
     }
@@ -662,7 +662,7 @@ export async function saveToLibrary(blob, options = {}) {
 } 
 
 // ============================================
-// ðŸŽ¨ RENDERIZADO DinÃ¡mico de la Interfaz
+// ❌Ž🎤 RENDERIZADO Dinñmico de la Interfaz
 // ============================================ 
 
 export async function renderLibrary(filter = "todos") {
@@ -683,17 +683,17 @@ export async function renderLibrary(filter = "todos") {
 
   try {
     const library = await getLibraryListItemsFromSupabase();
-    // Si arrancÃ³ otro render mientras esperÃ¡bamos la red, este ya es viejo:
+    // Si arranc� otro render mientras esper�bamos la red, este ya es viejo:
     // se descarta para no duplicar la lista.
     if (turno !== libraryRenderSeq) return;
-    // Limpiar aquÃ­ (no antes del fetch) para que un render viejo que termine
+    // Limpiar aquú (no antes del fetch) para que un render viejo que termine
     // tarde no agregue sus tarjetas sobre las del render nuevo.
     container.innerHTML = "";
 
-    // Mapa id â†’ item para delegaciÃ³n de eventos (sin consultas extra a Supabase)
+    // Mapa id 📁†’ item para delegaciín de eventos (sin consultas extra a Supabase)
     const itemMap = new Map();
     (library || []).forEach(it => itemMap.set(String(it.id), it));
-    // âœ… CORRECCIÃ“N DE FILTRO: Mapeamos los filtros visuales con los datos reales
+    // 📁œ… CORRECCI�“N DE FILTRO: Mapeamos los filtros visuales con los datos reales
     const filteredItems = library.filter(item => {
       if (filter === "todos") return true;
   
@@ -715,13 +715,13 @@ export async function renderLibrary(filter = "todos") {
       return item.type === filter;
     });
 
-    // ðŸ” Buscador por nombre (insensible a mayÃºsculas y tildes).
+    // 🎤Ÿ”⚠️ Buscador por nombre (insensible a may�sculas y tildes).
     const consulta = normalizarBusqueda(librarySearchText).trim();
     const searchedItems = consulta
       ? filteredItems.filter(item => normalizarBusqueda(item.name).includes(consulta))
       : filteredItems;
 
-    // âœ… CONTADOR: Refleja el nÃºmero de archivos segÃºn la carpeta activa
+    // 📁œ… CONTADOR: Refleja el nñmero de archivos seg�n la carpeta activa
     const countEl = document.getElementById("libraryCount");
     if (countEl) countEl.textContent = String(searchedItems.length);
 
@@ -733,24 +733,24 @@ export async function renderLibrary(filter = "todos") {
     
     searchedItems.forEach(item => {
       const div = document.createElement("div");
-      div.className = "library-item"; // Conserva tus estilos neÃ³n oscuros
+      div.className = "library-item"; // Conserva tus estilos neén oscuros
   
-      // 1. SelecciÃ³n visual del icono segÃºn el tipo de archivo
-      let iconoVisual = "ðŸŽµ";
+      // 1. Selecciín visual del icono seg�n el tipo de archivo
+      let iconoVisual = "⚠️ŸŽ📁";
       if (item.type === "letra" || item.type === "texto" || item.type === "texto_plano" || item.type === "ultrastar_txt") {
-        iconoVisual = "ðŸ“";
+        iconoVisual = "⚠️Ÿ“⚠️";
       } else if (item.type === "pista") {
-        iconoVisual = "ðŸŽ¸";
+        iconoVisual = "⚠️ŸŽ⚠️";
       } else if (item.type === "voz") {
-        iconoVisual = "ðŸŽ¤";
+        iconoVisual = "⚠️ŸŽ🎤";
       } else if (item.type === "grabacion" || item.type === "grabaciones") {
-        iconoVisual = "ðŸŽ™ï¸";
+        iconoVisual = "⚠️ŸŽ™️";
       } else if (item.type === "karaoke" || item.isSincronizada) {
-        iconoVisual = "ðŸŽ§";
+        iconoVisual = "⚠️ŸŽ�";
       }
 
-      // 2. âœ… COMPROBACIÃ“N CRÃTICA: Si el archivo ya estÃ¡ sincronizado por Taps, 
-      // preparamos el botÃ³n rosa de exportaciÃ³n al monitor de canto
+      // 2. �œ… COMPROBACI✅N CR�TICA: Si el archivo ya est� sincronizado por Taps, 
+      // preparamos el bot�n rosa de exportaciín al monitor de canto
       let botonCantarHTML = "";
         if (item.isSincronizada || item.type === "karaoke" || filter === "karaoke") {
           botonCantarHTML = `
@@ -764,10 +764,10 @@ export async function renderLibrary(filter = "todos") {
       const isPlaying = libraryPlayingItemId === item.id && !libraryAudioPlayer?.paused;
       const controlesAudioHTML = tieneAudio
         ? `
-          <button class="play-library-btn" data-id="${item.id}" title="Reproducir">â–¶</button>
-          <button class="pause-library-btn" data-id="${item.id}" title="Pausar" ${isPlaying ? "" : "disabled"}>â¸</button>
-          <button class="stop-library-btn" data-id="${item.id}" title="Detener" ${isPlaying ? "" : "disabled"}>â¹</button>
-          ${esGrabacion ? `<button class="download-library-btn" data-id="${item.id}" title="Descargar">â¬‡</button>` : ""}
+          <button class="play-library-btn" data-id="${item.id}" title="Reproducir">📁–📁</button>
+          <button class="pause-library-btn" data-id="${item.id}" title="Pausar" ${isPlaying ? "" : "disabled"}>⏸</button>
+          <button class="stop-library-btn" data-id="${item.id}" title="Detener" ${isPlaying ? "" : "disabled"}>⏹</button>
+          ${esGrabacion ? `<button class="download-library-btn" data-id="${item.id}" title="Descargar">✅</button>` : ""}
         `
         : "";
 
@@ -779,25 +779,25 @@ export async function renderLibrary(filter = "todos") {
         <div class="item-actions">
           ${botonCantarHTML}
           ${controlesAudioHTML}
-          <button class="delete-library-btn" data-id="${item.id}" title="Eliminar">ðŸ—‘</button>
+          <button class="delete-library-btn" data-id="${item.id}" title="Eliminar">🎤Ÿ—‘</button>
         </div>
       `;
 
-      // (el clic de "Cantar" se maneja por delegaciÃ³n al final de renderLibrary)
+      // (el clic de "Cantar" se maneja por delegaciín al final de renderLibrary)
 
-      // âœ… NUEVO: BotÃ³n Reproducir para Ã­tems con audio (grabaciones, pistas, voces, etc.)
+      // 🎤œ… NUEVO: Bot�n Reproducir para �tems con audio (grabaciones, pistas, voces, etc.)
       if (tieneAudio) {
-        // (los clics de audio se manejan por delegaciÃ³n al final de renderLibrary)
+        // (los clics de audio se manejan por delegaciín al final de renderLibrary)
       }
 
       container.appendChild(div);
     });
 
-    // Volver a enlazar los eventos de eliminaciÃ³n a los nuevos botones creados
+    // Volver a enlazar los eventos de eliminaciín a los nuevos botones creados
     asignarEventosBiblioteca(filter);
 
-    // DelegaciÃ³n de eventos en el contenedor (Ãºnico listener, lee data-id).
-    // Se aÃ±ade una sola vez: innerHTML no elimina listeners del contenedor padre.
+    // Delegaciín de eventos en el contenedor (�nico listener, lee data-id).
+    // Se aáade una sola vez: innerHTML no elimina listeners del contenedor padre.
     if (!container.__libDelegated) {
       container.addEventListener("click", async (e) => {
         const btn = e.target.closest("button[data-id]");
@@ -835,7 +835,7 @@ export function asignarEventosBiblioteca(filter) {
     btn.removeEventListener("click", btn._handler);
     btn._handler = async () => {
       const ok = await confirmDialog(
-        "Â¿Seguro que quieres eliminar este archivo?\n\nSi ningÃºn otro elemento usa el mismo audio, tambiÃ©n se borrarÃ¡ de R2.",
+        "�Seguro que quieres eliminar este archivo?\n\nSi ning�n otro elemento usa el mismo audio, tambiín se borrar� de R2.",
         { okText: "Eliminar", cancelText: "Cancelar", danger: true }
       );
       if (ok) {
@@ -854,12 +854,12 @@ export async function deleteLibraryItem(id, currentFilter = 'todos') {
     console.log(`Archivo ${id} eliminado correctamente.`);
   } catch (error) {
     console.error("Error al eliminar:", error);
-    toast("No se pudo eliminar el archivo: " + (error?.message || "intÃ©ntalo de nuevo."), "error");
+    toast("No se pudo eliminar el archivo: " + (error?.message || "int�ntalo de nuevo."), "error");
   }
 }
 
 /**
- * Reproduce el audio de un Ã­tem de la biblioteca (grabaciÃ³n, pista, voz, etc.).
+ * Reproduce el audio de un �tem de la biblioteca (grabaciín, pista, voz, etc.).
  * Usa file_url o file_path; si es un blob, crea una URL de objeto.
  * Solo se reproduce uno a la vez: si hay otro sonando, se detiene primero.
  */
@@ -871,7 +871,7 @@ export async function playLibraryItem(item) {
   }
   try {
     // Si hay otro audio sonando, lo detenemos antes de iniciar este.
-    // H21: sin bandera â€” el handler "error" del viejo se ignora por identidad.
+    // H21: sin bandera ❌” el handler "error" del viejo se ignora por identidad.
     if (libraryAudioPlayer) {
       libraryAudioPlayer.pause();
       libraryAudioPlayer.src = "";
@@ -884,23 +884,23 @@ export async function playLibraryItem(item) {
     libraryPlayingItemId = item.id;
 
     audio.addEventListener("ended", () => {
-      // M4: identidad â€” el "ended" TARDÃO de una preview vieja no debe apagar
+      // M4: identidad ⚠️€” el "ended" TARD�O de una preview vieja no debe apagar
       // el reproductor nuevo (dejaba libraryAudioPlayer en null con otro sonando).
       if (libraryAudioPlayer !== audio) return;
       libraryAudioPlayer = null;
       libraryPlayingItemId = null;
-      // Solo al terminar por sÃ­ solo refrescamos para deshabilitar pausa/stop.
+      // Solo al terminar por s� solo refrescamos para deshabilitar pausa/stop.
       refreshAudioButtons();
     });
 
     audio.addEventListener("error", (err) => {
       // H21: identidad en vez de bandera `libraryStoppingIntencionalmente`.
-      // Al detener, libraryAudioPlayer ya es null/otro â†’ el "error" falso que
+      // Al detener, libraryAudioPlayer ya es null/otro ❌’ el "error" falso que
       // dispara el navegador al vaciar el src se ignora SOLO. Y un error REAL
-      // del reproductor vigente sÃ­ se muestra (antes la bandera podÃ­a quedar
+      // del reproductor vigente s� se muestra (antes la bandera pod�a quedar
       // en true y tragarse el siguiente fallo real, sin toast).
       if (libraryAudioPlayer !== audio) return;
-      console.error("Error de reproducciÃ³n:", err);
+      console.error("Error de reproducciín:", err);
       libraryAudioPlayer = null;
       libraryPlayingItemId = null;
       toast("Error al reproducir el audio.", "error");
@@ -912,14 +912,14 @@ export async function playLibraryItem(item) {
     refreshAudioButtons();
   } catch (err) {
     console.error("Error reproduciendo audio:", err);
-    toast("No se pudo reproducir el audio: " + (err?.message || "intÃ©ntalo de nuevo."), "error");
+    toast("No se pudo reproducir el audio: " + (err?.message || "int�ntalo de nuevo."), "error");
   }
 }
 
 /**
  * V2: pausa la preview en SILENCIO al salir del tab Biblioteca (cleanupTab).
- * A diferencia de pauseLibraryAudio(), no toasts: es limpieza automÃ¡tica, no
- * una acciÃ³n del usuario. No vacÃ­a el src (no dispara eventos "error").
+ * A diferencia de pauseLibraryAudio(), no toasts: es limpieza autom�tica, no
+ * una acciín del usuario. No vac�a el src (no dispara eventos "error").
  */
 export function pauseLibraryPreviews() {
   if (!libraryAudioPlayer) return;
@@ -928,8 +928,8 @@ export function pauseLibraryPreviews() {
 }
 
 /**
- * Cancela un temporizador de bÃºsqueda pendiente (debounce) para evitar
- * renderLibrary() tras cambiar de pestaÃ±a antes de que termine el debounce.
+ * Cancela un temporizador de b�squeda pendiente (debounce) para evitar
+ * renderLibrary() tras cambiar de pestaáa antes de que termine el debounce.
  */
 export function cancelPendingSearch() {
   clearTimeout(librarySearchTimer);
@@ -937,11 +937,11 @@ export function cancelPendingSearch() {
 }
 
 /**
- * Pausa el audio actualmente en reproducciÃ³n en Biblioteca.
+ * Pausa el audio actualmente en reproducciín en Biblioteca.
  */
 export function pauseLibraryAudio() {
   if (!libraryAudioPlayer) {
-    toast("No hay audio reproduciÃ©ndose.", "info");
+    toast("No hay audio reproduciíndose.", "info");
     return;
   }
   libraryAudioPlayer.pause();
@@ -950,15 +950,15 @@ export function pauseLibraryAudio() {
 }
 
 /**
- * Detiene el audio actualmente en reproducciÃ³n en Biblioteca.
+ * Detiene el audio actualmente en reproducciín en Biblioteca.
  */
 export function stopLibraryAudio() {
   if (!libraryAudioPlayer) {
-    toast("No hay audio reproduciÃ©ndose.", "info");
+    toast("No hay audio reproduciíndose.", "info");
     return;
   }
-  // H21: sin bandera â€” al poner libraryAudioPlayer = null, el "error" falso
-  // del src vacÃ­o se ignora por identidad en el handler.
+  // H21: sin bandera ❌” al poner libraryAudioPlayer = null, el "error" falso
+  // del src vac�o se ignora por identidad en el handler.
   libraryAudioPlayer.pause();
   libraryAudioPlayer.src = "";
   libraryAudioPlayer = null;
@@ -968,7 +968,7 @@ export function stopLibraryAudio() {
 }
 
 /**
- * Descarga el audio de un Ã­tem de la biblioteca (solo grabaciones).
+ * Descarga el audio de un �tem de la biblioteca (solo grabaciones).
  * Crea un enlace temporal y simula un clic para iniciar la descarga del navegador.
  */
 export function downloadLibraryItem(item) {
@@ -987,7 +987,7 @@ export function downloadLibraryItem(item) {
     console.log(`[Biblioteca] Descargando: ${item.name}`);
   } catch (err) {
     console.error("Error descargando audio:", err);
-    toast("No se pudo descargar el archivo: " + (err?.message || "intÃ©ntalo de nuevo."), "error");
+    toast("No se pudo descargar el archivo: " + (err?.message || "int�ntalo de nuevo."), "error");
   }
 }
 
@@ -1004,24 +1004,24 @@ export async function saveManualFileToLibrary() {
     return;
   }
 
-  // âœ… CORRECCIÃ“N 1: Homologar los tipos de texto para que coincidan con la validaciÃ³n
+  // ⚠️œ… CORRECCI📝“N 1: Homologar los tipos de texto para que coincidan con la validaciín
   const validation = validateFilesForUpload(files, type);
   if (!validation.valid) {
-    toast("âš ï¸ " + validation.error, "warn");
+    toast("�š❌ " + validation.error, "warn");
     return;
   }
 
-  // BUG-H: guarda de reentrada â€” si ya hay una subida en curso, ignorar el clic.
+  // BUG-H: guarda de reentrada ❌” si ya hay una subida en curso, ignorar el clic.
   if (subidaManualEnCurso) return;
 
   if (!window.CloudflareStorage?.getCloudflareConfig) {
-    showStatus("Cloudflare R2 no estÃ¡ disponible. El script de almacenamiento no cargÃ³; recarga la pÃ¡gina o revisa la conexiÃ³n.", "error");
+    showStatus("Cloudflare R2 no est� disponible. El script de almacenamiento no carg�; recarga la p�gina o revisa la conexiín.", "error");
     return;
   }
 
   const r2Config = window.CloudflareStorage.getCloudflareConfig();
   if (!r2Config) {
-    showStatus("Cloudflare R2 no estÃ¡ configurado en el servidor. Contacta al administrador.", "error");
+    showStatus("Cloudflare R2 no est� configurado en el servidor. Contacta al administrador.", "error");
     return;
   }
 
@@ -1030,20 +1030,20 @@ export async function saveManualFileToLibrary() {
   const saveBtn = $("saveLibraryFileBtn");
   const clearBtn = $("clearUploadBtn");
 
-  // BUG-H: marcar en curso y bloquear el botÃ³n ANTES de cualquier await (el
-  // import perezoso de estudio.js ya no cede el hilo con el botÃ³n activo).
+  // BUG-H: marcar en curso y bloquear el bot�n ANTES de cualquier await (el
+  // import perezoso de estudio.js ya no cede el hilo con el bot�n activo).
   subidaManualEnCurso = true;
   if (uploadProgressContainer) uploadProgressContainer.style.display = "block";
   const textoBotonOriginal = saveBtn ? saveBtn.textContent : "";
   if (saveBtn) {
     saveBtn.disabled = true;
-    saveBtn.textContent = "â³ Subiendo... no cierres la pÃ¡gina";
+    saveBtn.textContent = "⏳Subiendo... no cierres la p�gina";
   }
   // BUG-H: no ofrecer "Limpiar" mientras sube (re-habilitaba Guardar a mitad).
   if (clearBtn) clearBtn.style.display = "none";
-  showStatus("â³ Enviando archivos a la nube, puede tardar con archivos grandes...", "info");
+  showStatus("⏳Enviando archivos a la nube, puede tardar con archivos grandes...", "info");
 
-  // CronÃ³metro visible: demuestra que sigue trabajando aunque la red vaya lenta.
+  // Cronñmetro visible: demuestra que sigue trabajando aunque la red vaya lenta.
   const inicioSubida = Date.now();
   const temporizador = setInterval(() => {
     const s = Math.round((Date.now() - inicioSubida) / 1000);
@@ -1055,7 +1055,7 @@ export async function saveManualFileToLibrary() {
 
   try {
     // Pre-cargar estudio.js para exponer segmentarTextoPlano en window (sin
-    // dependencia circular). BUG-H: dentro del try y tras bloquear el botÃ³n,
+    // dependencia circular). BUG-H: dentro del try y tras bloquear el bot�n,
     // para que el finally siempre lo re-habilite si algo falla.
     try {
       if (typeof window.segmentarTextoPlano !== "function") {
@@ -1071,8 +1071,8 @@ export async function saveManualFileToLibrary() {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const tamMB = (file.size / 1024 / 1024).toFixed(1);
-      const base = `â³ Subiendo ${i + 1}/${totalFiles}: ${file.name} (${tamMB} MB)`;
-      // âœ… CORRECCIÃ“N 2: Pasar el Ã­ndice 'i' para evitar conflictos de ID duplicados
+      const base = `⏳Subiendo ${i + 1}/${totalFiles}: ${file.name} (${tamMB} MB)`;
+      // �œ… CORRECCI�“N 2: Pasar el �ndice 'i' para evitar conflictos de ID duplicados
       updateUploadProgress(uploadedCount, totalFiles, base);
       const text = document.getElementById("uploadProgressText");
       if (text) {
@@ -1109,17 +1109,17 @@ export async function saveManualFileToLibrary() {
         }
 
         // La subida manual inserta directo en Supabase (cloudflare-storage.js),
-        // sin pasar por las funciones de mutaciÃ³n de este mÃ³dulo: invalidar
-        // para que autoLoadSelectedInEstudio y el render final vean el Ã­tem.
+        // sin pasar por las funciones de mutaciín de este m�dulo: invalidar
+        // para que autoLoadSelectedInEstudio y el render final vean el �tem.
         invalidateLibraryCache();
         updateFileStatus(file.name, "success", "", i);
         uploadedCount++;
         setBarraIndeterminada(false);
         const textOk = document.getElementById("uploadProgressText");
         if (textOk) textOk.dataset.subiendo = "0";
-        updateUploadProgress(uploadedCount, totalFiles, `âœ… ${uploadedCount}/${totalFiles} enviados`);
+        updateUploadProgress(uploadedCount, totalFiles, `�œ… ${uploadedCount}/${totalFiles} enviados`);
 
-        // ðŸ”„ AUTO-CARGA EN ESTUDIO: refrescar y cargar el Ã­tem reciÃ©n guardado
+        // ✅”„ AUTO-CARGA EN ESTUDIO: refrescar y cargar el �tem reciín guardado
         try {
           const estudio = await import("./estudio.js?v=15");
           if (typeof estudio.autoLoadSelectedInEstudio === "function") {
@@ -1136,25 +1136,25 @@ export async function saveManualFileToLibrary() {
         setBarraIndeterminada(false);
         const textErr = document.getElementById("uploadProgressText");
         if (textErr) textErr.dataset.subiendo = "0";
-        updateUploadProgress(uploadedCount, totalFiles, `âš ï¸ FallÃ³ ${file.name}, sigo con el siguiente...`);
+        updateUploadProgress(uploadedCount, totalFiles, `�š❌ Fall� ${file.name}, sigo con el siguiente...`);
       }
     }
 
     setBarraIndeterminada(false);
     const textFin = document.getElementById("uploadProgressText");
     if (textFin) textFin.dataset.subiendo = "0";
-    updateUploadProgress(uploadedCount, totalFiles, "âœ… Completado");
+    updateUploadProgress(uploadedCount, totalFiles, "✅… Completado");
     await renderLibrary("todos");
 
     if (uploadedCount > 0) {
-      showStatus(`âœ… ${uploadedCount}/${totalFiles} archivo(s) guardado(s) correctamente`, "success");
+      showStatus(`✅… ${uploadedCount}/${totalFiles} archivo(s) guardado(s) correctamente`, "success");
     }
     if (uploadedCount < totalFiles) {
-      showStatus(`âš ï¸ ${totalFiles - uploadedCount} archivo(s) fallaron`, "warning");
+      showStatus(`�š❌ ${totalFiles - uploadedCount} archivo(s) fallaron`, "warning");
     }
   } catch (error) {
     console.error("Error general:", error);
-    showStatus("âŒ Error: " + error.message, "error");
+    showStatus("❌ Error: " + error.message, "error");
   } finally {
     subidaManualEnCurso = false;
     clearInterval(temporizador);
@@ -1179,15 +1179,15 @@ function validateFilesForUpload(files, type) {
   const audioTypes = ["audio/mpeg", "audio/wav", "audio/ogg", "audio/webm", "audio/mp4", "audio/m4a", "audio/mp3", "audio/x-wav"];
   const textTypes = ["text/plain"];
   // Tope alineado con el Worker (cloudflare-worker.js rechaza con 413 a
-  // partir de 100 MB): validar aquÃ­ para no hacer esperar la subida.
+  // partir de 100 MB): validar aquú para no hacer esperar la subida.
   const maxSize = 100 * 1024 * 1024; // 100 MB
 
   for (const file of files) {
-    // 1. Validar tamaÃ±o mÃ¡ximo
+    // 1. Validar tamaáo m�ximo
     if (file.size > maxSize) {
       return {
         valid: false,
-        error: `${file.name}: excede 100 MB (lÃ­mite de subida)`
+        error: `${file.name}: excede 100 MB (l�mite de subida)`
       };
     }
 
@@ -1275,14 +1275,14 @@ function handleFileSelection(e) {
 }
 
 // ============================================
-// ðŸ“Š COMPONENTES DE SEGUIMIENTO DE PROGRESO
+// �Ÿ“Š COMPONENTES DE SEGUIMIENTO DE PROGRESO
 // ============================================ 
 
 export function addFileToUploadList(container, fileName, status, index = 0) {
-  // Nota: Esta funciÃ³n ya no duplica elementos porque handleFileSelection limpia el contenedor al inicio
+  // Nota: Esta funciín ya no duplica elementos porque handleFileSelection limpia el contenedor al inicio
   if (!container) return;
   
-  // Si por alguna razÃ³n el elemento no existe en la vista previa previa, lo aÃ±ade de respaldo
+  // Si por alguna raz�n el elemento no existe en la vista previa previa, lo aáade de respaldo
   const existingEl = document.getElementById(`file-${index}-${fileName.replace(/[^a-zA-Z0-9]/g, "-")}`);
   if (!existingEl) {
     const div = document.createElement("div");
@@ -1302,9 +1302,9 @@ export function updateFileStatus(fileName, status, errorMsg = "", index = 0) {
     const statusEl = el.querySelector(".file-status");
     if (statusEl) {
       statusEl.className = "file-status status-" + status;
-      if (status === "success") statusEl.textContent = "âœ… Listo";
-      else if (status === "error") statusEl.textContent = "âš ï¸" + errorMsg;
-      else if (status === "uploading") statusEl.textContent = "â³ Subiendo...";
+      if (status === "success") statusEl.textContent = "❌… Listo";
+      else if (status === "error") statusEl.textContent = "❌❌" + errorMsg;
+      else if (status === "uploading") statusEl.textContent = "⏳Subiendo...";
       else statusEl.textContent = "Pendiente";
     }
   }
@@ -1334,7 +1334,7 @@ export function showStatus(message, type) {
     el.style.display = "block";
   }
 
-  // âœ… Auto-ocultar la confirmaciÃ³n de Ã©xito tras unos segundos
+  // ⚠️œ… Auto-ocultar la confirmaciín de �xito tras unos segundos
   clearTimeout(window.__uploadStatusTimer);
   if (type === "success") {
     window.__uploadStatusTimer = setTimeout(() => {
@@ -1355,30 +1355,30 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
       toast("Este karaoke no tiene audio.", "warn");
       return;
     }
-    // Flujo central de carga (no rÃ©plica manual): resuelve letra, tiempos
+    // Flujo central de carga (no r�plica manual): resuelve letra, tiempos
     // (re-timing en loadedmetadata), selector y dataset en un solo lugar.
     const { loadKaraokeSong } = await import("./karaoke.js?v=33");
     await loadKaraokeSong(karaokeItem.id);
-    // Marcar como ya cargado: entrar al tab recargarÃ­a el mismo tema por red.
+    // Marcar como ya cargado: entrar al tab recargar�a el mismo tema por red.
     const track = document.getElementById("karaokeTrack");
     if (track) track.dataset.loadedId = String(karaokeItem.id);
     const select = document.getElementById("karaokeTrackSelect");
     if (select) select.value = String(karaokeItem.id);
 
-    // window.showTab evita importar ../script.js pelado (duplicarÃ­a el
-    // mÃ³dulo y sus listeners de DOMContentLoaded).
+    // window.showTab evita importar ../script.js pelado (duplicar�a el
+    // m�dulo y sus listeners de DOMContentLoaded).
     if (typeof window.showTab === "function") window.showTab("karaoke");
   } catch (error) {
     console.error("Error al transferir datos al monitor:", error);
-    // M10: el usuario merecÃ­a saber por quÃ© no cambiÃ³ de pestaÃ±a (antes solo
-    // salÃ­a un error silencioso en consola).
-    toast("âŒ No se pudo enviar al monitor karaoke: " + (error?.message || "error desconocido"), "error");
+    // M10: el usuario merec�a saber por quú no cambií de pestaáa (antes solo
+    // sal�a un error silencioso en consola).
+    toast("❌ No se pudo enviar al monitor karaoke: " + (error?.message || "error desconocido"), "error");
   }
 }
 export function clearUploadSelection() {
   // BUG-H: nunca reiniciar la UI ni re-habilitar "Guardar" a mitad de subida.
   if (subidaManualEnCurso) {
-    toast("â³ Espera a que termine la subida antes de limpiar.", "warn");
+    toast("⏳Espera a que termine la subida antes de limpiar.", "warn");
     return;
   }
   const fileInput = document.getElementById("libraryFileInput");
@@ -1402,7 +1402,7 @@ export function clearUploadSelection() {
   if (uploadProgressText) uploadProgressText.textContent = "";
   if (uploadOptions) uploadOptions.style.display = "none";
   if (typeSelect) typeSelect.value = "pista";
-  if (chosenText) chosenText.textContent = "NingÃºn archivo seleccionado";
+  if (chosenText) chosenText.textContent = "Ning�n archivo seleccionado";
 
   if (statusEl) {
     statusEl.style.display = "none";
@@ -1410,7 +1410,7 @@ export function clearUploadSelection() {
     statusEl.textContent = "";
   }
 
-  console.log("ðŸ§¼ Interfaz de carga reiniciada de forma segura.");
+  console.log("�Ÿ�⏳Interfaz de carga reiniciada de forma segura.");
 }
 
 

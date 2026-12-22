@@ -3,7 +3,7 @@ import { $, toast, safeAdd } from './utils.js?v=1';
 import { getSelectedMicId } from './config.js?v=14';
 
 /**
- * AFINADOR VOCAL — eje vertical fijo, punto neón, chispas, explosión y ondas
+ * AFINADOR VOCAL — eje vertical fijo, punto ne🎤n, chispas, explosi🎤n y ondas
  */
 
 const state = {
@@ -12,37 +12,37 @@ const state = {
 
 let afinadorVisual = null;
 let pitchLoopTimeout = null;
-let pitchLoopRetries = 0; // M4: tope de reintentos si el worker está terminado
+let pitchLoopRetries = 0; // M4: tope de reintentos si el worker est🔊 terminado
 let audioContext = null;
 let analyser = null;
 let stream = null;
 let recordingSession = 0;
 // T1: guard de reentrada del arranque (evita que dos startAfinador() se
-// pisen: stream/contexto compartidos → stream huérfano con LED encendido).
+// pisen: stream/contexto compartidos → stream hu⚠️rfano con LED encendido).
 let afinadorStartInFlight = false;
 // FIX #12: pitchBuffer ahora se crea dentro de startAfinador() para que cada
-// sesión tenga su propio buffer y no haya riesgo de race conditions si se
-// invocara el afinador dos veces (defensivo). El módulo solo mantiene la
+// sesi⚠️n tenga su propio buffer y no haya riesgo de race conditions si se
+// invocara el afinador dos veces (defensivo). El m🎤dulo solo mantiene la
 // referencia de cleanup.
 
 // FIX #17: puerta de sostenimiento. El detector es "crudo": con ruido
 // ambiente puede devolver un pitch falso en frames sueltos. No mostramos
-// nada hasta tener N frames dentro de ±6% del PRIMER valor del run (la voz
-// se queda cerca del ancla; el ruido se aleja y reinicia). Además, una nota
-// confirmada sobrevive a vacíos cortos (respiro) pero se oculta en cuanto un
+// nada hasta tener N frames dentro de ⚠️6% del PRIMER valor del run (la voz
+// se queda cerca del ancla; el ruido se aleja y reinicia). Adem⚠️s, una nota
+// confirmada sobrevive a vac⚠️os cortos (respiro) pero se oculta en cuanto un
 // frame entra con un pitch distinto (no mostrar la nota obsoleta).
 const PITCH_SUSTAIN = {
   requiredHits: 5,  // frames del mismo run (ancla) para CONFIRMAR la nota
-  maxHoldMisses: 4, // vacíos permitidos (≈ 100-200 ms) antes de limpiar
-  tolerance: 0.06   // ±6 % (~1 semitono) vs. el ancla del run
+  maxHoldMisses: 4, // vac⚠️os permitidos (≈ 100-200 ms) antes de limpiar
+  tolerance: 0.06   // ⚠️6 % (~1 semitono) vs. el ancla del run
 };
 
 let sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
 
 // P15: pool round-robin de buffers de frame (2048 muestras, el fftSize del
-// analizador). Evita asignar ~8 KB por frame (~30 Hz) en cada iteración del
-// bucle de detección. El worker recibe una copia estructurada porque
-// detectPitch() no transfiere el buffer, así que cada slot puede reutilizarse.
+// analizador). Evita asignar ~8 KB por frame (~30 Hz) en cada iteraciín del
+// bucle de detecci⚠️n. El worker recibe una copia estructurada porque
+// detectPitch() no transfiere el buffer, as⚠️ que cada slot puede reutilizarse.
 const PITCH_FRAME_POOL_SIZE = 4;
 const pitchFramePool = Array.from(
   { length: PITCH_FRAME_POOL_SIZE },
@@ -51,7 +51,7 @@ const pitchFramePool = Array.from(
 let pitchFramePoolIndex = 0;
 
 // Filtro de paso-alto (high-pass) para eliminar ruido grave antes de detectar pitch.
-// Corte a 80 Hz: elimina viento, zumbido eléctrico y golpes de mic sin afectar la voz.
+// Corte a 80 Hz: elimina viento, zumbido el🎤ctrico y golpes de mic sin afectar la voz.
 const HPF_CUTOFF_HZ = 80;
 let hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
 
@@ -69,7 +69,7 @@ function aplicarPasoAlto(buffer, sampleRate, corteHz = HPF_CUTOFF_HZ) {
   const fc = corteHz;
   const alpha = Math.exp(-2 * Math.PI * fc / fs);
 
-  // Reiniciar estado si cambió el sampleRate o es la primera llamada
+  // Reiniciar estado si cambi⚠️ el sampleRate o es la primera llamada
   if (!hpfState || hpfState.sampleRate !== fs) {
     hpfState = { xPrev: 0, yPrev: 0, alpha, sampleRate: fs };
   } else if (Math.abs(hpfState.alpha - alpha) > 1e-6) {
@@ -98,7 +98,7 @@ function resetSustain() {
 }
 
 // ==========================================================
-// SONIDOS GUÍA (tono objetivo 4-5 s + check corto al afinar)
+// SONIDOS GU⚠️A (tono objetivo 4-5 s + check corto al afinar)
 // ==========================================================
 
 let sfxCtx = null;
@@ -124,7 +124,7 @@ function stopGuideTone() {
   }
 }
 
-// Tono guía de la nota objetivo (seno + octava suave, con envolvente de
+// Tono gu⚠️a de la nota objetivo (seno + octava suave, con envolvente de
 // entrada/salida para no chasquear). Dura 4.5 s.
 export async function playGuideTone(freq, seconds = 4.5) {
   if (!freq || freq <= 0) return;
@@ -135,11 +135,11 @@ export async function playGuideTone(freq, seconds = 4.5) {
     if (ctx.state === 'suspended') {
       try { await ctx.resume(); } catch (e) {}
     }
-    // B6: si el resume falló (política de autoplay / contexto cerrado), NO
-    // programar el tono: sonaría mudo y llegaría de golpe y tarde cuando el
-    // contexto se reanude en el próximo gesto.
+    // B6: si el resume fall❌(pol⚠️tica de autoplay / contexto cerrado), NO
+    // programar el tono: sonar⚠️a mudo y llegar📝a de golpe y tarde cuando el
+    // contexto se reanude en el pr📝ximo gesto.
     if (ctx.state !== 'running') {
-      console.warn('AudioContext de guía no reanudado; se omite el tono.');
+      console.warn('AudioContext de gu⚠️a no reanudado; se omite el tono.');
       return;
     }
     const t0 = ctx.currentTime + 0.05;
@@ -165,9 +165,9 @@ export async function playGuideTone(freq, seconds = 4.5) {
     osc.stop(t0 + seconds + 0.1);
     osc2.stop(t0 + seconds + 0.1);
     activeGuide = { oscs: [osc, osc2], gain };
-    console.log(`🎵 Tono guía: ${frequencyToNoteName(freq)} (${freq.toFixed(1)} Hz, ${seconds}s)`);
+    console.log(`�⚠️ Tono gu⚠️a: ${frequencyToNoteName(freq)} (${freq.toFixed(1)} Hz, ${seconds}s)`);
   } catch (e) {
-    console.warn('No se pudo reproducir el tono guía:', e);
+    console.warn('No se pudo reproducir el tono guú:', e);
   }
 }
 
@@ -178,7 +178,7 @@ export async function playCheckSound() {
     if (ctx.state === 'suspended') {
       try { await ctx.resume(); } catch (e) {}
     }
-    // B6: ídem playGuideTone — sin contexto "running" el check llegaría tarde.
+    // B6: 📝dem playGuideTone — sin contexto "running" el check llegar📝a tarde.
     if (ctx.state !== 'running') {
       console.warn('AudioContext de check no reanudado; se omite el sonido.');
       return;
@@ -203,7 +203,7 @@ export async function playCheckSound() {
   }
 }
 
-// Flujo del tono guía: primero se muestra el mensaje y luego suena la nota.
+// Flujo del tono guú: primero se muestra el mensaje y luego suena la nota.
 // Se dispara al elegir una nota o al pulsar "Repetir sonido"; NUNCA al
 // pulsar "Iniciar".
 const GUIDE_TONE_SECONDS = 4.5;
@@ -255,7 +255,7 @@ export function repeatGuideSound() {
   stopGuideTone();
 
   // Desbloquear el audio dentro del gesto del usuario; el tono real suena
-  // después del mensaje (600 ms) para que se lea la indicación.
+  // despu⚠️s del mensaje (600 ms) para que se lea la indicaci🔊n.
   try { getSfxCtx(); } catch (e) {}
 
   setGuideMessage(`Este es el sonido de la nota ${getTargetNoteLabel()}, escucha y repite.`);
@@ -279,8 +279,8 @@ export function repeatGuideSound() {
   guideMessageTimeout = setTimeout(() => {
     guideMessageTimeout = null;
     guideMessageUntil = 0;
-    // Sin micrófono activo, volver al mensaje de reposo. Con micrófono, el
-    // bucle de detección retoma el texto en el siguiente frame.
+    // Sin micr⚠️fono activo, volver al mensaje de reposo. Con micr⚠️fono, el
+    // bucle de detecci⚠️n retoma el texto en el siguiente frame.
     if (!state.isRecording) {
       const guideText = $('guideText');
       if (guideText) {
@@ -303,7 +303,7 @@ export function noteToFrequency(noteName) {
   const notes = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
   const match = noteName.match(/^([A-G]#?)(\d)$/);
   if (!match) {
-    console.warn(`Nota inválida para el afinador: "${noteName}". Se asume E2 (82.41 Hz).`);
+    console.warn(`Nota inv⚠️lida para el afinador: "${noteName}". Se asume E2 (82.41 Hz).`);
     return 82.41;
   }
   const key = match[1];
@@ -313,7 +313,7 @@ export function noteToFrequency(noteName) {
 }
 
 export function frequencyToMidi(freq) {
-  // A1: sin guarda, freq=0 devolvía -Infinity y contaminaba los promedios.
+  // A1: sin guarda, freq=0 devolv💾a -Infinity y contaminaba los promedios.
   if (!Number.isFinite(freq) || freq <= 0) return null;
   return Math.round(69 + 12 * Math.log2(freq / 440));
 }
@@ -397,18 +397,18 @@ export class AfinadorVisual {
 
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
-    // La pestaña del afinador suele estar oculta (display:none) al inicializar,
-    // así que el primer rect puede ser 0×0. El observer vuelve a medir cuando
+    // La pesta⚠️a del afinador suele estar oculta (display:none) al inicializar,
+    // as⚠️ que el primer rect puede ser 0�0. El observer vuelve a medir cuando
     // se muestra; el evento resize de window no siempre se dispara al cambiar
-    // de pestaña.
+    // de pesta⚠️a.
     if (typeof ResizeObserver !== 'undefined') {
       this._resizeObserver = new ResizeObserver(this.resize);
       this._resizeObserver.observe(this.canvas);
     }
     this.resize();
 
-    // FIX perf: el color de fondo solo puede cambiar al cambiar el tema, así
-    // que lo leemos con getComputedStyle únicamente en ese momento (Mutation
+    // FIX perf: el color de fondo solo puede cambiar al cambiar el tema, as⚠️
+    // que lo leemos con getComputedStyle ⚠️nicamente en ese momento (Mutation
     // Observer sobre data-theme), no en cada frame.
     this._themeObserver = new MutationObserver(() => this.updateThemeColors());
     this._themeObserver.observe(document.documentElement, {
@@ -420,8 +420,8 @@ export class AfinadorVisual {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    // Pestaña oculta: no tocar el bitmap (quedaría 0×0). Al mostrarse, el
-    // ResizeObserver llama otra vez con el tamaño real.
+    // Pesta⚠️a oculta: no tocar el bitmap (quedar⚠️a 0�0). Al mostrarse, el
+    // ResizeObserver llama otra vez con el tamaáo real.
     if (rect.width < 1 || rect.height < 1) return;
 
     this.width = rect.width;
@@ -430,8 +430,8 @@ export class AfinadorVisual {
 
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
-    // El tamaño CSS lo fija .aguja-canvas (100% × 100%). No escribir
-    // style.width/height aquí: congelaba el canvas en el primer tamaño.
+    // El tamaáo CSS lo fija .aguja-canvas (100% ⚠️ 100%). No escribir
+    // style.width/height aqu⚠️: congelaba el canvas en el primer tamaáo.
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.scale(this.dpr, this.dpr);
   }
@@ -471,7 +471,7 @@ export class AfinadorVisual {
     this.currentNote = frequencyToNoteName(freq);
     this.cents = frequencyToCentsOff(freq, this.targetFreq);
 
-    // --- LÓGICA DE CONGELAMIENTO (FREEZE) Y EFECTOS ---
+    // --- L�GICA DE CONGELAMIENTO (FREEZE) Y EFECTOS ---
     const isTuned = Math.abs(this.cents) <= this.maxCents * 0.35;
 
     if (isTuned) {
@@ -490,16 +490,16 @@ export class AfinadorVisual {
       // Acumular ciclos consecutivos afinados
       this.stableCounter++;
       if (this.stableCounter >= this.stableThreshold) {
-        // Congelar la posición: no mover más el marcador
-        this.targetMarkerOffset = this.markerOffset; // mantener la posición actual
+        // Congelar la posici⚠️n: no mover m⚠️s el marcador
+        this.targetMarkerOffset = this.markerOffset; // mantener la posiciín actual
       } else {
-        // Mover suavemente hacia la posición objetivo
+        // Mover suavemente hacia la posici⚠️n objetivo
         const normalized = Math.max(-1, Math.min(1, this.cents / this.maxCents));
         const maxTravel = this.height * 0.22;
         this.targetMarkerOffset = -normalized * maxTravel;
       }
     } else {
-      // Nota afuera de tono: reiniciar contador y mover hacia posición actual
+      // Nota afuera de tono: reiniciar contador y mover hacia posici⚠️n actual
       this.wasTuned = false;
       this.stableCounter = 0;
       const normalized = Math.max(-1, Math.min(1, this.cents / this.maxCents));
@@ -507,7 +507,7 @@ export class AfinadorVisual {
       this.targetMarkerOffset = -normalized * maxTravel;
     }
 
-    // --- FIN LÓGICA DE CONGELAMIENTO ---
+    // --- FIN L⚠️GICA DE CONGELAMIENTO ---
   }
 
   triggerTunedExplosion() {
@@ -532,7 +532,7 @@ export class AfinadorVisual {
       });
     }
     // Tope: la voz real oscila en el borde del umbral y re-dispara la
-    // explosión a cada re-entrada; sin tope las partículas crecen sin cota.
+    // explosi🎤n a cada re-entrada; sin tope las part�culas crecen sin cota.
     if (this.burstParticles.length > this.maxBurstParticles) {
       this.burstParticles.splice(0, this.burstParticles.length - this.maxBurstParticles);
     }
@@ -555,7 +555,7 @@ export class AfinadorVisual {
         baseAlpha: 0.85 - i * 0.08,
         lineWidth: 4 - i * 0.5,
         maxRadius: maxRadius * 1.3,
-        // Más rápidas (vida ~4-5 s en vez de ~8-9 s): menos ondas vivas a la vez.
+        // M�s r⚠️pidas (vida ~4-5 s en vez de ~8-9 s): menos ondas vivas a la vez.
         speed: 70 + Math.random() * 40
       });
     }
@@ -571,7 +571,7 @@ export class AfinadorVisual {
     const spreadY = this.height * 0.27;
     const y = centerY + (Math.random() - 0.5) * spreadY * 2;
 
-    // Más alcance: chispas que recorren hacia 2/3 de la pantalla (dentro del canvas)
+    // M�s alcance: chispas que recorren hacia 2/3 de la pantalla (dentro del canvas)
     const targetDir = Math.random() > 0.5 ? 1 : -1;
     const targetDist = this.width * (0.28 + Math.random() * 0.18);
     const angle = (targetDir === 1 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.9;
@@ -621,7 +621,7 @@ export class AfinadorVisual {
       : 0;
 
     if (this.currentFreq > 0) {
-      // Más chispas: tasa base más alta
+      // M�s chispas: tasa base m�s alta
       const sparkRate = 40 + closeness * 80;
       this.particleAccum += dt * sparkRate;
 
@@ -649,7 +649,7 @@ export class AfinadorVisual {
       return p.life > 0;
     });
 
-    // Ondas tipo agua: mucho más lentas y desvaneciéndose con la distancia
+    // Ondas tipo agua: mucho m�s lentas y desvaneciíndose con la distancia
     this.ripples = this.ripples.filter(r => {
       r.radius += dt * (r.speed || 26);
       r.alpha = Math.max(0, (r.baseAlpha != null ? r.baseAlpha : 0.85) * (1 - r.radius / r.maxRadius));
@@ -686,7 +686,7 @@ export class AfinadorVisual {
       ctx.stroke();
     }
 
-    // Líneas decorativas laterales
+    // L�neas decorativas laterales
     ctx.strokeStyle = this.colors.decoBlue;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -716,7 +716,7 @@ export class AfinadorVisual {
     ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
     ctx.fillRect(cx - 38, cy - 10, 76, 20);
 
-    // Ondas tipo agua. Sin shadowBlur: la sombra por onda es lo más caro del
+    // Ondas tipo agua. Sin shadowBlur: la sombra por onda es lo m�s caro del
     // frame y con ondas acumuladas congelaba el RAF al sostener la nota. El
     // brillo se finge con un segundo trazo ancho de baja alfa (barato).
     this.ripples.forEach(r => {
@@ -733,9 +733,9 @@ export class AfinadorVisual {
     });
 
     // Chispas del eje
-    // FIX: antes cada partícula creaba su PROPIO createRadialGradient por frame
-    // (hasta 450 partículas), lo que hundía el RAF y "congelaba" la animación
-    // al sostener una nota. Ahora se dibujan dos arcos baratos (halo + núcleo).
+    // FIX: antes cada part�cula creaba su PROPIO createRadialGradient por frame
+    // (hasta 450 part�culas), lo que hund�a el RAF y "congelaba" la animaci⚠️n
+    // al sostener una nota. Ahora se dibujan dos arcos baratos (halo + n⚠️cleo).
     this.axisSparks.forEach(p => {
       const rgb = this.hexToRgb(p.color);
       ctx.globalAlpha = p.alpha * 0.35;
@@ -751,7 +751,7 @@ export class AfinadorVisual {
     });
     ctx.globalAlpha = 1;
 
-    // Explosión al afinar
+    // Explosi🎤n al afinar
     this.burstParticles.forEach(p => {
       const rgb = this.hexToRgb(p.color);
       ctx.globalAlpha = p.alpha * 0.35;
@@ -767,7 +767,7 @@ export class AfinadorVisual {
     });
     ctx.globalAlpha = 1;
 
-    // Punto móvil
+    // Punto m�vil
     const markerY = cy + this.markerOffset;
     const tuned = this.currentFreq > 0 && Math.abs(this.cents) <= this.maxCents * 0.35;
 
@@ -786,7 +786,7 @@ export class AfinadorVisual {
     ctx.fill();
     ctx.restore();
 
-    // Decoración inferior
+    // Decoraciín inferior
     this.renderDecorativeBar(ctx, w, h);
 
     // Puntitos tenues en reposo
@@ -879,7 +879,7 @@ export class AfinadorVisual {
 }
 
 // ==========================================================
-// CONTROL DE GRABACIÓN
+// CONTROL DE GRABACI🎤N
 // ==========================================================
 
 export async function toggleRecording() {
@@ -890,7 +890,7 @@ export async function toggleRecording() {
 
   if (!state.isRecording) {
     // T1: si ya hay un arranque en vuelo (gUM/resume), ignorar el clic — dos
-    // arranques concurrentes compartirían los globals stream/audioContext.
+    // arranques concurrentes compartir⚠️an los globals stream/audioContext.
     if (afinadorStartInFlight) return;
     afinadorStartInFlight = true;
     try {
@@ -899,11 +899,11 @@ export async function toggleRecording() {
       btn.classList.add('recording');
       btn.setAttribute('aria-pressed', 'true');
 
-      // Si el usuario pulsa Iniciar antes de que arranque un tono guía
+      // Si el usuario pulsa Iniciar antes de que arranque un tono gu⚠️a
       // pendiente, cancelarlo: el sonido solo debe salir al elegir nota o al
-      // pulsar "Repetir sonido", nunca al iniciar el micrófono.
-      // BUG-C: si el retardo de 600 ms ya venció, el tono está sonando
-      // (activeGuide) aunque guideStartTimeout sea null: detenerlo también.
+      // pulsar "Repetir sonido", nunca al iniciar el micr⚠️fono.
+      // BUG-C: si el retardo de 600 ms ya venci⚠️, el tono est⚠️ sonando
+      // (activeGuide) aunque guideStartTimeout sea null: detenerlo tambi🏆n.
       if (guideStartTimeout || activeGuide) {
         cancelGuideFlow();
         stopGuideTone();
@@ -920,7 +920,7 @@ export async function toggleRecording() {
       btn.setAttribute('aria-pressed', 'false');
 
       // H23: toast() en vez de alert() (bloqueante).
-      toast('❌ No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
+      toast('❌No se pudo iniciar el micr❌ono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
       stopAfinador();
     } finally {
       afinadorStartInFlight = false;
@@ -963,9 +963,9 @@ async function startAfinador() {
   resetSustain();
   resetHPF();
 
-  // FIX #12: buffer local por sesión (8KB en Float32Array, 2048 muestras).
-  // Antes era un módulo-global, lo que en teoría permitiría colisiones si
-  // dos afinadores coexistían (no es el caso, pero defensivo).
+  // FIX #12: buffer local por sesiín (8KB en Float32Array, 2048 muestras).
+  // Antes era un m�dulo-global, lo que en teor�a permitir🎤a colisiones si
+  // dos afinadores coexist⚠️an (no es el caso, pero defensivo).
   const pitchBuffer = new Float32Array(2048);
 
   if (afinadorVisual) {
@@ -1009,7 +1009,7 @@ async function startAfinador() {
     return;
   }
 
-  // Usar el micrófono elegido en Config (Mic 1), igual que Karaoke. Si el
+  // Usar el micr⚠️fono elegido en Config (Mic 1), igual que Karaoke. Si el
   // deviceId guardado ya no existe, se reintenta con el predeterminado para
   // no dejar el afinador sin audio.
   const micId = getSelectedMicId(1);
@@ -1019,7 +1019,7 @@ async function startAfinador() {
     autoGainControl: false
   };
   // T1: gUM en una variable LOCAL — asignar al global antes de validar la
-  // sesión podía pisar el stream de otra sesión (fuga con LED encendido).
+  // sesiín pod�a pisar el stream de otra sesiín (fuga con LED encendido).
   let nuevoStream;
   try {
     nuevoStream = await navigator.mediaDevices.getUserMedia({
@@ -1027,7 +1027,7 @@ async function startAfinador() {
     });
   } catch (err) {
     if (micId && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
-      console.warn("Afinador: el micrófono guardado no está disponible, usando el predeterminado:", err?.message || err);
+      console.warn("Afinador: el micr❌ono guardado no est⚠️ disponible, usando el predeterminado:", err?.message || err);
       nuevoStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
     } else {
       throw err;
@@ -1035,7 +1035,7 @@ async function startAfinador() {
   }
 
   if (session !== recordingSession || audioContext !== miContexto) {
-    // Sesión abortada (stop/destroy u otro arranque): liberar LO NUESTRO.
+    // Sesi🎤n abortada (stop/destroy u otro arranque): liberar LO NUESTRO.
     nuevoStream.getTracks().forEach(t => t.stop());
     try { miContexto.close().catch(() => {}); } catch (e) {}
     if (audioContext === miContexto) {
@@ -1057,7 +1057,7 @@ async function startAfinador() {
 }
 
 // Handler compartido: actualiza el visual (si existe) y lanza el flujo de
-// mensaje + tono guía. Se usa tanto con el afinador grabando como en reposo.
+// mensaje + tono gu⚠️a. Se usa tanto con el afinador grabando como en reposo.
 function onTargetNoteChanged() {
   const targetNoteEl = $('targetNote');
   if (!targetNoteEl) return;
@@ -1076,16 +1076,16 @@ function bindAfinadorSelectors() {
   if (repeatBtn) safeAdd("repeatGuideBtn", "click", repeatGuideSound);
 }
 
-// Para que el tono guía suene al elegir nota aunque aún no se haya pulsado
-// Iniciar (el tab Afinador carga perezoso y no hay visual todavía).
+// Para que el tono gu⚠️a suene al elegir nota aunque a⚠️n no se haya pulsado
+// Iniciar (el tab Afinador carga perezoso y no hay visual todav⚠️a).
 export function initAfinadorUI() {
   bindAfinadorSelectors();
 }
 
 export function destroyAfinador() {
   // Sin early-return: aunque no haya micro ni visual, pudo quedar sonando el
-  // tono guía (p. ej. tras pulsar "Repetir sonido") y hay que detenerlo.
-  console.log("🧹 Saliendo del afinador: deteniendo mic y guía.");
+  // tono gu⚠️a (p. ej. tras pulsar "Repetir sonido") y hay que detenerlo.
+  console.log("🔊🎤 Saliendo del afinador: deteniendo mic y gu🎤a.");
   state.isRecording = false;
   recordingSession++;
   const btn = $('recordBtn');
@@ -1106,8 +1106,8 @@ export function destroyAfinador() {
 function stopAfinador() {
   resetSustain();
   resetHPF();
-  // Cancelar también un flujo guía pendiente (mensaje mostrado pero tono aún
-  // no iniciado) y el estado visual del botón "Repetir sonido".
+  // Cancelar tambi🎤n un flujo gu⚠️a pendiente (mensaje mostrado pero tono a⚠️n
+  // no iniciado) y el estado visual del bot⚠️n "Repetir sonido".
   cancelGuideFlow();
   stopGuideTone();
   // Cerrar el contexto de efectos para no dejarlo vivo en segundo plano.
@@ -1140,16 +1140,16 @@ function stopAfinador() {
 }
 
 // ==========================================================
-// LOOP DE DETECCIÓN
+// LOOP DE DETECCIÍN
 // ==========================================================
 
 async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
-  // T2: validar el token de sesión — sin él, el bucle viejo (tras
-  // Detener→Iniciar) seguía vivo junto al nuevo: doble detectPitch por frame.
+  // T2: validar el token de sesiín — sin 👋l, el bucle viejo (tras
+  // Detener→Iniciar) segu👋a vivo junto al nuevo: doble detectPitch por frame.
   if (session !== recordingSession || !state.isRecording || !analyser || !audioContext || !pitchBuffer) return;
-  pitchLoopRetries = 0; // M4: nueva ejecución válida, resetear contador de reintentos
+  pitchLoopRetries = 0; // M4: nueva ejecuciín v🔊lida, resetear contador de reintentos
 
-  // Extraer las muestras de audio del micrófono en tiempo real
+  // Extraer las muestras de audio del micr⚠️fono en tiempo real
   analyser.getFloatTimeDomainData(pitchBuffer);
 
   // P15: reutilizar un buffer del pool (round-robin) en lugar de asignar un
@@ -1173,19 +1173,19 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
     const audioController = getAudioController();
     const result = await audioController.detectPitch(frameBuffer, audioContext.sampleRate);
 
-    // FIX #11: si otro módulo (p.ej. karaoke) destruyó el singleton mientras
-    // esperábamos la respuesta del worker, `getAudioController()` arriba
-    // habrá creado uno NUEVO. Pero el audioContext/analyser de ESTE afinador
+    // FIX #11: si otro m🎤dulo (p.ej. karaoke) destruy🎤 el singleton mientras
+    // esper🔊bamos la respuesta del worker, `getAudioController()` arriba
+    // habr⚠️ creado uno NUEVO. Pero el audioContext/analyser de ESTE afinador
     // siguen apuntando al estado viejo. Salir sin tocar el DOM para evitar
     // mostrar datos del afinador viejo en un contexto ya cancelado.
-    // T2: también validar la sesión (otro arranque pudo reemplazar el estado).
+    // T2: tambií validar la sesiín (otro arranque pudo reemplazar el estado).
     if (session !== recordingSession || !state.isRecording || !analyser || !audioContext) return;
 
     const noteDisplay = $('currentNoteDisplay');
     const centsDisplay = $('centsDisplay');
     const guideText = $('guideText');
 
-    // FIX #17: decidir qué pitch mostramos con la puerta de sostenimiento.
+    // FIX #17: decidir qu🔊 pitch mostramos con la puerta de sostenimiento.
     let displayFreq = -1;
 
     if (typeof result === 'number' && result > 0) {
@@ -1204,7 +1204,7 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
         displayFreq = result;
       }
     } else {
-      // Sin pitch: solo se limpia tras varios vacíos (respiro entre frases).
+      // Sin pitch: solo se limpia tras varios vac⚠️os (respiro entre frases).
       // La nota se oculta si un frame ya trajo un pitch distinto (hits<REQ).
       sustain.misses++;
       if (sustain.misses >= PITCH_SUSTAIN.maxHoldMisses) {
@@ -1243,15 +1243,15 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
       if (centsDisplay) {
         const rounded = Math.round(cents);
         const sign = rounded > 0 ? '+' : '';
-        centsDisplay.textContent = `${sign}${rounded}¢`;
+        centsDisplay.textContent = `${sign}${rounded}🔊`;
         centsDisplay.className = tuned ? 'cents-display visible cents-on' : `cents-display visible cents-${dir}`;
       }
 
-      // Mientras se muestra la indicación del tono guía, no pisar el mensaje
-      // con la guía de afinación; el resto de la UI sigue actualizándose.
+      // Mientras se muestra la indicaci⚠️n del tono gu⚠️a, no pisar el mensaje
+      // con la gu⚠️a de afinaci🎤n; el resto de la UI sigue actualiz⚠️ndose.
       if (guideText && Date.now() >= guideMessageUntil) {
         if (tuned) {
-          guideText.textContent = '✅ Afinado';
+          guideText.textContent = '✅Afinado';
           guideText.className = 'guide-text state-on';
         } else if (cents < 0) {
           guideText.textContent = '⬆️ Sube la voz';
@@ -1282,14 +1282,14 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
       }
     }
   } catch (error) {
-    console.error('Fallo en bucle de detección:', error);
+    console.error('Fallo en bucle de deteccií:', error);
     // FIX #13: en errores transitorios seguimos, pero si el audioContext o
     // analyser se destruyeron durante el await, salimos para no girar en
-    // vacío consumiendo CPU y generando logs duplicados.
+    // vac⚠️o consumiendo CPU y generando logs duplicados.
     if (session !== recordingSession || !state.isRecording || !analyser || !audioContext) return;
     // FIX #16: si el error es porque el worker fue terminado por otro
-    // módulo (karaoke.stopKaraokeRecording, etc.), el singleton se habrá
-    // recreado automáticamente. Reintentamos con un backoff corto.
+    // m❌ulo (karaoke.stopKaraokeRecording, etc.), el singleton se habr🎤
+    // recreado autom❌icamente. Reintentamos con un backoff corto.
     if (error && error.message && error.message.includes("terminado")) {
       pitchLoopRetries++;
       if (pitchLoopRetries <= 3) {
@@ -1297,7 +1297,7 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
         return;
       }
       // Tope agotado: salir y esperar a que startAfinador() recree el controller.
-      console.warn('Afinador: worker terminado tras 3 reintentos; se detiene el bucle de detección.');
+      console.warn('Afinador: worker terminado tras 3 reintentos; se detiene el bucle de detecci🎤n.');
       return;
     }
   }
