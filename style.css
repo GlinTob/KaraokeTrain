@@ -1596,6 +1596,43 @@ body[data-theme="otono"] {
 .theme-preview.retrowave .pv-line:nth-child(3) { background: #00e5ff; }
 
 /* ==========================================
+   PREVIEWS DE TEMAS DE APP (oscuro, claro,
+   neón, otoño) — solucionan las tarjetas
+   "esbozo" vacías en Configuración.
+========================================= */
+.theme-preview.oscuro { background: linear-gradient(135deg, #2d0a1f 0%, #1a0615 100%); }
+.theme-preview.oscuro .pv-bar:nth-child(1) { background: #6b8e23; }
+.theme-preview.oscuro .pv-bar:nth-child(2) { background: #e8a0b8; }
+.theme-preview.oscuro .pv-bar:nth-child(3) { background: #3d0e2f; }
+.theme-preview.oscuro .pv-line:nth-child(1) { background: #ffffff; }
+.theme-preview.oscuro .pv-line:nth-child(2) { background: #e8a0b8; }
+.theme-preview.oscuro .pv-line:nth-child(3) { background: #3d0e2f; }
+
+.theme-preview.claro { background: linear-gradient(135deg, #ddf2f0 0%, #c9e4e0 100%); }
+.theme-preview.claro .pv-bar:nth-child(1) { background: #8c73b9; }
+.theme-preview.claro .pv-bar:nth-child(2) { background: #c9bce3; }
+.theme-preview.claro .pv-bar:nth-child(3) { background: #ffffff; }
+.theme-preview.claro .pv-line:nth-child(1) { background: #111111; }
+.theme-preview.claro .pv-line:nth-child(2) { background: #8c73b9; }
+.theme-preview.claro .pv-line:nth-child(3) { background: #c9bce3; }
+
+.theme-preview.neon { background: linear-gradient(135deg, #0b1220 0%, #050a12 100%); }
+.theme-preview.neon .pv-bar:nth-child(1) { background: #06b6d4; }
+.theme-preview.neon .pv-bar:nth-child(2) { background: #38bdf8; }
+.theme-preview.neon .pv-bar:nth-child(3) { background: #111827; }
+.theme-preview.neon .pv-line:nth-child(1) { background: #f8fafc; }
+.theme-preview.neon .pv-line:nth-child(2) { background: #06b6d4; }
+.theme-preview.neon .pv-line:nth-child(3) { background: #38bdf8; }
+
+.theme-preview.otono { background: linear-gradient(135deg, #2b1a0e 0%, #1a120b 100%); }
+.theme-preview.otono .pv-bar:nth-child(1) { background: #f0a868; }
+.theme-preview.otono .pv-bar:nth-child(2) { background: #ffd54f; }
+.theme-preview.otono .pv-bar:nth-child(3) { background: #3a2515; }
+.theme-preview.otono .pv-line:nth-child(1) { background: #f3e5c8; }
+.theme-preview.otono .pv-line:nth-child(2) { background: #f0a868; }
+.theme-preview.otono .pv-line:nth-child(3) { background: #c9b489; }
+
+/* ==========================================
    SELECTOR DE TEMAS
 ========================================= */
 .theme-grid {
