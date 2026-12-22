@@ -95,3 +95,8 @@
 - modules/karaoke-scoring.js: evaluatePitchFrame() compara centsDiff <= tolCents.
 - modules/karaoke.js: ccumulateScore() usa 	olCents = getPentagramTolerance() + evaluatePitchFrame (correcto).
 - modules/karaoke.js: drawRegion() compara Math.abs(userMidi - targetMidi) <= tol tras Math.round a semitono (incorrecto para cents) y eso controla el color verde/naranja.
+
+## 4. Correctivo aplicado (2026-12-22)
+- `modules/karaoke.js?v=33`: `drawRegion()` evalúa la barra activa con `evaluatePitchFrame(pVal, targetMidi, tolCents)` (cents, misma fuente que el puntaje), con fallback defensivo en cents y estado activo-pendiente azul `#2563eb` cuando no hay voz válida. Sin voz al cruzar la línea roja ya no se pinta verde.
+- Regresión "no aparecen punto ni rastro": se retiraron los parches defensivos de estado del canvas (`ctx.reset()` / `canvas.width = canvas.width` por frame, `restore()/save()` sin equilibrar y `setTransform` antes del rastro) que desbalanceaban la pila de estado y podían filtrar/ocultar el punto y el rastro. El clip de texto de palabras quedó estrictamente balanceado con `save()/clip()/fillText()/restore()` en `try/finally`, y antes del rastro solo se resetean propiedades de dibujo (`globalAlpha`, `globalCompositeOperation`, `lineDash`, `shadow`, etc.) sin tocar transform ni pila.
+- Validación automática: `node scripts/check-syntax.cjs`, `node scripts/check-versions.cjs` y `node scripts/pitch-harness.cjs` OK. Pendiente prueba manual en Karaoke (punto/rastro visibles; sin voz no verde; desafinado naranja; afinado verde).

@@ -1,4 +1,4 @@
-﻿# Reglas de Arquitectura y Restricciones (AGENTS.md) - KaraokeTrain
+# Reglas de Arquitectura y Restricciones (AGENTS.md) - KaraokeTrain
 
 ## 1. Reglas de Arquitectura y Convenciones de CÃ³digo
 - **Enrutamiento DinÃ¡mico y Lazy Import:** Toda la lÃ³gica pesada e inicializaciÃ³n de pestaÃ±as (`config`, `biblioteca`, `estudio`, `afinador`, `cambiar-tono`, `karaoke`) se carga bajo demanda mediante imports dinÃ¡micos con versiones (`?v=N`) en `script.js`.
@@ -31,8 +31,10 @@ Todas las referencias locales a mÃ³dulos (imports estÃ¡ticos/dinÃ¡micos, `
 - `modules/estudio.js?v=15`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=8`
-- `modules/karaoke.js?v=30`
+- `modules/karaoke.js?v=33`
 - `modules/karaoke-timings.js?v=2`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=3`
+
+
 

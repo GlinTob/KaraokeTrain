@@ -1,4 +1,4 @@
-﻿# Mapa ArquitectÃ³nico de KaraokeTrain (ARQUITECTURA.md)
+# Mapa ArquitectÃ³nico de KaraokeTrain (ARQUITECTURA.md)
 
 Este documento detalla la estructura, funcionamiento y flujo de datos de todos los componentes de KaraokeTrain. Se mantiene sincronizado con `AGENTS.md` y con el informe de auditorÃ­a `AUDITORIA-FLUJO.md`.
 
@@ -92,7 +92,7 @@ Cada pestaÃ±a de la app tiene su propio mÃ³dulo bajo `modules/` y se carga d
 - `modules/biblioteca.js?v=6` (funciones de Supabase)
 - `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=30` (`renderKaraokeLyrics`) â€” import estÃ¡tico para evitar depender de `window`.
+- `modules/karaoke.js?v=33` (`renderKaraokeLyrics`) â€” import estÃ¡tico para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -290,7 +290,7 @@ Cada pestaÃ±a de la app tiene su propio mÃ³dulo bajo `modules/` y se carga d
 **Imports:**
 - `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=6` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=30` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=33` (`loadKaraokeSong`)
 - `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=1` (`getAudioController`)
 
@@ -688,7 +688,7 @@ Todas las referencias locales a mÃ³dulos llevan `?v=N`, con una Ãºnica versi
 - `modules/estudio.js?v=15`
 - `modules/afinador.js?v=2`
 - `modules/cambiar-tono.js?v=8`
-- `modules/karaoke.js?v=30`
+- `modules/karaoke.js?v=33`
 - `modules/karaoke-timings.js?v=2`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=3`
@@ -696,4 +696,6 @@ Todas las referencias locales a mÃ³dulos llevan `?v=N`, con una Ãºnica versi
 ---
 
 **Estado del documento:** Actualizado tras la Fase 4 â€” Cambiar tono (C1-C6) y tras aÃ±adir la auditorÃ­a/limpieza de R2 (`modules/mantenimiento-r2.js`, `/api/list` y borrado de claves legadas en `cloudflare-worker.js`). VerificaciÃ³n: `npm test` OK (check-syntax, check-versions 19 mÃ³dulos, pitch-harness).
+
+
 
