@@ -100,7 +100,7 @@ export class AudioProcessorController {
       const wrappedReject = (e) => { clearTimeout(timer); reject(e); };
       this.pendingRequests.set(id, { resolve: wrappedResolve, reject: wrappedReject });
 
-      // FIX #16: si el worker se destruye mientras la promesa est� pendiente,
+      // FIX #16: si el worker se destruye mientras la promesa está pendiente,
       // onmessage ya habr❌llamado reject con "Audio worker terminado".
       // Pero si postMessage falla s❌cronamente (p.ej. worker.terminate()
       // justo antes), capturamos ese caso.

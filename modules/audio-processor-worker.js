@@ -39,7 +39,7 @@ class AudioProcessor {
         gains && gains[index] !== undefined
           ? gains[index]
           : 1;
-      // Un gain NaN/Infinito contaminar�a todo el mix sin que ning�n max lo
+      // Un gain NaN/Infinito contaminar�a todo el mix sin que ningún max lo
       // detecte (NaN > max siempre es falso).
       if (!Number.isFinite(gain)) gain = 1;
 
@@ -188,7 +188,7 @@ class AudioProcessor {
 
       // FIX: el denominador era 2*(2*corr - cMinus - cPlus), que es el
       // NEGATIVO del correcto: el desplazamiento se aplicaba al rev�s
-      // (alejaba el lag del pico real en vez de acercarlo). F�rmula est�ndar
+      // (alejaba el lag del pico real en vez de acercarlo). F�rmula estándar
       // del v�rtice de la par�bola (−1, cMinus), (0, corr), (+1, cPlus):
       // delta = (cMinus − cPlus) / (2*(cMinus − 2*corr + cPlus)).
       const denom = 2 * (cMinus - 2 * bestCorrelation + cPlus);

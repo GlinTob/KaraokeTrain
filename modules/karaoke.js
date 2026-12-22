@@ -59,7 +59,7 @@ function resolveKaraokeStop() {
   }
 }
 resetBlobReadyPromise();
-// D�o: segundo micr�fono con recorder propio (agnñstico al hardware:
+// D�o: segundo micrófono con recorder propio (agnñstico al hardware:
 // USB, 3.5mm o mixto; cada mic conserva su reloj y su encoding).
 let karaokePitchBuf1 = null;
 let karaokePitchBuf2 = null;
@@ -72,12 +72,12 @@ let wordScoreData = { P1: {}, P2: {} };
 let karaokeChunks2 = [];
 let karaokeRecordedBlob2 = null;
 let duoPitchTurn = 0;
-// Diagnñstico/endurecido d�o: P2 activo solo si su recorder arranc� de
+// Diagnñstico/endurecido dúo: P2 activo solo si su recorder arranc� de
 // verdad; combinado listo para Mezclar; watchdog por si un onstop no llega.
 let karaokeDuoP2Active = false;
 let karaokeDuoCombined = false;
 let karaokeFinalizeTimeout = null;
-// K6: tope de reintentos del watchdog d�o (evita re-armarse para siempre).
+// K6: tope de reintentos del watchdog dúo (evita re-armarse para siempre).
 let karaokeWatchdogReintentos = 0;
 let karaokePitchDetectionAudioCtx = null;
 let karaokePitchDetectionAnalyser = null;
@@ -112,7 +112,7 @@ function setRecPhase(nextPhase) {
   if (karaokeRec.phase !== nextPhase) karaokeRec.phase = nextPhase;
   syncStopButton();
 }
-// O4: el bot�n "Detener" solo est� habilitado cuando puede hacer algo (toma
+// O4: el bot�n "Detener" solo está habilitado cuando puede hacer algo (toma
 // en curso o voz ya publicada). En idle sin nada que detener queda gris en
 // lugar de un clic sin efecto percibido (raáz de la percepciín "no funciona").
 function syncStopButton() {
@@ -156,7 +156,7 @@ export function toggleKaraokeDuoSplitMode() {
     btn.style.background = karaokeDuoSplitMode ? "#22c55e" : "#3b82f6";
   }
   const hint = $("karaokeDuoSplitHint");
-  if (hint) hint.textContent = karaokeDuoSplitMode ? "Monitor dividido + 2 micr�fonos." : "Monitor dividido.";
+  if (hint) hint.textContent = karaokeDuoSplitMode ? "Monitor dividido + 2 micrófonos." : "Monitor dividido.";
 
   pitchHistory = [];
   pitchHistoryP1 = [];
@@ -206,7 +206,7 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const smoothPitch = (stored, current) => {
     // BUG-E (H17): en silencio/error el valor debe bajar a -1 para ocultar el
     // punto y cortar el rastro; devolver `stored` congelaba el �ltimo pitch.
-    // P11: NaN no es un nñmero v�lido de pitch; tratarlo como silencio para
+    // P11: NaN no es un nñmero válido de pitch; tratarlo como silencio para
     // evitar contaminar el suavizado exponencial con NaN.
     if (typeof current !== "number" || !Number.isFinite(current) || current <= 0) return -1;
     if (stored < 0) return current;
@@ -217,9 +217,9 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   smoothedPitchP1 = p1Smoothed;
   smoothedPitchP2 = p2Smoothed;
 
-  // P15: saltar el repintado cuando la pestaáa est� oculta o el canvas no es
+  // P15: saltar el repintado cuando la pestaáa está oculta o el canvas no es
   // visible (p. ej. otra pestaáa activa). El c�lculo de pitch y el puntaje del
-  // bucle de grabaciín siguen ejecut�ndose; solo se evita el trabajo de dibujo.
+  // bucle de grabación siguen ejecut�ndose; solo se evita el trabajo de dibujo.
   if ((typeof document !== "undefined" && document.hidden) || canvas.offsetParent === null) {
     return;
   }
@@ -271,13 +271,13 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   drawLyricsBar(canvas, ctx, currentTime);
 }
 
-// FIX (2026-12-18): fuera de la grabaciín el monitor solo se repintaba con
+// FIX (2026-12-18): fuera de la grabación el monitor solo se repintaba con
 // `timeupdate` (~4 Hz): las barras avanzaban a saltos de ~47 px y parec�an
 // desfasadas. Este loop de preview repinta cada frame mientras la pista suena;
 // durante la toma manda `programarLoop()` y este loop queda apagado.
 let karaokePreviewRafId = null;
 // ResizeObserver del canvas del pentagrama: ajusta el backing store cuando el
-// contenedor cambia de tamaáo (ventana, sidebar, modo d�o/solista) y fuerza un
+// contenedor cambia de tamaáo (ventana, sidebar, modo dúo/solista) y fuerza un
 // redibujo inmediato para que barras, rastro y letras no queden desalineadas.
 let karaokeCanvasResizeObserver = null;
 
@@ -319,15 +319,15 @@ function stopKaraokePreviewLoop() {
 }
 
 // K6: el preview de pista suena a ~60 fps (requestAnimationFrame libre) porque
-// no hay trabajo pesado de pitch por frame; durante la grabaciín el loop se
+// no hay trabajo pesado de pitch por frame; durante la grabación el loop se
 // apaga y loop() dibuja a ~30 fps (FIX #20) para no saturar el hilo con
-// detectPitch del micr�fono. La diferencia es intencional y no causa parpadeo
+// detectPitch del micrófono. La diferencia es intencional y no causa parpadeo
 // porque los dos loops nunca compiten (startKaraokePreviewLoop() retorna temprano
 // si la fase es STARTING o RECORDING).
 function startKaraokePreviewLoop() {
   if (karaokePreviewRafId) return;
-  // No competir con la toma: durante el arranque/grabaciín dibuja el loop de
-  // grabaciín (y un preview con pitch -1 borrar�a el punto/rastro en vivo).
+  // No competir con la toma: durante el arranque/grabación dibuja el loop de
+  // grabación (y un preview con pitch -1 borrar�a el punto/rastro en vivo).
   if (karaokeRec.phase === REC_PHASE.STARTING || karaokeRec.phase === REC_PHASE.RECORDING) return;
   const tick = () => {
     karaokePreviewRafId = null;
@@ -341,7 +341,7 @@ function startKaraokePreviewLoop() {
 }
 
 // Repintado puntual (pausa, fin de pista o seek): deja el canvas congelado en
-// el tiempo exacto aunque el loop de preview no est� corriendo.
+// el tiempo exacto aunque el loop de preview no está corriendo.
 function refreshKaraokePreviewOnce() {
   if (karaokeRec.phase === REC_PHASE.STARTING || karaokeRec.phase === REC_PHASE.RECORDING) return;
   const track = getKaraokeTrackElement();
@@ -349,7 +349,7 @@ function refreshKaraokePreviewOnce() {
 }
 
 // Enganchar una sola vez a los eventos del reproductor del karaoke. El
-// elemento es est�tico en index.html; el m�dulo se importa con el DOM listo.
+// elemento es estático en index.html; el m�dulo se importa con el DOM listo.
 const trackEl = getKaraokeTrackElement();
 if (trackEl) {
   safeAdd(trackEl.id, "play", startKaraokePreviewLoop);
@@ -414,7 +414,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const staffMax = MAX_MIDI;
   const midiToY = (midi) => pTop + ((staffMax - Math.min(staffMax, Math.max(staffMin, midi > 0 ? midi : staffMin))) / (staffMax - staffMin) * pHeight);
 
-  // O-K1: precalcular posiciones Y de las notas naturales del staff (est�ticas
+  // O-K1: precalcular posiciones Y de las notas naturales del staff (estáticas
   // mientras la regiín no cambie de alto). Evita recalcular midiToY en dos
   // bucles por frame (l�neas del staff + etiquetas de nota).
   const notasStaff = [];
@@ -450,7 +450,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     ctx.fillText(midiToNoteName(midi), noteLabelsX, y + 4);
   }
 
-  // S�mbolo de pentagrama (clave de sol) en modo solitario; en d�o ese
+  // S�mbolo de pentagrama (clave de sol) en modo solitario; en dúo ese
   // espacio izquierdo lo ocupan los avatares. Se sit�a en su canal propio,
   // entre las etiquetas de nota y el inicio del pentagrama.
   if (!etiqueta) {
@@ -462,7 +462,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     ctx.fillText("\uD834\uDD1E", clefX, clefY);
   }
 
-  // Rastrear la palabra activa y su estado de afinaciín para colorear el punto de voz
+  // Rastrear la palabra activa y su estado de afinación para colorear el punto de voz
   let activeWordCorrect = null;
   let activeWordTargetMidi = null;
   let activeWordUserMidi = null;
@@ -478,7 +478,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         const start = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
         const end = Number.isFinite(w.end) ? w.end : null;
         if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(currentTime)) return;
-        // O-K2: culling r�pido — si la palabra est� completamente fuera del �rea
+        // O-K2: culling r�pido — si la palabra está completamente fuera del �rea
         // visible del pentagrama, saltar sin calcular ancho, posiciín Y, banda de
         // tolerancia ni dibujo.
         const xEstimado = dynLineX + (start - currentTime) * pixelsPerSecond;
@@ -498,7 +498,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         if (visibleRight <= visibleLeft) return;
         const width = visibleRight - visibleLeft;
         // SOLO usar w.midi propio de la palabra. NO caer a seg.midi (nota media de l�nea).
-        // Si no hay midi v�lido, la barra se dibuja en gris neutro y no tiene banda de tolerancia.
+        // Si no hay midi válido, la barra se dibuja en gris neutro y no tiene banda de tolerancia.
         const hasValidMidi = Number.isFinite(w.midi) && w.midi > 0 && w.midi < 128;
         const targetMidi = hasValidMidi ? w.midi : null;
         const y = targetMidi !== null ? midiToY(targetMidi) : (pTop + pBottom) / 2;
@@ -506,12 +506,12 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         const isPast = currentTime > w.end;
         const isActive = !isPast && currentTime >= w.start;
 
-        // Banda de tolerancia: si hay MIDI v�lido, centrada en la nota objetivo.
+        // Banda de tolerancia: si hay MIDI válido, centrada en la nota objetivo.
         // Si no hay MIDI (anñlisis fall�), centrada en la posiciín de la barra
         // con el ancho de tolerancia del pentagrama (E4).
         if (isActive) {
           const bandCenter = targetMidi !== null ? midiToY(targetMidi) : y;
-          // tol est� en cents; 1 semitono = pHeight / (MAX_MIDI - MIN_MIDI)
+          // tol está en cents; 1 semitono = pHeight / (MAX_MIDI - MIN_MIDI)
           const centsToPx = (pHeight / (MAX_MIDI - MIN_MIDI)) / 100;
           const bandOffsetPx = Math.max(1, tol * centsToPx);
           const yT = bandCenter - bandOffsetPx;
@@ -533,7 +533,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
             if (hasVoice && typeof evaluatePitchFrame === "function") {
               evaluation = evaluatePitchFrame(pVal, targetMidi, tolCents);
             } else if (hasVoice && Number.isFinite(targetMidi)) {
-              // Fallback defensivo (misma m�trica en cents) si el import no est� disponible.
+              // Fallback defensivo (misma m�trica en cents) si el import no está disponible.
               const userMidi = 12 * Math.log2(pVal / 440) + 69;
               const centsDiff = Math.abs(userMidi - targetMidi) * 100;
               evaluation = { ok: centsDiff <= tolCents, centsDiff, userMidi };
@@ -560,7 +560,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
             activeWordUserMidi = null;
           }
         } else if (isActive && targetMidi === null) {
-          // Palabra activa SIN midi: color neutro, no se eval�a afinaciín
+          // Palabra activa SIN midi: color neutro, no se eval�a afinación
           barColor = "#6b7280"; // gris neutro
           strokeColor = "#9ca3af";
           activeWordCorrect = null;
@@ -656,12 +656,12 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   }
   } catch (_) { try { ctx.globalAlpha = 1; } catch (_) {} /* no romper punto/l�nea roja */ }
 
-  // Punto actual: solo con pitch v�lido y sujeto dentro de la regiín.
+  // Punto actual: solo con pitch válido y sujeto dentro de la regiín.
   try {
   if (typeof pVal === "number" && Number.isFinite(pVal) && pVal > 0) {
     const userY = Math.min(pBottom - DOT_R, Math.max(pTop + DOT_R, midiToY(12 * Math.log2(pVal / 440) + 69)));
 
-    // Color del punto seg�n afinaciín con la palabra activa:
+    // Color del punto seg�n afinación con la palabra activa:
     // verde = afinado, naranja = desafinado, color del trail = sin palabra activa de referencia
     let dotColor = TRAIL;
     if (activeWordCorrect !== null) {
@@ -846,7 +846,7 @@ function getActiveSegmentIndex(segments, currentTime) {
   // (end excluyente para no resaltar dos segmentos que comparten un l�mite)
   let idx = segments.findIndex(s => esValido(s) && currentTime >= s.start && currentTime < s.end);
 
-  // 2. Si ninguno est� activo, mostrar el pr�ximo que empiece despuús
+  // 2. Si ninguno está activo, mostrar el pr�ximo que empiece despuús
   if (idx === -1) {
     idx = segments.findIndex(s => esValido(s) && s.start > currentTime);
   }
@@ -857,7 +857,7 @@ function getActiveSegmentIndex(segments, currentTime) {
 }
 
 function drawLyricsBar(canvas, ctx, currentTime) {
-  // K3: ya no se exige el flag de grabaciín. El monitor de letras debe pintar
+  // K3: ya no se exige el flag de grabación. El monitor de letras debe pintar
   // tambiín en modo preview/monitor (antes quedaba en blanco hasta empezar a
   // grabar, lo que engaáaba al usuario: "no hay letra").
   if (!Array.isArray(textSegments) || !textSegments.length) return;
@@ -884,7 +884,7 @@ function drawLyricsBar(canvas, ctx, currentTime) {
   ctx.fillText(seg.text || "", canvas.width / 2, lyricY + lyricH * 0.35);
 
   // Resaltar la palabra activa dentro de la l�nea actual (fondo verde sobre la
-  // palabra que se est� cantando). Se calcula su posiciín X dentro del texto
+  // palabra que se está cantando). Se calcula su posiciín X dentro del texto
   // centrado acumulando los anchos de las palabras previas con la misma fuente.
   if (Array.isArray(seg.words) && seg.words.length) {
     const palabraActiva = seg.words.find((w) => {
@@ -935,7 +935,7 @@ let meterBuf = null;
 const smoothedMic1 = [0];
 const smoothedMic2 = [0];
 
-// Umbrales de micr�fono importados de config.js (O-N1: centralizados, sin duplicar).
+// Umbrales de micrófono importados de config.js (O-N1: centralizados, sin duplicar).
 // Ver MIC_SILENCE_THRESHOLD y PITCH_RMS_THRESHOLD en modules/config.js.
 
 // Calcula el RMS r�pido de un Float32Array (time domain -1 a 1).
@@ -964,7 +964,7 @@ function setBarWidth(barId, analyser, smoothedRef, isDuo = false) {
   const newRms = Math.sqrt(sum / data.length);
   // Suavizado exponencial (time constant ~4 frames a 60fps)
   smoothedRef[0] = smoothedRef[0] * 0.85 + newRms * 0.15;
-  // Si el nivel suavizado est� por debajo del umbral, apagar barra (m�nimo en d�o)
+  // Si el nivel suavizado está por debajo del umbral, apagar barra (m�nimo en dúo)
   const floor = isDuo ? 5 : 0;
   const effectiveRms = smoothedRef[0] < MIC_SILENCE_THRESHOLD ? 0 : smoothedRef[0];
   bar.style.width = Math.min(100, effectiveRms * 220 + floor) + "%";
@@ -996,7 +996,7 @@ function targetMidiAt(time, parte) {
   // dentro del rango, se prefiere el que arranca m�s tarde (es el que suena
   // ahora), evitando que el score caiga en una frase anterior.
   // O-V-1: b�squeda binaria sobre segmentos ordenados por start para letras
-  // largas. Si no est�n ordenados, cae al recorrido lineal (fallback seguro).
+  // largas. Si no están ordenados, cae al recorrido lineal (fallback seguro).
   let best = null;
   const n = textSegments.length;
   // B�squeda binaria: encontrar el �ltimo segmento con start <= time
@@ -1067,9 +1067,9 @@ function targetMidiAt(time, parte) {
 
 function accumulateScore(quien, time, freq) {
   const hit = targetMidiAt(time, quien);
-  // P10: sin nota objetivo no se eval�a la afinaciín.
+  // P10: sin nota objetivo no se eval�a la afinación.
   if (!hit || !Number.isFinite(hit.target)) return;
-  // La tolerancia est� en CENTS (getPentagramTolerance devuelve 30 por defecto
+  // La tolerancia está en CENTS (getPentagramTolerance devuelve 30 por defecto
   // = �0,3 semitonos). Antes se redondeaba la voz a semitono entero y se
   // comparaba contra tol en semitonos (30 semitonos = casi siempre acierto).
   const tolCents = getPentagramTolerance();
@@ -1165,7 +1165,7 @@ function renderScoreboard() {
   const line = (tag, s) => {
     if (!s) return "";
     // M-V-3/M-V-5: muestra palabras evaluadas cuando hay datos por palabra y
-    // protege el acceso a best/worst (pueden ser null si no hubo l�neas v�lidas).
+    // protege el acceso a best/worst (pueden ser null si no hubo l�neas válidas).
     const unidad = s.words > 0 ? `${s.words} palabras` : `${s.n} l�neas`;
     const detalleLineas = (s.best && s.worst)
       ? `<br><small>✓ Mejor: ${escHtml(s.best.txt)} (${s.best.p}%) � ⚠️ A pulir: ${escHtml(s.worst.txt)} (${s.worst.p}%)</small>`
@@ -1175,10 +1175,10 @@ function renderScoreboard() {
   const html = line(karaokeDuoSplitMode ? "👩🎤🧔 P1" : "🎤 Tu puntaje", s1) + (s2 ? line("👩🎤🧔 P2", s2) : "");
   if (box) {
     if (html) {
-      box.innerHTML = `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinaciín</h4>${html}`;
+      box.innerHTML = `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinación</h4>${html}`;
       box.style.display = "block";
     } else {
-      box.innerHTML = `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinaciín</h4><p style="color: var(--text-muted);">Sin datos de afinaciín suficientes para mostrar puntaje.</p>`;
+      box.innerHTML = `<h4 style="margin:0 0 4px 0;">🏆 Puntaje de afinación</h4><p style="color: var(--text-muted);">Sin datos de afinación suficientes para mostrar puntaje.</p>`;
       box.style.display = "block";
     }
   }
@@ -1213,7 +1213,7 @@ async function requestMicStream(micId) {
     // mismo hardware elegido dos veces, jack 3.5 compartido), reintentar sin
     // deviceId pero manteniendo el procesamiento desactivado.
     if (micId && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
-      console.warn("Reintentando micr�fono sin deviceId exacto:", err?.message || err);
+      console.warn("Reintentando micrófono sin deviceId exacto:", err?.message || err);
       try {
         const fallbackStream = await navigator.mediaDevices.getUserMedia(buildMicConstraints(null));
         return { stream: fallbackStream, fallback: fallbackStream, error: null };
@@ -1252,7 +1252,7 @@ export function singingRmsOfBuffer(buffer) {
   return rmsList[Math.min(rmsList.length - 1, Math.floor(rmsList.length * 0.9))];
 }
 
-// Nivel de trabajo de la voz (RMS percentil 90) tras la normalizaciín est�tica.
+// Nivel de trabajo de la voz (RMS percentil 90) tras la normalizaciín estática.
 // -24 dBFS: por encima del umbral del vocal-gate (-38 dB), as� la voz cantada
 // no se atenña nunca y el ambiente del cuarto (que vive m�s abajo) s� se
 // recorta. Sin AGC, la normalizaciín es lo �nico que fija el nivel.
@@ -1282,7 +1282,7 @@ export function peakOfBuffer(buffer) {
   return peak;
 }
 
-// Multiplica el buffer EN SITIO por una ganancia fija: normalizaciín est�tica
+// Multiplica el buffer EN SITIO por una ganancia fija: normalizaciín estática
 // del m�ster tras el render. Al no ser un seguidor de nivel, no bombea.
 export function applyStaticGain(buffer, gain) {
   if (!buffer || !(gain > 0) || gain === 1) return;
@@ -1292,7 +1292,7 @@ export function applyStaticGain(buffer, gain) {
   }
 }
 
-// Mezcla las dos voces del d�o en un solo blob WAV con balance autom�tico
+// Mezcla las dos voces del dúo en un solo blob WAV con balance automático
 // de niveles: el mic m�s bajito (p.ej. 3.5mm frente a USB) se sube hasta
 // +12 dB para igualarlo al m�s fuerte. As� el fix no depende del hardware.
 async function combineDuoVoiceBlobs(blob1, blob2) {
@@ -1307,7 +1307,7 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
     const rms2 = singingRmsOfBuffer(buf2);
     // Piso de silencio realista: los mics lograron RMS ~0.001 cantando flojo.
     // Objetivo 0.055 (no 0.07): al sumar DOS voces la energ�a total sube
-    // (+3~6 dB si cantan lo mismo con sangrado); con 0.055 el d�o combinado
+    // (+3~6 dB si cantan lo mismo con sangrado); con 0.055 el dúo combinado
     // queda al mismo nivel total que un solo, y la mezcla final no deja la
     // pista enterrada bajo las voces.
     const SILENCE_FLOOR = 0.0008;
@@ -1342,7 +1342,7 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
     // Limpieza POR MIC antes de sumar: con los dos mics en el mismo cuarto
     // cada uno capta al otro cantante con retardo; al sumarlos en mono ese
     // sangrado produce filtro peine y el mic m�s flojo suena "encerrado".
-    // El gate por mic cierra el que no est� cantando y el sangrado no se suma.
+    // El gate por mic cierra el que no está cantando y el sangrado no se suma.
     // Si el worklet no carga en offline, se suma sin gate (como antes).
     let duoGate1 = null, duoGate2 = null;
     try {
@@ -1353,7 +1353,7 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
       console.warn("Gate por mic no disponible, se combinan sin gate:", gateErr?.message || gateErr);
     }
     // El gate va DESPUÚS de la ganancia de balance: as� ve la voz ya nivelada
-    // y su umbral significa lo mismo para los dos micr�fonos, canten fuerte o
+    // y su umbral significa lo mismo para los dos micrófonos, canten fuerte o
     // flojo. El headroom se aplica una sola vez, a la suma.
     const sumGain = offline.createGain();
     sumGain.gain.value = HEADROOM;
@@ -1434,8 +1434,8 @@ function buildVoiceCleanupChain(ctx, sourceNode) {
 function renderVoicePreview(ctx, decoded, withGate) {
   const src = ctx.createBufferSource();
   src.buffer = decoded;
-  // Ganancia est�tica antes del EQ/gate (igual que en la mezcla): sin AGC el
-  // nivel crudo depende del micr�fono y el gate necesita un rango fijo.
+  // Ganancia estática antes del EQ/gate (igual que en la mezcla): sin AGC el
+  // nivel crudo depende del micrófono y el gate necesita un rango fijo.
   const norm = ctx.createGain();
   norm.gain.value = computeVoiceNormGain(decoded);
   src.connect(norm);
@@ -1454,7 +1454,7 @@ function renderVoicePreview(ctx, decoded, withGate) {
   return ctx.startRendering();
 }
 
-// Aplica la cadena anti-tubo + normalizaciín est�tica + vocal-gate a un blob de
+// Aplica la cadena anti-tubo + normalizaciín estática + vocal-gate a un blob de
 // voz para la vista previa. La normalizaciín es la MISMA que usa mixKaraoke, y
 // al final se aplica el mismo nivel de escucha (0.55): as� "voz sola" suena al
 // nivel que tendr� en la mezcla y el AGC puede quedar apagado.
@@ -1475,7 +1475,7 @@ async function applyVoiceCleanupToBlob(blob) {
     decoded.sampleRate
   );
   try {
-    // 4 s: la vista previa es interactiva. Si el worklet no est� listo, es
+    // 4 s: la vista previa es interactiva. Si el worklet no está listo, es
     // mejor escucharla sin gate que dejar el player vac�o 15 s.
     await loadVocalGateProcessor(gateCtx, 4000);
     rendered = await renderVoicePreview(gateCtx, decoded, true);
@@ -1492,7 +1492,7 @@ async function applyVoiceCleanupToBlob(blob) {
     rendered = await renderVoicePreview(fallbackCtx, decoded, false);
   }
 
-  // Seguro est�tico: si la toma venña muy picuda (un grito), el �norm puede
+  // Seguro estático: si la toma venña muy picuda (un grito), el �norm puede
   // dejar picos por encima de 0 dBFS. Se escala una vez, sin limitador.
   const peak = peakOfBuffer(rendered);
   if (peak > 0.89) applyStaticGain(rendered, 0.89 / peak);
@@ -1505,7 +1505,7 @@ let previewCleanupSeq = 0;
 // P16: la invalidaciín por toma usa karaokeRec.token (sustituye al antiguo
 // karaokeTakeEpoch): discardKaraokeVoicePreview() y abort() lo incrementan y
 // los onstop capturan el token al crear el recorder. No usar previewCleanupSeq
-// para esto: en d�o el onstop de P1 llama a publishVoicePreview (que lo
+// para esto: en dúo el onstop de P1 llama a publishVoicePreview (que lo
 // incrementa) y romper�a el chequeo del onstop de P2.
 
 async function publishVoicePreview(blob, enableMix = true) {
@@ -1545,14 +1545,14 @@ async function publishVoicePreview(blob, enableMix = true) {
 }
 
 // Descarta la toma anterior (blob, vista previa y mezcla) al cargar otro tema o
-// iniciar una grabaciín nueva. Sin esto, una vista previa en vuelo pod�a
+// iniciar una grabación nueva. Sin esto, una vista previa en vuelo pod�a
 // publicarse DESPUÚS del nuevo arranque y pisar la toma nueva; y al cambiar de
 // karaoke, "Mezclar" pod�a usar la voz vieja con la pista nueva.
 function discardKaraokeVoicePreview() {
   previewCleanupSeq++; // invalida cualquier publishVoicePreview en vuelo
   // P16: si aán hay una toma activa (p. ej. cambio de tema mientras se
   // finalizaba o el onstop se demor� m�s de 2 s), abortarla y limpiar sus
-  // recursos. As� ning�n onstop/await tard�o puede publicar la toma vieja
+  // recursos. As� ningún onstop/await tardúo puede publicar la toma vieja
   // sobre el tema nuevo ni dejar streams/contexto abiertos.
   if (hayTomaActiva()) {
     abort();
@@ -1594,8 +1594,8 @@ function clearFinalizeWatchdog() {
   }
 }
 
-// FIX #18: liberaciín idempotente de los streams del micr�fono. Se invoca
-// desde cleanup() una vez que los blobs de voz ya est�n finalizados (onstop) o
+// FIX #18: liberaciín idempotente de los streams del micrófono. Se invoca
+// desde cleanup() una vez que los blobs de voz ya están finalizados (onstop) o
 // inmediatamente cuando no hay recorder pendiente.
 function releaseKaraokeCaptureStreams() {
   if (karaokeStream) {
@@ -1610,9 +1610,9 @@ function releaseKaraokeCaptureStreams() {
 
 // P16/P9: abort() centraliza la invalidaciín y parada de los MediaRecorder
 // vivos (sustituye a abortMediaRecorders): incrementa el token para que
-// ning�n await/onstop publique la toma abortada, desasocia handlers, detiene
+// ningún await/onstop publique la toma abortada, desasocia handlers, detiene
 // los recorders y deja la m�quina en idle. No libera streams/contexto: para
-// eso est� cleanup(), que el llamador invoca cuando corresponde (p. ej.
+// eso está cleanup(), que el llamador invoca cuando corresponde (p. ej.
 // catch/finally de startKaraokeRecording o destroyKaraoke).
 function abort() {
   karaokeRec.token++;
@@ -1670,12 +1670,12 @@ function cleanup() {
 
 let karaokeDuoProcessing = false;
 
-// En d�o, la vista previa final se publica cuando AMBOS recorders entregaron
-// su blob; ah� se combinan con balance autom�tico y ese combinado es lo que
+// En dúo, la vista previa final se publica cuando AMBOS recorders entregaron
+// su blob; ah� se combinan con balance automático y ese combinado es lo que
 // luego usa mixKaraoke. Si P2 nunca arranc�, se publica P1 para no perderlo.
 async function tryFinalizeDuoVoice() {
   if (!karaokeDuoSplitMode) return;
-  // P16: solo tiene sentido mientras la m�quina est� deteniendo una toma.
+  // P16: solo tiene sentido mientras la m�quina está deteniendo una toma.
   if (karaokeRec.phase !== REC_PHASE.STOPPING) return;
   if (karaokeRec.recorders.p1 || karaokeRec.recorders.p2) return;
   if (karaokeDuoCombined || karaokeDuoProcessing) return;
@@ -1717,7 +1717,7 @@ async function tryFinalizeDuoVoice() {
       publishVoicePreview(combinado);
     } catch (err) {
       if (myToken !== karaokeRec.token) return;
-      console.error("No se pudieron combinar las voces del d�o:", err);
+      console.error("No se pudieron combinar las voces del dúo:", err);
       karaokeDuoCombined = true;
       finalizada = true;
       duoStatus(`⚠️ No se pudieron combinar; se publica la voz P1 (${blobP1.size} bytes).`);
@@ -1751,7 +1751,7 @@ function scheduleFinalizeWatchdog() {
       }
     }
     // P16: rescate — el onstop no lleg�. Desasociar y detener lo que quede
-    // pendiente para que ning�n callback tard�o pueda publicar o limpiar dos
+    // pendiente para que ningún callback tardúo pueda publicar o limpiar dos
     // veces, y cerrar la toma con los blobs ya recibidos.
     const recs = [karaokeRec.recorders.p1, karaokeRec.recorders.p2];
     karaokeRec.recorders.p1 = null;
@@ -1764,7 +1764,7 @@ function scheduleFinalizeWatchdog() {
       r.ondataavailable = null;
       try { r.stop(); } catch (e) {}
     }
-    // K1: modo no-d�o — SOLO rescate (nunca republicar): si no lleg� el blob,
+    // K1: modo no-dúo — SOLO rescate (nunca republicar): si no lleg� el blob,
     // avisar; si lleg�, el onstop ya lo hizo todo. cleanup() cierra recursos.
     if (!karaokeDuoSplitMode) {
       if (!karaokeRecordedBlob) {
@@ -1798,7 +1798,7 @@ function scheduleFinalizeWatchdog() {
       cleanup();
       return;
     }
-    // No lleg� nada: limpiar y avisar (modo d�o y no-d�o).
+    // No lleg� nada: limpiar y avisar (modo dúo y no-dúo).
     duoStatus("❌No lleg� ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y env�ame lo que salga.");
     cleanup();
   }, 8000);
@@ -1821,7 +1821,7 @@ function setKaraokeStartEnabled(habilitado) {
 }
 
 function abortKaraokeStartError() {
-  const e = new Error("Inicio de grabaciín abortado (cambiaste de pestaáa).");
+  const e = new Error("Inicio de grabación abortado (cambiaste de pestaáa).");
   e.karaokeAbort = true;
   return e;
 }
@@ -1855,7 +1855,7 @@ function requestRecorderStop(slot) {
 
 // P16: efectos de UI/comunes de pasar a stopping (pausa de pista, indicadores,
 // estado y puntaje). Compartido por stopKaraokeRecording() y por el rescate
-// cuando un recorder se detiene solo en plena grabaciín. No toca recorders ni
+// cuando un recorder se detiene solo en plena grabación. No toca recorders ni
 // recursos: eso lo deciden stopKaraokeRecording()/cleanup().
 function finishStopUi() {
   karaokeLoopBusy = false;
@@ -1876,15 +1876,15 @@ function finishStopUi() {
       ? `⏱️ Grabaciín detenida. ${scoreTxt}. Escucha tu voz abajo.`
       : "⏱️ Grabaciín detenida. Escucha tu voz abajo.";
   }
-  // M-K4: feedback inmediato cuando no hay datos de afinaciín para mostrar
+  // M-K4: feedback inmediato cuando no hay datos de afinación para mostrar
   if (!scoreTxt) {
-    toast("⚠️ Sin datos de afinaciín para mostrar puntaje en este karaoke.", "warn", 4000);
+    toast("⚠️ Sin datos de afinación para mostrar puntaje en este karaoke.", "warn", 4000);
   }
   console.log("📼 Grabaciín de karaoke detenida.");
 }
 
-// P16: el recorder P1 se detuvo solo en plena grabaciín (error del dispositivo,
-// pista cerrada, etc.). Su slot y su blob ya est�n resueltos en el onstop;
+// P16: el recorder P1 se detuvo solo en plena grabación (error del dispositivo,
+// pista cerrada, etc.). Su slot y su blob ya están resueltos en el onstop;
 // cerrar la toma igual que un stop normal sin volver a tocar ese recorder.
 function finalizeUnexpectedRecorderStop() {
   setRecPhase(REC_PHASE.STOPPING);
@@ -1899,7 +1899,7 @@ function finalizeUnexpectedRecorderStop() {
   if (karaokeDuoSplitMode) {
     // El watchdog cubre una espera larga de P2 y el caso sin blobs
     // (tryFinalizeDuoVoice retorna sin finalizar; cleanup() lo cancela si ya
-    // qued� finalizada).
+    // quedó finalizada).
     karaokeWatchdogReintentos = 0;
     scheduleFinalizeWatchdog();
     if (!pendingB) tryFinalizeDuoVoice();
@@ -1958,11 +1958,11 @@ export async function startKaraokeRecording() {
     return;
   }
 
-  // M-K3: validar que haya letras con notas MIDI para evaluar afinaciín.
+  // M-K3: validar que haya letras con notas MIDI para evaluar afinación.
   const hasValidLyrics = Array.isArray(textSegments) && textSegments.length > 0 &&
     textSegments.some(s => Number.isFinite(s.midi));
   if (!hasValidLyrics) {
-    toast("⚠️ Este karaoke no tiene notas de referencia para evaluar afinaciín. Grabar�s sin puntaje.", "warn", 5000);
+    toast("⚠️ Este karaoke no tiene notas de referencia para evaluar afinación. Grabarás sin puntaje.", "warn", 5000);
   }
 
   // Toma nueva: invalida cualquier resto de la toma anterior (recorders,
@@ -1996,7 +1996,7 @@ export async function startKaraokeRecording() {
   const scoreBoxAtStart = $("karaokeScore");
   if (scoreBoxAtStart) { scoreBoxAtStart.innerHTML = ""; scoreBoxAtStart.style.display = "none"; }
 
-  // Durante una grabaciín nueva no hay voz lista; se habilita "Mezclar"
+  // Durante una grabación nueva no hay voz lista; se habilita "Mezclar"
   // reciín cuando el onstop construye el blob (FIX #18).
   const mixBtnAtStart = $("karaokeMixBtn");
   if (mixBtnAtStart) mixBtnAtStart.disabled = true;
@@ -2004,7 +2004,7 @@ export async function startKaraokeRecording() {
   try {
     const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
 
-    // FIX (K1): reproducir la pista ANTES de pedir el micr�fono, dentro del
+    // FIX (K1): reproducir la pista ANTES de pedir el micrófono, dentro del
     // gesto del usuario (click). Llamarlo despuús de `getUserMedia` sol�a
     // provocar NotAllowedError de autoplay y la pista quedaba muda. El priming
     // se hace MUTEADO y luego se pausa + reset a 0: los recorders arrancan ya
@@ -2035,13 +2035,13 @@ export async function startKaraokeRecording() {
     const mic1 = getSelectedMicId(1);
     const mic2 = getSelectedMicId(2); // Siempre abrir el mic 2 si hay dispositivo en Config
 
-    // En d�o hay que elegir dos micr�fonos distintos en Config. Con el mismo
+    // En dúo hay que elegir dos micrófonos distintos en Config. Con el mismo
     // hardware (t�pico con jacks 3.5 compartidos) el segundo getUserMedia
     // falla o devuelve el mismo dispositivo duplicado.
     if (karaokeDuoSplitMode && mic1 && mic2 && mic1 === mic2) {
       const statusEl = $("karaokeStatus");
-      if (statusEl) statusEl.textContent = "⚠️ Elige dos micr�fonos distintos en Config (Mic 1 ≠ Mic 2) para el d�o.";
-      toast("⚠️ Para el d�o elige dos micr�fonos distintos en Config (Mic 1 ≠ Mic 2).");
+      if (statusEl) statusEl.textContent = "⚠️ Elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2) para el dúo.";
+      toast("⚠️ Para el dúo elige dos micrófonos distintos en Config (Mic 1 ≠ Mic 2).");
       throw karaokeHandledStartError();
     }
 
@@ -2060,7 +2060,7 @@ export async function startKaraokeRecording() {
     logStreamInfo("Mic 1 abierto", karaokeStream);
     if (!isCurrentToken()) throw abortKaraokeStartError();
 
-    // Abrir el mic 2 si hay dispositivo seleccionado en Config (no solo en d�o).
+    // Abrir el mic 2 si hay dispositivo seleccionado en Config (no solo en dúo).
     // As� dos usuarios pueden cantar juntos sobre una misma canciín sin usar
     // el modo D�o Split; sus voces se mezclar�n en un solo archivo al grabar.
     if (mic2) {
@@ -2080,15 +2080,15 @@ export async function startKaraokeRecording() {
         // Verificar que no sean el mismo dispositivo (p.ej. jack 3.5
         // compartido devolver�a el mismo mic dos veces → la misma seéal
         // sumada dos veces = +6 dB y posible recorte).
-        // B-c: la comprobaciín corre tambiín en modo solista (antes solo en d�o).
+        // B-c: la comprobaciín corre tambiín en modo solista (antes solo en dúo).
         const label1 = karaokeStream.getAudioTracks()[0]?.label || "";
         const label2 = karaokeStream2.getAudioTracks()[0]?.label || "";
         if (label1 && label2 && label1 === label2) {
           console.error("🎤🎤 Mic 1 y Mic 2 son el mismo dispositivo:", label1);
           if (karaokeDuoSplitMode) {
             const statusEl = $("karaokeStatus");
-            if (statusEl) statusEl.textContent = "⚠️ Ambos mics abrieron el mismo dispositivo. Usa dos micr�fonos distintos en Config.";
-            toast("⚠️ Mic 1 y Mic 2 abrieron el MISMO dispositivo (" + label1 + "). Para el d�o necesitas dos micr�fonos distintos.");
+            if (statusEl) statusEl.textContent = "⚠️ Ambos mics abrieron el mismo dispositivo. Usa dos micrófonos distintos en Config.";
+            toast("⚠️ Mic 1 y Mic 2 abrieron el MISMO dispositivo (" + label1 + "). Para el dúo necesitas dos micrófonos distintos.");
             throw karaokeHandledStartError();
           }
           // Modo solista: no se aborta la toma; se descarta el mic 2 duplicado
@@ -2102,13 +2102,13 @@ export async function startKaraokeRecording() {
         if (myToken !== karaokeRec.token) throw abortKaraokeStartError();
         // Aborto por cambio de pestaáa o error de configuraciín ya explicado.
         if (err2 && (err2.karaokeAbort || err2.karaokeHandled)) throw err2;
-        console.error("No se pudo abrir el segundo micr�fono:", err2);
+        console.error("No se pudo abrir el segundo micrófono:", err2);
 
-        // En d�o el mic 2 es obligatorio: se aborta como antes.
+        // En dúo el mic 2 es obligatorio: se aborta como antes.
         if (karaokeDuoSplitMode) {
           const statusEl = $("karaokeStatus");
-          if (statusEl) statusEl.textContent = "❌No se pudo abrir el micr�fono 2. Revisa Config y los permisos.";
-          toast("❌No se pudo abrir el micr�fono 2. Revisa en Config que est� conectado y permitido.");
+          if (statusEl) statusEl.textContent = "❌No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
+          toast("❌No se pudo abrir el micrófono 2. Revisa en Config que está conectado y permitido.");
           throw karaokeHandledStartError();
         }
 
@@ -2128,7 +2128,7 @@ export async function startKaraokeRecording() {
     const chain1 = createMicChain(karaokePitchDetectionAudioCtx, karaokeStream, 1);
     karaokePitchDetectionAnalyser = chain1.analyser;
 
-    // Si no es d�o pero hay mic 2, mezclar ambos streams en uno para grabar
+    // Si no es dúo pero hay mic 2, mezclar ambos streams en uno para grabar
     // las dos voces en un solo archivo (cantar dos personas sobre una pista).
     let streamParaGrabar = karaokeStream;
     let chain2 = null;
@@ -2139,7 +2139,7 @@ export async function startKaraokeRecording() {
       chain2.source.connect(mixerDest);
       streamParaGrabar = mixerDest.stream;
       karaokeSplitAnalyser2 = chain2.analyser;
-      console.log("🎤🎤 Mic 1 + Mic 2 mezclados en una sola voz (modo no d�o).");
+      console.log("🎤🎤 Mic 1 + Mic 2 mezclados en una sola voz (modo no dúo).");
     }
 
     if (karaokeDuoSplitMode && karaokeStream2) {
@@ -2170,9 +2170,9 @@ export async function startKaraokeRecording() {
         console.error("🎤 Error en MediaRecorder P1:", e?.error || e);
       };
       recorder.onstop = () => {
-        // FIX #18: el blob de la voz solo est� completo AQUÚ (evento async
+        // FIX #18: el blob de la voz solo está completo AQUÚ (evento async
         // tras stop()). Por eso la liberaciín de streams/contexto ocurre en
-        // cleanup() (o tras combinar en d�o), nunca antes del onstop: si se
+        // cleanup() (o tras combinar en dúo), nunca antes del onstop: si se
         // paran antes, Chrome puede entregar un chunk final vac�o y la voz
         // "no se graba" (karaokeRecordedBlob queda null → "primero canta").
         // Solo act�a si ESTE recorder sigue siendo el actual del slot.
@@ -2203,10 +2203,10 @@ export async function startKaraokeRecording() {
             if (statusEl) statusEl.textContent = "🎤 Voz P1 lista… esperando la voz P2 para combinar.";
           }
         } else {
-          console.warn("🎤 No se capturaron chunks de voz P1 (grabaciín muy corta o chunk final vac�o).");
+          console.warn("🎤 No se capturaron chunks de voz P1 (grabación muy corta o chunk final vac�o).");
         }
-        // Si el onstop lleg� en plena grabaciín (el recorder se detuvo solo),
-        // cerrar la toma igual que un stop normal; el slot P1 ya est� libre.
+        // Si el onstop lleg� en plena grabación (el recorder se detuvo solo),
+        // cerrar la toma igual que un stop normal; el slot P1 ya está libre.
         if (karaokeRec.phase === REC_PHASE.RECORDING) {
           finalizeUnexpectedRecorderStop();
           return;
@@ -2216,7 +2216,7 @@ export async function startKaraokeRecording() {
         else cleanup();
       };
       // timeslice: entrega los chunks en intervalos; si el chunk final se
-      // perdiera por cualquier raz�n, la grabaciín conserva los anteriores.
+      // perdiera por cualquier raz�n, la grabación conserva los anteriores.
       recorder.start(500);
     } catch (e) {
       console.warn("MediaRecorder no disponible en este navegador:", e);
@@ -2232,12 +2232,12 @@ export async function startKaraokeRecording() {
       // Sin recorder no hay toma: abortar el arranque (el catch exterior
       // limpia streams/contexto). Antes seguúa, mostraba "�Grabando!" y la
       // pista sonaba, pero la voz no se guardaba.
-      throw new Error("El navegador no pudo iniciar la grabaciín de voz (MediaRecorder).");
+      throw new Error("El navegador no pudo iniciar la grabación de voz (MediaRecorder).");
     }
 
     // D�o: recorder independiente para el mic 2. Cada mic se codifica con
     // su propio reloj (USB, 3.5mm o mixto) y se combinan al final con
-    // balance autom�tico; as� ning�n mic queda fuera de la mezcla.
+    // balance automático; as� ningún mic queda fuera de la mezcla.
     // Va en try/catch PROPIO: si P2 falla al construir, P1 sigue grabando
     // y al final se publica P1 con aviso (nunca silencio total).
     if (karaokeDuoSplitMode && karaokeStream2) {
@@ -2299,7 +2299,7 @@ export async function startKaraokeRecording() {
     // haber abortado el intento; comprobar tambiín su estado antes de pasar
     // a RECORDING para no dejar la m�quina grabando con un recorder muerto.
     if (!karaokeRec.recorders.p1 || karaokeRec.recorders.p1.state === "inactive") {
-      throw new Error("La grabaciín de voz se detuvo inesperadamente.");
+      throw new Error("La grabación de voz se detuvo inesperadamente.");
     }
 
     // FIX (K1): con los recorders ya arrancados, la pista arranca en 0 y se
@@ -2333,7 +2333,7 @@ export async function startKaraokeRecording() {
     const statusEl = $("karaokeStatus");
     if (statusEl) {
       statusEl.textContent = karaokeDuoSplitMode
-        ? "🎤🎤 �Grabando D�O! Canta y sigue las notas."
+        ? "🎤🎤 �Grabando DÚO! Canta y sigue las notas."
         : "🎤 �Grabando! Canta y sigue las notas.";
     }
 
@@ -2347,7 +2347,7 @@ export async function startKaraokeRecording() {
     const esAborto = !!(err && err.karaokeAbort);
     const esManejado = !!(err && err.karaokeHandled);
     // P16: solo la toma vigente toca el estado/recursos globales. Si el token
-    // ya cambi�, otra transiciín (abort/stop/destroy) la invalid� y limpi�.
+    // ya cambií, otra transiciín (abort/stop/destroy) la invalid� y limpií.
     const eraVigente = isCurrentToken();
     if (eraVigente) {
       // P9/P16: invalidar y detener recorders vivos si el fallo lleg� tras
@@ -2366,12 +2366,12 @@ export async function startKaraokeRecording() {
     if (esAborto) {
       // FIX #14: salir del tab a mitad del inicio NO es error de permisos:
       // limpieza en silencio (sin alert disparado desde otra pestaáa).
-      console.log("👋 Inicio de grabaciín abortado: se cancel� o se salií de la pestaáa Karaoke.");
+      console.log("👋 Inicio de grabación abortado: se cancel� o se salií de la pestaáa Karaoke.");
       return;
     }
     if (esManejado) return;
     if (eraVigente) {
-      toast("❌No se pudo iniciar la grabaciín. Revisa que el micr�fono est� permitido.");
+      toast("❌No se pudo iniciar la grabación. Revisa que el micrófono está permitido.");
     }
   }
 }
@@ -2379,11 +2379,11 @@ export async function startKaraokeRecording() {
 // FIX K6: se eliminñ `startKaraokePitchDetection`. Era un punto de entrada
 // muerto que arrancaba el bucle de detecciín SIN pasar por `startKaraokeRecording`
 // (sin session token, sin recorder de voz, sin monitor), as� que cualquier consumidor
-// futuro arrancaba un rAF huúrfano. El bucle solo debe arrancarse con la grabaciín.
+// futuro arrancaba un rAF huúrfano. El bucle solo debe arrancarse con la grabación.
 
 // FIX #9: �nica puerta de encolado del bucle. El callback valida el token de
 // sesiín (las cadenas viejas mueren sin cancelAnimationFrame) y, si el frame
-// anterior aáne est� en vuelo (await de detectPitch), reprograma en vez de
+// anterior aáne está en vuelo (await de detectPitch), reprograma en vez de
 // soltar la cadena.
 function programarLoop(sesion) {
   karaokePitchLoopRafId = requestAnimationFrame(() => {
@@ -2407,7 +2407,7 @@ async function loop(sesion = karaokeLoopSession) {
     const isRecording = karaokeRec.phase === REC_PHASE.RECORDING;
     const trackEnded = !!(track && track.ended);
     // FIX #19: si el usuario "detiene la pista" (pausa o termina el audio),
-    // hay que FINALIZAR la grabaciín aquú mismo. Antes solo se finalizaba en
+    // hay que FINALIZAR la grabación aquú mismo. Antes solo se finalizaba en
     // `track.ended` o con el bot�n "Detener"; si la pista se pausaba de otra
     // forma, el MediaRecorder seguúa en "recording" para siempre, nunca llegaba
     // el onstop y la voz jam�s aparec�a en el player (y "Mezclar" dec�a
@@ -2415,7 +2415,7 @@ async function loop(sesion = karaokeLoopSession) {
     // moment�nea del arranque (buffering) antes de que empiece a sonar.
     const trackPaused = !!(track && track.paused && !track.ended && track.currentTime > 0.15);
     // Solo se autofinaliza al TERMINAR la pista. Pausar para respirar ya no
-    // mata la toma: se avisa una vez y la grabaciín sigue hasta Detener.
+    // mata la toma: se avisa una vez y la grabación sigue hasta Detener.
     const shouldFinalize = isRecording && trackEnded;
     if (isRecording && trackPaused && !track.dataset.pauseWarned) {
       track.dataset.pauseWarned = "1";
@@ -2423,18 +2423,18 @@ async function loop(sesion = karaokeLoopSession) {
     }
     if (!trackPaused && track) delete track.dataset.pauseWarned;
 
-    // K6: el bucle de grabaciín pinta a ~30 fps (un frame s�, uno no) para que
-    // detectPitch del micr�fono no saturen el hilo principal y el MediaRecorder
+    // K6: el bucle de grabación pinta a ~30 fps (un frame s�, uno no) para que
+    // detectPitch del micrófono no saturen el hilo principal y el MediaRecorder
     // no suelte tramas (FIX #20). El preview de pista (startKaraokePreviewLoop)
     // pinta a ~60 fps pero nunca compite con este bucle porque retorna temprano
-    // cuando la fase es STARTING o RECORDING. El chequeo de finalizar grabaciín
+    // cuando la fase es STARTING o RECORDING. El chequeo de finalizar grabación
     // se mantiene en cada frame.
     // FIX #20 (entrecortado del mic): el MediaRecorder corre en el hilo
-    // principal y Chrome suelta tramas si el hilo est� saturado. El anñlisis
+    // principal y Chrome suelta tramas si el hilo está saturado. El anñlisis
     // de pitch + repintado del canvas cada frame (~60fps) satura el hilo y la
     // voz grabada sale entrecortada. Limitamos el trabajo pesado a ~30fps
-    // (un frame s�, uno no): el monitor no nota la diferencia y la grabaciín
-    // deja de laggear. El chequeo de finalizar grabaciín se mantiene siempre.
+    // (un frame s�, uno no): el monitor no nota la diferencia y la grabación
+    // deja de laggear. El chequeo de finalizar grabación se mantiene siempre.
     loopTick ^= 1;
     const heavyFrame = (loopTick & 1) === 0;
 
@@ -2453,7 +2453,7 @@ async function loop(sesion = karaokeLoopSession) {
         const size = karaokePitchDetectionAnalyser.fftSize;
         if (!karaokePitchBuf1 || karaokePitchBuf1.length !== size) karaokePitchBuf1 = new Float32Array(size);
         karaokePitchDetectionAnalyser.getFloatTimeDomainData(karaokePitchBuf1);
-        // Umbral de RMS: si el mic est� por debajo, no hay voz, no detectar pitch
+        // Umbral de RMS: si el mic está por debajo, no hay voz, no detectar pitch
         // (evita notas fantasma por ruido ambiente).
         const rms1 = quickRms(karaokePitchBuf1);
         if (rms1 < PITCH_RMS_THRESHOLD) {
@@ -2491,7 +2491,7 @@ async function loop(sesion = karaokeLoopSession) {
     }
 
     // B-e: el bloque de dibujo/puntaje va protegido: si lanza una excepciín,
-    // no debe cortar la cadena rAF (quedar�a grabaciín viva sin auto-finalizar,
+    // no debe cortar la cadena rAF (quedar�a grabación viva sin auto-finalizar,
     // bot�n Iniciar bloqueado y monitor congelado).
     try {
       if (heavyFrame) {
@@ -2541,10 +2541,10 @@ export async function stopKaraokeRecording() {
       return;
     }
     if (karaokeRecordedBlob) {
-      toast("La grabaciín ya estaba detenida.", "info", 2000);
+      toast("La grabación ya estaba detenida.", "info", 2000);
       return;
     }
-    toast("No hay grabaciín en curso.", "info");
+    toast("No hay grabación en curso.", "info");
     return;
   }
   // stopping: un segundo stop no repite paradas ni mensajes. Si hay una parada
@@ -2575,7 +2575,7 @@ export async function stopKaraokeRecording() {
     finishStopUi();
     const statusEl = $("karaokeStatus");
     if (statusEl) statusEl.textContent = "⏱️ Grabaciín detenida.";
-    console.log("👋 Inicio de grabaciín cancelado.");
+    console.log("👋 Inicio de grabación cancelado.");
     resolveKaraokeStop();
     return;
   }
@@ -2615,12 +2615,12 @@ export async function stopKaraokeRecording() {
   }
 
   // El bot�n Mezclar se habilita en el onstop del recorder, cuando la voz ya
-  // est� construida (FIX #18). El bot�n Iniciar lo re-habilita cleanup() al
+  // está construida (FIX #18). El bot�n Iniciar lo re-habilita cleanup() al
   // volver a idle (reciín finalizada la toma pendiente).
   finishStopUi();
 }
 
-// Limpieza al salir del tab: si hay grabaciín activa se finaliza (as� el
+// Limpieza al salir del tab: si hay grabación activa se finaliza (as� el
 // onstop publica la voz) y la pista se pausa. Sin esto, mic, pista, RAF y
 // AudioContext seguúan vivos en otras pestaáas.
 function clearMixResult() {
@@ -2651,7 +2651,7 @@ export async function destroyKaraoke() {
     cleanup();
     if (track) { try { track.pause(); } catch (e) {} }
   } else if (hayTomaActiva()) {
-    console.log("👋 Saliendo de karaoke a mitad de grabaciín: deteniendo.");
+    console.log("👋 Saliendo de karaoke a mitad de grabación: deteniendo.");
     await stopKaraokeRecording();
   } else if (track && !track.paused) {
     try { track.pause(); } catch (e) {}
@@ -2687,7 +2687,7 @@ export async function restartKaraokeRecording() {
   discardKaraokeVoicePreview();
 
   const statusEl = $("karaokeStatus");
-  if (statusEl) statusEl.textContent = "Estado: Reiniciando grabaciín...";
+  if (statusEl) statusEl.textContent = "Estado: Reiniciando grabación...";
 
   await startKaraokeRecording();
 }
@@ -2745,7 +2745,7 @@ function normalizeKaraokeSegments(rawSegments = []) {
       // Segmento sin palabras individuales: si tiene start/end reales, crear
       // una sola entrada con todo el texto y ese rango. No dividir en palabras
       // con duraciones inventadas (0.3 s cada una) porque falsear�a el
-      // pentagrama. Si no hay rango v�lido, dejar words vac�o.
+      // pentagrama. Si no hay rango válido, dejar words vac�o.
       const segStart = Number.isFinite(seg.start) ? seg.start : null;
       const segEnd = Number.isFinite(seg.end) ? seg.end : null;
       if (segStart !== null && segEnd !== null && segEnd > segStart) {
@@ -2988,7 +2988,7 @@ export async function loadKaraokeSong(id) {
     // esperar su blob ANTES de tocar la pista/letra, igual que el bloque H6 de
     // arriba; si no, la toma seguir�a grabando con la pista cambiada a mitad.
     // cubre todos los estados (starting incluido): aborta el arranque o para la
-    // grabaciín y espera su blob.
+    // grabación y espera su blob.
     if (hayTomaActiva()) {
       await stopKaraokeRecording();
     }
@@ -2998,7 +2998,7 @@ export async function loadKaraokeSong(id) {
     // voz vieja con la pista nueva y una preview en vuelo podr�a aparecer
     // sobre el tema reciín cargado. Recargar el MISMO tema conserva la toma.
     // M1: el descarte va DESPUÚS de la parada de arriba, para que un onstop
-    // tard�o (≤2 s) haya publicado antes de limpiarse.
+    // tardúo (≤2 s) haya publicado antes de limpiarse.
     const esMismoTema = karaokeLoadedItem && String(karaokeLoadedItem.id) === String(id);
     if (!esMismoTema) discardKaraokeVoicePreview();
 
@@ -3077,7 +3077,7 @@ export async function loadKaraokeSong(id) {
 
     const status = $("karaokeStatus");
     if (status) {
-      status.textContent = `Estado: "${item.name}" cargada. �A cantar! 🎤`;
+      status.textContent = `Estado: "${item.name}" cargada. ¡A cantar! 🎤`;
     }
 
     console.log("✅Karaoke cargado desde Supabase con �xito:", {
@@ -3130,12 +3130,12 @@ export async function mixKaraoke() {
 
   try {
     // FIX #19/#24/P16: si el bot�n Detener aáno no se puls� pero la fase sigue
-    // en grabaciín (o qued� en stopping esperando su blob), finalizar y esperar
+    // en grabación (o quedó en stopping esperando su blob), finalizar y esperar
     // el blob V�A PROMESA (sin polling). As� "Mezclar" funciona aunque el
     // usuario haya "detenido la pista" de cualquier forma.
     if (!karaokeRecordedBlob && hayTomaActiva()) {
       if (karaokeRec.phase !== REC_PHASE.STOPPING) {
-        console.log("🎤 Mezclar detect� grabaciín activa; finalizando grabaciín...");
+        console.log("🎤 Mezclar detect� grabación activa; finalizando grabación...");
         stopKaraokeRecording();
       }
       // FIX #24: esperamos la promesa que se resuelve en el onstop del
@@ -3153,13 +3153,13 @@ export async function mixKaraoke() {
         await new Promise(r => setTimeout(r, 250));
       }
       if (!karaokeDuoCombined) {
-        toast("⚠️ AÁn se est�n combinando las voces del d�o. Espera unos segundos y vuelve a pulsar Mezclar.", "warn");
+        toast("⚠️ AÁn se están combinando las voces del dúo. Espera unos segundos y vuelve a pulsar Mezclar.", "warn");
         return;
       }
     }
 
     if (!karaokeRecordedBlob) {
-      toast("Tu voz no se grab�. Inicia grabaciín, canta y det�n antes de mezclar.", "warn", 5000);
+      toast("Tu voz no se grabó. Inicia grabación, canta y detén antes de mezclar.", "warn", 5000);
       return;
     }
     if (!karaokeSelectedTrackBlob) {
@@ -3167,7 +3167,7 @@ export async function mixKaraoke() {
       return;
     }
 
-    // FIX #7: validar que los Blobs no est�n vac�os antes de intentar decodificar.
+    // FIX #7: validar que los Blobs no están vac�os antes de intentar decodificar.
     // Sin esta guarda, un Blob de 0 bytes produce un EncodingError genñrico
     // dentro de decodeAudioData(), que el catch de abajo muestra como
     // "Hubo un error al mezclar" sin contexto �til para el usuario.
@@ -3176,7 +3176,7 @@ export async function mixKaraoke() {
       (isBlob(karaokeSelectedTrackBlob) && karaokeSelectedTrackBlob.size === 0) ||
       (isBlob(karaokeRecordedBlob) && karaokeRecordedBlob.size === 0)
     ) {
-      toast("⚠️ La pista o la grabaciín est�n vac�as. Vuelve a grabar tu voz y/o selecciona otra pista.", "warn");
+      toast("⚠️ La pista o la grabación están vacías. Vuelve a grabar tu voz y/o selecciona otra pista.", "warn");
       return;
     }
 
@@ -3225,7 +3225,7 @@ export async function mixKaraoke() {
     const preVoiceRms = singingRmsOfBuffer(voiceBuffer);
     if (!(preVoiceRms > 0.0008)) {
       if (resultDiv) resultDiv.innerHTML = ""; // B2: no dejar mensaje de progreso huúrfano
-      toast("Tu voz qued� en silencio. Vuelve a grabar acerc�ndote al mic.", "warn", 5000);
+      toast("Tu voz quedó en silencio. Vuelve a grabar acercándote al mic.", "warn", 5000);
       return;
     }
 
@@ -3239,7 +3239,7 @@ export async function mixKaraoke() {
 
     // La pista ya viene masterizada: NO se comprime. Comprimirla (3:1 a -14 dB)
     // era otra fuente de bombeo: el volumen de la canciín sub�a y bajaba con
-    // cada acorde. Solo se aplica una ganancia est�tica de balance.
+    // cada acorde. Solo se aplica una ganancia estática de balance.
 
     // El bus maestro tampoco lleva limitador: un DynamicsCompressor (-3 dB,
     // ratio 20, release 100 ms) sobre voz+pista hund�a la pista en cada pico de
@@ -3247,12 +3247,12 @@ export async function mixKaraoke() {
     // render se mide el pico real y se aplica UNA ganancia fija (ver abajo).
 
     // Normalizaciín EST�TICA de la voz (una sola vez, del archivo completo).
-    // Con el AGC del micr�fono apagado el nivel crudo depende del hardware, as�
+    // Con el AGC del micrófono apagado el nivel crudo depende del hardware, as�
     // que la voz se lleva a un rango de trabajo fijo ANTES del gate. Al ser una
     // constante no puede bombear: el AGC era un seguidor de nivel y s� lo hac�a.
     const voiceSingRms = singingRmsOfBuffer(voiceBuffer);
     const voiceNormGain = computeVoiceNormGain(voiceBuffer);
-    if (voiceNormGain !== 1) console.log(`🎤 Normalizaciín est�tica de voz: rms=${voiceSingRms.toFixed(4)} x${voiceNormGain.toFixed(2)}`);
+    if (voiceNormGain !== 1) console.log(`🎤 Normalizaciín estática de voz: rms=${voiceSingRms.toFixed(4)} x${voiceNormGain.toFixed(2)}`);
 
     // Pista presente: ganancia adaptativa seg�n el RMS real de pista y voz.
     // Apunta a pista ≈ voz −1 dB (factor 0.9), con l�mites 0.3–1.2 para no
@@ -3269,7 +3269,7 @@ export async function mixKaraoke() {
     console.log(`🎧 Balance pista/voz: pista rms=${trackSingRms.toFixed(4)} voz rms=${voiceSingRms.toFixed(4)} norm x${voiceNormGain.toFixed(2)} → pista x${trackGainValue.toFixed(2)} voz x${(voiceNormGain * VOICE_LEVEL).toFixed(2)}`);
 
     // El grafo se construye en una funciín para poder renderizarlo en un
-    // contexto NUEVO si el vocal-gate no est� disponible. Un addModule
+    // contexto NUEVO si el vocal-gate no está disponible. Un addModule
     // pendiente bloquea startRendering() del contexto donde se pidií (Chrome
     // no cancela addModule al vencer el timeout), as� que no se reutiliza.
     const buildMixRender = (ctx, withGate) => {
@@ -3296,7 +3296,7 @@ export async function mixKaraoke() {
       voiceLevel.gain.value = VOICE_LEVEL;
       const voiceSource = ctx.createBufferSource();
       voiceSource.buffer = voiceBuffer;
-      // Normalizaciín est�tica → limpieza anti-tubo (paso-alto 90 Hz + recorte
+      // Normalizaciín estática → limpieza anti-tubo (paso-alto 90 Hz + recorte
       // de reflexiones de cuarto a 300 Hz + presencia) → vocal-gate (expansor
       // continuo: atenña el ambiente, nunca corta la voz) → compresor suave →
       // nivel. Si el worklet no carga, se mezcla sin gate.
@@ -3358,7 +3358,7 @@ export async function mixKaraoke() {
     const peak = peakOfBuffer(renderedBuffer);
     const masterTrim = peak > 0.0005 ? Math.max(0.25, Math.min(4, MASTER_CEIL / peak)) : 1;
     applyStaticGain(renderedBuffer, masterTrim);
-    console.log(`🎧 Mezcla renderizada: pico ${peak.toFixed(3)} → normalizaciín est�tica ${(20 * Math.log10(masterTrim)).toFixed(1)} dB (techo ${MASTER_CEIL}).`);
+    console.log(`🎧 Mezcla renderizada: pico ${peak.toFixed(3)} → normalizaciín estática ${(20 * Math.log10(masterTrim)).toFixed(1)} dB (techo ${MASTER_CEIL}).`);
     const finalWavBlob = await getAudioController().encodeWavToBlob(renderedBuffer);
     if (karaokeMixUrl) {
       try { URL.revokeObjectURL(karaokeMixUrl); } catch (e) {}
@@ -3371,7 +3371,7 @@ export async function mixKaraoke() {
     const safeMixName = String(karaokeSelectedTrackName || "Karaoke").replace(/["<>:;|?*\\\/[\]]/g, "_").slice(0, 80)
     if (resultDiv) {
       resultDiv.innerHTML = `
-        <h4 style="color: #22c55e;">✅�Mezcla completada!</h4>
+        <h4 style="color: #22c55e;">✅Mezcla completada!</h4>
         <audio controls src="${finalUrl}" style="width: 100%; margin-bottom: 15px; border-radius: 8px;"></audio>
         <div style="display: flex; gap: 10px;">
           <a href="${finalUrl}" download="Mezcla_${safeMixName}.wav" style="flex: 1;">
@@ -3394,7 +3394,7 @@ export async function mixKaraoke() {
             type: "grabacion"
           });
           if (r && r.ok) {
-            saveBtn.textContent = "✅�Guardado en Biblioteca!";
+            saveBtn.textContent = "✅Guardado en Biblioteca!";
             // �xito: queda deshabilitado a prop�sito (evita duplicados).
             return;
           }
@@ -3417,7 +3417,7 @@ export async function mixKaraoke() {
   if (btn) {
     btn.textContent = "🎧 Mezclar Pista + Voz";
     // B-d: si durante el render ya se empez� una toma nueva, no re-habilitar:
-    // un clic detendr�a la grabaciín reciín iniciada.
+    // un clic detendr�a la grabación reciín iniciada.
     btn.disabled = hayTomaActiva();
   }
 }
@@ -3462,7 +3462,7 @@ export function renderKaraokeLyrics(segments) {
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
   textSegments = computeTextLineTimings(normalizeKaraokeSegments(segments), track?.duration);
 
-  // Repintar el canvas en t=0 con pitch neutro. Si el karaoke ya est� abierto,
+  // Repintar el canvas en t=0 con pitch neutro. Si el karaoke ya está abierto,
   // usamos el currentTime del reproductor para que el monitor se sincronice
   // visualmente con la posiciín actual.
   const t = track ? (track.currentTime || 0) : 0;

@@ -85,7 +85,7 @@ let pitchLastSavedId = null;
 let pitchRenderSession = 0;
 
 function getNetSemitones() {
-  // Control �nico -12�€�+12. Se mantiene lectura de los selectores viejos por
+  // Control �nico -12�+12. Se mantiene lectura de los selectores viejos por
   // compatibilidad (si existieran, se suman como antes).
   const single = $("pitchSemitones");
   if (single) {
@@ -171,7 +171,7 @@ export async function loadSelectedPitchKaraoke() {
 
   const id = select?.value;
   if (!id) {
-    toast("�š✅ Selecciona un archivo karaoke de la lista.", "warn");
+    toast("✅ Selecciona un archivo karaoke de la lista.", "warn");
     return;
   }
 
@@ -196,7 +196,7 @@ export async function loadSelectedPitchKaraoke() {
     console.log("[CambiarTono] audioUrlCloud:", audioUrlCloud);
 
     if (!item || !audioUrlCloud) {
-      if (status) status.textContent = "Estado: el archivo no tiene un enlace de audio v�lido.";
+      if (status) status.textContent = "Estado: el archivo no tiene un enlace de audio válido.";
       toast("❌⚠️️ Este archivo karaoke no contiene audio en la nube.", "warn");
       return;
     }
@@ -400,7 +400,7 @@ export async function playPitchShifted() {
       pitchIsPlaying = true;
 
       const st = $("pitchPlayStatus");
-      if (st) st.textContent = "Estado: 🔊–⚠️️ reproduciendo con tono modificado⚠️€�";
+      if (st) st.textContent = "Estado: 🔊 reproduciendo con tono modificado";
     } catch (e) {
       if (sesion !== pitchRenderSession) return;
       console.error("Error iniciando reproducciín con pitch shift:", e);
@@ -508,7 +508,7 @@ export async function savePitchShiftedToLibrary() {
   const btn = $("pitchSaveBtn");
 
   if (btn) btn.disabled = true;
-  if (status) status.textContent = "Estado: ⚠️Ÿ”„ procesando audio con el nuevo tono⚠️€�";
+  if (status) status.textContent = "Estado: ⚠️ Procesando audio con el nuevo tono⚠️";
 
   // T2: token visible tambiín en el catch (renderSession se declaraba dentro
   // del try y no exist�a si el fallo ocurr�a antes de asignarlo).
@@ -516,7 +516,7 @@ export async function savePitchShiftedToLibrary() {
 
   try {
     if (!window.CloudflareStorage?.saveLibraryItemToCloudflare) {
-      throw new Error("CloudflareStorage no est� disponible.");
+      throw new Error("CloudflareStorage no está disponible.");
     }
 
     stopPitchShifted();
@@ -540,7 +540,7 @@ export async function savePitchShiftedToLibrary() {
       if (status) status.textContent = "Estado: cancelado (cambiaste de pestaáa).";
       return;
     }
-    if (status) status.textContent = "Estado: �Ÿ’� codificando WAV�€�";
+    if (status) status.textContent = "Estado: 💾 Codificando WAV";
     // Ceder un frame para que el estado pinte antes del trabajo pesado.
     await new Promise(r => setTimeout(r, 30));
     // Codificar en el worker (no bloquea la UI como el bucle manual).
@@ -557,7 +557,7 @@ export async function savePitchShiftedToLibrary() {
       if (status) status.textContent = "Estado: cancelado (cambiaste de pestaáa).";
       return;
     }
-    if (status) status.textContent = `Estado: �˜📁️ subiendo a la nube (${(wavBlob.size / 1048576).toFixed(1)} MB, puede tardar)📁€⚠️`;
+    if (status) status.textContent = `Estado: 📁 Subiendo a la nube (${(wavBlob.size / 1048576).toFixed(1)} MB, puede tardar)`;
 
     const nameInput = $("pitchSaveName");
     const signo = semitones > 0 ? "+" : "";
@@ -596,8 +596,8 @@ export async function savePitchShiftedToLibrary() {
     // el cache de Biblioteca para que el pr�ximo render traiga el archivo nuevo.
     invalidateLibraryCache();
 
-    if (status) status.textContent = "Estado: �Guardado en la nube con �xito! ✅…";
-    toast(`�ŸŽ✅"${finalName}" guardado correctamente en tu biblioteca.`, "ok");
+    if (status) status.textContent = "Estado: 💾 Guardado en la nube con éxito! ✅…";
+    toast(`🎤✅ "${finalName}" guardado correctamente en tu biblioteca.`, "ok");
 
     await renderLibrary("todos");
     if (typeof window.loadMyKaraokeSongs === "function") {
@@ -606,7 +606,7 @@ export async function savePitchShiftedToLibrary() {
     await loadPitchKaraokeOptions();
   } catch (e) {
     if (sesionGuardado !== pitchRenderSession) {
-      console.log("✅�❌Error de guardado descartado: cambiaste de pestaáa.");
+      console.log("✅❌Error de guardado descartado: cambiaste de pestaáa.");
       return;
     }
     console.error("Error guardando audio modificado:", e);
@@ -662,7 +662,7 @@ export async function sendPitchShiftedToKaraokeMonitor() {
 
 export async function renderPitchShiftOffline(audioBuffer, semitones, onProgress) {
   if (!audioBuffer) {
-    throw new Error("renderPitchShiftOffline requiere un audioBuffer v�lido.");
+    throw new Error("renderPitchShiftOffline requiere un audioBuffer válido.");
   }
   // FIX #28: el render offline NO tiene fallback sin worklet. Lanzar un error
   // claro (el catch de savePitchShiftedToLibrary lo muestra) en vez de un

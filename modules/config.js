@@ -2,8 +2,8 @@
 
 /**
  * M�dulo de Configuraciín.
- * Gestiona preferencias locales, tema/escenario, micr�fonos y avatares.
- * (L�gica base traáda del repo antiguo y adaptada a la arquitectura actual.)
+ * Gestiona preferencias locales, tema/escenario, micrófonos y avatares.
+ * (L�gica base traída del repo antiguo y adaptada a la arquitectura actual.)
  */
 
 // -------------------------------------------------------------------
@@ -54,7 +54,7 @@ const deckIndex = {};
 // -------------------------------------------------------------------
 const AVATAR_CATEGORIES = {
   superheroes: {
-    name: "Superh�roes",
+    name: "Superhéroes",
     icon: "🦸",
     color: "#FF6B6B",
     characters: [
@@ -468,7 +468,7 @@ export async function loadAvailableMics() {
       if (!selectEl) return;
       selectEl.innerHTML = "";
       if (mics.length === 0) {
-        selectEl.innerHTML = `<option value="">No se detectaron micr�fonos</option>`;
+        selectEl.innerHTML = `<option value="">No se detectaron micrófonos</option>`;
         return;
       }
       mics.forEach((mic, index) => {
@@ -497,11 +497,11 @@ export async function loadAvailableMics() {
     }
   } catch (error) {
     if (mySeq !== loadMicsSeq) return;
-    console.error("Error al enumerar micr�fonos:", error);
+    console.error("Error al enumerar micrófonos:", error);
     const mic1Select = $("mic1Select");
     const mic2Select = $("mic2Select");
-    if (mic1Select) mic1Select.innerHTML = `<option value="">Error al detectar micr�fonos</option>`;
-    if (mic2Select) mic2Select.innerHTML = `<option value="">Error al detectar micr�fonos</option>`;
+    if (mic1Select) mic1Select.innerHTML = `<option value="">Error al detectar micrófonos</option>`;
+    if (mic2Select) mic2Select.innerHTML = `<option value="">Error al detectar micrófonos</option>`;
   } finally {
     if (btn && mySeq === loadMicsSeq) {
       btn.disabled = false;
@@ -520,7 +520,7 @@ export function saveMicSelection(micNumber) {
 
   const other = $(micNumber === 1 ? "mic2Select" : "mic1Select");
   if (other && other.value && other.value === select.value) {
-    toast("Mic 1 y Mic 2 usan el mismo dispositivo. El d�o necesita dos micr�fonos distintos.", "warn", 3200);
+    toast("Mic 1 y Mic 2 usan el mismo dispositivo. El dúo necesita dos micrófonos distintos.", "warn", 3200);
   }
   showSaveNotification();
 }
@@ -533,7 +533,7 @@ export async function testMicrophone(micNumber) {
   const selectId = micNumber === 1 ? "mic1Select" : "mic2Select";
   const select = $(selectId);
   if (!select?.value) {
-    toast("Selecciona un micr�fono antes de probar.", "warn");
+    toast("Selecciona un micrófono antes de probar.", "warn");
     return;
   }
 
@@ -614,7 +614,7 @@ export async function testMicrophone(micNumber) {
     clearMicTestState(micNum);
     setMicFill(micNumber, 0);
     setMicStatus(micNumber, "Error al acceder al mic");
-    toast("No se pudo acceder al micr�fono. Revisa permisos o el dispositivo.", "error");
+    toast("No se pudo acceder al micrófono. Revisa permisos o el dispositivo.", "error");
   }
 }
 // -------------------------------------------------------------------
@@ -961,7 +961,7 @@ export async function initSettings() {
   try {
     await loadAvailableMics();
   } catch (e) {
-    console.warn("initSettings: no se pudo enumerar los micr�fonos:", e);
+    console.warn("initSettings: no se pudo enumerar los micrófonos:", e);
   }
 }
 

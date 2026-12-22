@@ -80,7 +80,7 @@ export function clavesDeFila(item) {
   return [...claves].filter(Boolean);
 }
 
-/** true si la clave est� en la raáz del bucket (esquema antiguo sin carpeta). */
+/** true si la clave está en la raáz del bucket (esquema antiguo sin carpeta). */
 export function esClaveLegada(key) {
   const clave = String(key || "");
   return !!clave && !clave.includes("/");

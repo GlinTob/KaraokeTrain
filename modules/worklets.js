@@ -92,7 +92,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
     return perContextCache.get(url);
   }
 
-  console.log(`�⏳[worklets] Cargando ${processorName} desde ${url}`);
+  console.log(`⏳[worklets] Cargando ${processorName} desde ${url}`);
 
   // Timeout: en Safari con MIME/CORS malo addModule puede no resolverse nunca
   // y bloquear karaoke/cambiar-tono sin mensaje.

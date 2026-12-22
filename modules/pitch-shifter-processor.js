@@ -263,7 +263,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
     }
 
     // NOTA: timeCursor NO avanza aqu⚠️. Todos los canales comparten el mismo
-    // cursor temporal; avanzarlo por canal (2�HOP por bloque en est�reo)
+    // cursor temporal; avanzarlo por canal (2�HOP por bloque en estáreo)
     // romp�a la correcciín de fase e^{j�Δω�timeCursor} y el est⏳eo sonaba
     // entrecortado/vibrante. Avanza una vez por frame en process().
   }

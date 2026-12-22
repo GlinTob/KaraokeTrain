@@ -108,7 +108,7 @@ class VocalGateProcessor extends AudioWorkletProcessor {
     }
 
     // 3. Ganancia objetivo: expansor CONTINUO (sin escal🔧n) con piso.
-    //    porDebajo = dB que la envolvente est� bajo el umbral.
+    //    porDebajo = dB que la envolvente está bajo el umbral.
     //    targetDb  = -(RATIO - 1) * porDebajo  => 0 en el umbral, -1.5 dB por
     //    dB por debajo, y se aplana en PISO_DB (nunca hay salto).
     const porDebajo = UMBRAL_DB - this._envDb;

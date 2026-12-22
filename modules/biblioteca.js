@@ -267,7 +267,7 @@ function proyectarListaBiblioteca(items) {
 /**
  * Lista ligera para pintar tarjetas y llenar selectores. No incluye lyrics,
  * transcription ni textoPlano: esos campos solo se piden al abrir un �tem.
- * Si el cache completo ya est� cargado, se proyecta desde ah� sin red.
+ * Si el cache completo ya está cargado, se proyecta desde ah� sin red.
  */
 export async function getLibraryListItemsFromSupabase() {
   if (!db) await initSupabase();
@@ -383,7 +383,7 @@ export async function tieneAudioCompartidoEnBiblioteca(id, item) {
       .eq('file_path', r2Key)
       .neq('id', id)
       .limit(1);
-    if (error) throw new Error(`No se pudo comprobar si el audio est� compartido: ${error.message}`);
+    if (error) throw new Error(`No se pudo comprobar si el audio está compartido: ${error.message}`);
     if (data && data.length) return true;
   }
 
@@ -394,7 +394,7 @@ export async function tieneAudioCompartidoEnBiblioteca(id, item) {
       .eq('file_url', fileUrl)
       .neq('id', id)
       .limit(1);
-    if (error) throw new Error(`No se pudo comprobar si el audio est� compartido: ${error.message}`);
+    if (error) throw new Error(`No se pudo comprobar si el audio está compartido: ${error.message}`);
     if (data && data.length) return true;
   }
 
@@ -473,10 +473,10 @@ function filtrarItemsPorTipo(items, type) {
 export async function getLibraryItemsByTypeFromSupabase(type) {
   if (!db) await initSupabase();
 
-  // Si la tabla completa o la lista ligera ya est�n en memoria, filtrar aqu�
+  // Si la tabla completa o la lista ligera ya están en memoria, filtrar aqu�
   // evita otra consulta a Supabase al cambiar de pestaáa. El cache se invalida
   // tras cualquier mutaciín. Se devuelve siempre forma de LISTA (sin letras ni
-  // transcripciones), aunque el cache completo est� cargado.
+  // transcripciones), aunque el cache completo está cargado.
   const fuente = libraryCache ? proyectarListaBiblioteca(libraryCache) : libraryListCache;
   if (fuente) {
     const desdeCache = filtrarItemsPorTipo(fuente, type);
@@ -524,7 +524,7 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
 export async function getLibraryItemsByIdFromSupabase(id) {
   if (!db) await initSupabase();
 
-  // Si el cache COMPLETO ya est� en memoria, el detalle tambiín est� ah�.
+  // Si el cache COMPLETO ya está en memoria, el detalle tambiín está ah�.
   // Si el ID no aparece (registro nuevo o cache invalidado), se consulta.
   // El cache ligero no se usa aqu�: el detalle necesita letras/transcripciones.
   if (id && libraryCache) {
@@ -540,7 +540,7 @@ export async function getLibraryItemsByIdFromSupabase(id) {
     const { data, error } = await db.from('library').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) {
-      console.warn(`getLibraryItemsByIdFromSupabase: no existe ning�n elemento con el ID ${id} (�fue eliminado?).`);
+      console.warn(`getLibraryItemsByIdFromSupabase: no existe ningún elemento con el ID ${id} (�fue eliminado?).`);
       return null;
     }
     return data;
@@ -556,10 +556,10 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
   // (bloqueador, CDN caádo), window.CloudflareStorage es undefined y el
   // TypeError llegaba crudo al usuario. Aquú lo interceptamos con mensaje claro.
   if (typeof window === 'undefined' || !window.CloudflareStorage) {
-    console.error("CloudflareStorage no est� disponible (script no cargado o bloqueado).");
+    console.error("CloudflareStorage no está disponible (script no cargado o bloqueado).");
     // BUG-B: lanzar (contrato original: devuelve la fila o lanza). Devolver
     // { ok:false } hac�a que saveToLibrary() lo tomara como �xito.
-    throw new Error("El servicio de almacenamiento en la nube (Cloudflare R2) no est� disponible. Recarga la p�gina o revisa la conexiín.");
+    throw new Error("El servicio de almacenamiento en la nube (Cloudflare R2) no está disponible. Recarga la página o revisa la conexiín.");
   }
 
   const mimeType = blob.type || "application/octet-stream";
@@ -585,7 +585,7 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
   let cleanName = baseName
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9_]/g, "_") // Reemplazar caracteres inv�lidos por underscore
+    .replace(/[^a-zA-Z0-9_]/g, "_") // Reemplazar caracteres inválidos por underscore
     .replace(/_+/g, "_"); 
 
   // 4. Unir el nombre limpio con la extensiín final una sola vez
@@ -749,7 +749,7 @@ export async function renderLibrary(filter = "todos") {
         iconoVisual = "⚠️ŸŽ�";
       }
 
-      // 2. �œ… COMPROBACI✅N CR�TICA: Si el archivo ya est� sincronizado por Taps, 
+      // 2. �œ… COMPROBACIÍN CR�TICA: Si el archivo ya está sincronizado por Taps, 
       // preparamos el bot�n rosa de exportaciín al monitor de canto
       let botonCantarHTML = "";
         if (item.isSincronizada || item.type === "karaoke" || filter === "karaoke") {
@@ -835,7 +835,7 @@ export function asignarEventosBiblioteca(filter) {
     btn.removeEventListener("click", btn._handler);
     btn._handler = async () => {
       const ok = await confirmDialog(
-        "�Seguro que quieres eliminar este archivo?\n\nSi ning�n otro elemento usa el mismo audio, tambiín se borrar� de R2.",
+        "�Seguro que quieres eliminar este archivo?\n\nSi ningún otro elemento usa el mismo audio, tambiín se borrar� de R2.",
         { okText: "Eliminar", cancelText: "Cancelar", danger: true }
       );
       if (ok) {
@@ -854,12 +854,12 @@ export async function deleteLibraryItem(id, currentFilter = 'todos') {
     console.log(`Archivo ${id} eliminado correctamente.`);
   } catch (error) {
     console.error("Error al eliminar:", error);
-    toast("No se pudo eliminar el archivo: " + (error?.message || "int�ntalo de nuevo."), "error");
+    toast("No se pudo eliminar el archivo: " + (error?.message || "inténtalo de nuevo."), "error");
   }
 }
 
 /**
- * Reproduce el audio de un �tem de la biblioteca (grabaciín, pista, voz, etc.).
+ * Reproduce el audio de un �tem de la biblioteca (grabación, pista, voz, etc.).
  * Usa file_url o file_path; si es un blob, crea una URL de objeto.
  * Solo se reproduce uno a la vez: si hay otro sonando, se detiene primero.
  */
@@ -884,7 +884,7 @@ export async function playLibraryItem(item) {
     libraryPlayingItemId = item.id;
 
     audio.addEventListener("ended", () => {
-      // M4: identidad ⚠️€” el "ended" TARD�O de una preview vieja no debe apagar
+      // M4: identidad ⚠️€” el "ended" TARDÚO de una preview vieja no debe apagar
       // el reproductor nuevo (dejaba libraryAudioPlayer en null con otro sonando).
       if (libraryAudioPlayer !== audio) return;
       libraryAudioPlayer = null;
@@ -912,7 +912,7 @@ export async function playLibraryItem(item) {
     refreshAudioButtons();
   } catch (err) {
     console.error("Error reproduciendo audio:", err);
-    toast("No se pudo reproducir el audio: " + (err?.message || "int�ntalo de nuevo."), "error");
+    toast("No se pudo reproducir el audio: " + (err?.message || "inténtalo de nuevo."), "error");
   }
 }
 
@@ -987,7 +987,7 @@ export function downloadLibraryItem(item) {
     console.log(`[Biblioteca] Descargando: ${item.name}`);
   } catch (err) {
     console.error("Error descargando audio:", err);
-    toast("No se pudo descargar el archivo: " + (err?.message || "int�ntalo de nuevo."), "error");
+    toast("No se pudo descargar el archivo: " + (err?.message || "inténtalo de nuevo."), "error");
   }
 }
 
@@ -1007,7 +1007,7 @@ export async function saveManualFileToLibrary() {
   // ⚠️œ… CORRECCI📝“N 1: Homologar los tipos de texto para que coincidan con la validaciín
   const validation = validateFilesForUpload(files, type);
   if (!validation.valid) {
-    toast("�š❌ " + validation.error, "warn");
+    toast("❌ " + validation.error, "warn");
     return;
   }
 
@@ -1015,13 +1015,13 @@ export async function saveManualFileToLibrary() {
   if (subidaManualEnCurso) return;
 
   if (!window.CloudflareStorage?.getCloudflareConfig) {
-    showStatus("Cloudflare R2 no est� disponible. El script de almacenamiento no carg�; recarga la p�gina o revisa la conexiín.", "error");
+    showStatus("Cloudflare R2 no está disponible. El script de almacenamiento no carg�; recarga la página o revisa la conexiín.", "error");
     return;
   }
 
   const r2Config = window.CloudflareStorage.getCloudflareConfig();
   if (!r2Config) {
-    showStatus("Cloudflare R2 no est� configurado en el servidor. Contacta al administrador.", "error");
+    showStatus("Cloudflare R2 no está configurado en el servidor. Contacta al administrador.", "error");
     return;
   }
 
@@ -1037,7 +1037,7 @@ export async function saveManualFileToLibrary() {
   const textoBotonOriginal = saveBtn ? saveBtn.textContent : "";
   if (saveBtn) {
     saveBtn.disabled = true;
-    saveBtn.textContent = "⏳Subiendo... no cierres la p�gina";
+    saveBtn.textContent = "⏳Subiendo... no cierres la página";
   }
   // BUG-H: no ofrecer "Limpiar" mientras sube (re-habilitaba Guardar a mitad).
   if (clearBtn) clearBtn.style.display = "none";
@@ -1402,7 +1402,7 @@ export function clearUploadSelection() {
   if (uploadProgressText) uploadProgressText.textContent = "";
   if (uploadOptions) uploadOptions.style.display = "none";
   if (typeSelect) typeSelect.value = "pista";
-  if (chosenText) chosenText.textContent = "Ning�n archivo seleccionado";
+  if (chosenText) chosenText.textContent = "Ningún archivo seleccionado";
 
   if (statusEl) {
     statusEl.style.display = "none";
@@ -1410,7 +1410,7 @@ export function clearUploadSelection() {
     statusEl.textContent = "";
   }
 
-  console.log("�Ÿ�⏳Interfaz de carga reiniciada de forma segura.");
+  console.log("�Ÿ⏳Interfaz de carga reiniciada de forma segura.");
 }
 
 
