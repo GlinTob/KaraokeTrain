@@ -1,4 +1,4 @@
-﻿import { $, toast, safeAdd } from "./utils.js?v=1";
+import { $, toast, safeAdd } from "./utils.js?v=1";
 import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=6";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiÃ³n (no se destruye en flujos normales)
@@ -226,7 +226,15 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
 
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-
+  // Defensa: limpiar estado de dibujo de un frame anterior interrumpido.
+  // NO reasignar canvas.width cada frame (costoso y puede parpadear) y NO
+  // hacer restore() sin save() equilibrado: eso dejaba la pila de estado
+  // desbalanceada y podía ocultar el punto y el rastro de voz.
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.setLineDash([]);
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
   const paleta = obtenerPaleta(Math.floor((currentTime || 0) * 50) % 360);
   const AVATAR_BLOCK_W = karaokeDuoSplitMode ? 110 : 0;
   // K2: la tolerancia se lee en CADA palabra y en el cÃ¡lculo del puntaje
@@ -359,7 +367,8 @@ if (trackEl) {
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
   const DOT_R = 9;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+  if (!ctx) return;
   const pHeight = pBottom - pTop;
   const noteLabelsX = 28 + avatarBlockW;
 
@@ -459,9 +468,13 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   let activeWordUserMidi = null;
 
   if (Array.isArray(textSegments)) {
+    try {
     textSegments.forEach(seg => {
+      if (!seg) return;
       if (filtro && seg.parte !== filtro && seg.parte !== "DUO") return;
-      (seg.words || []).forEach(w => {
+      const words = Array.isArray(seg.words) ? seg.words : [];
+      words.forEach(w => {
+        try {
         const start = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
         const end = Number.isFinite(w.end) ? w.end : null;
         if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(currentTime)) return;
@@ -513,21 +526,36 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         if (isPast) {
           barColor = "#4b5563";
         } else if (isActive && targetMidi !== null) {
-          const evaluation = evaluatePitchFrame(pVal, targetMidi, tol);
+          let evaluation = null;
+          try {
+            const hasVoice = typeof pVal === "number" && Number.isFinite(pVal) && pVal > 0;
+            const tolCents = Number.isFinite(tol) ? tol : 30;
+            if (hasVoice && typeof evaluatePitchFrame === "function") {
+              evaluation = evaluatePitchFrame(pVal, targetMidi, tolCents);
+            } else if (hasVoice && Number.isFinite(targetMidi)) {
+              // Fallback defensivo (misma métrica en cents) si el import no está disponible.
+              const userMidi = 12 * Math.log2(pVal / 440) + 69;
+              const centsDiff = Math.abs(userMidi - targetMidi) * 100;
+              evaluation = { ok: centsDiff <= tolCents, centsDiff, userMidi };
+            }
+          } catch (_) {
+            evaluation = null;
+          }
           activeWordTargetMidi = targetMidi;
-          if (evaluation) {
-            // Misma mÃ©trica que el puntaje: diferencia real en cents (sin redondear a semitono).
-            const isCorrect = evaluation.ok;
-            barColor = isCorrect ? "#22c55e" : "#f59e0b";
-            strokeColor = "white";
-            // Guardar info de la palabra activa para colorear el punto de voz
-            activeWordCorrect = isCorrect;
-            activeWordUserMidi = Math.round(evaluation.userMidi);
+          if (evaluation && typeof evaluation === 'object' && evaluation.ok === true) {
+            barColor = '#22c55e';
+            strokeColor = 'white';
+            activeWordCorrect = true;
+            activeWordUserMidi = Number.isFinite(evaluation.userMidi) ? Math.round(evaluation.userMidi) : null;
+          } else if (evaluation && typeof evaluation === 'object' && evaluation.ok === false) {
+            barColor = '#f59e0b';
+            strokeColor = 'white';
+            activeWordCorrect = false;
+            activeWordUserMidi = Number.isFinite(evaluation.userMidi) ? Math.round(evaluation.userMidi) : null;
           } else {
-            // Palabra activa con nota objetivo, pero sin voz/pitch vÃ¡lido detectado.
-            // Estado "pendiente" (distinto de futura y de acierto/error) para evitar falso positivo.
-            barColor = "#2563eb";
-            strokeColor = "#bfdbfe";
+            // Activa con nota objetivo pero sin voz valida: pendiente (no verde).
+            barColor = '#2563eb';
+            strokeColor = '#bfdbfe';
             activeWordCorrect = null;
             activeWordUserMidi = null;
           }
@@ -564,22 +592,42 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         // ancho visible de la barra; si cabe entero, se dibuja sin recorte.
         if (necesitaClip) {
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(visibleLeft, y - h / 2 - 6, width, h + 12);
-          ctx.clip();
+          try {
+            ctx.beginPath();
+            ctx.rect(visibleLeft, y - h / 2 - 6, width, h + 12);
+            ctx.clip();
+            ctx.fillText(textoPalabra, (visibleLeft + visibleRight) / 2, y);
+          } finally {
+            try { ctx.restore(); } catch (_) {}
+          }
+        } else {
+          ctx.fillText(textoPalabra, (visibleLeft + visibleRight) / 2, y);
         }
-        ctx.fillText(textoPalabra, (visibleLeft + visibleRight) / 2, y);
-        if (necesitaClip) {
-          ctx.restore();
+        } catch (_) {
+          /* no romper el render del frame por una palabra malformada */
         }
       });
     });
+    } catch (_) { /* no romper rastro/punto si falla el render de barras */ }
   }
 
+  // Reset de propiedades de dibujo antes de rastro/punto.
+  // El clip por palabra se limpia con save/restore balanceado (try/finally):
+  // no hacer restore()/save() aquí para no desbalancear la pila ni desplazar
+  // coordenadas, que era lo que ocultaba el punto y el rastro de voz.
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.setLineDash([]);
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
   // Rastro: se pinta siempre desde el historial (en silencio se desvanece
   // hacia la izquierda en vez de desaparecer de golpe). Se corta el trazo
   // en los huecos para no dibujar diagonales falsas entre frases.
-  if (Array.isArray(pHist) && pHist.length) {
+  try {
+    if (Array.isArray(pHist) && pHist.length) {
     const tNow = now || performance.now();
     ctx.beginPath();
     ctx.strokeStyle = TRAIL;
@@ -606,9 +654,11 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  } catch (_) { try { ctx.globalAlpha = 1; } catch (_) {} /* no romper punto/línea roja */ }
 
   // Punto actual: solo con pitch vÃ¡lido y sujeto dentro de la regiÃ³n.
-  if (pVal > 0) {
+  try {
+  if (typeof pVal === "number" && Number.isFinite(pVal) && pVal > 0) {
     const userY = Math.min(pBottom - DOT_R, Math.max(pTop + DOT_R, midiToY(12 * Math.log2(pVal / 440) + 69)));
 
     // Color del punto segÃºn afinaciÃ³n con la palabra activa:
@@ -635,6 +685,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       ctx.fill();
     }
   }
+  } catch (_) { /* no romper línea roja si falla el punto */ }
 
   ctx.strokeStyle = "#ef4444";
   ctx.lineWidth = 2;
@@ -3389,7 +3440,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma ESTÃTICA (./karaoke.js?v=30);
+ * FIX #12: estudio.js lo importa ya de forma ESTÃTICA (./karaoke.js?v=33?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciÃ³n en window para script.js
  * (timeupdate del reproductor del estudio).
@@ -3456,4 +3507,6 @@ window.addEventListener("avatarChanged", () => {
   const currentTime = track ? track.currentTime : 0;
   drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
 });
+
+
 
