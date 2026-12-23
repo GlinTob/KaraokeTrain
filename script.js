@@ -1,12 +1,12 @@
 import { $, toast, safeAdd } from "./modules/utils.js?v=1";
 
-// Referencia de versiÃ³n para el worklet de pitch-shifter, cargado dinÃ¡micamente
+// Referencia de versión para el worklet de pitch-shifter, cargado dinámicamente
 // desde modules/worklets.js (resolveWorkletUrl). Esta entrada mantiene sincronizado
 // el mapa de versiones con scripts/check-versions.cjs ya que el worklet no se
-// importa estÃ¡ticamente aquÃ­.
+// importa estáticamente aquí.
 new URL("./modules/pitch-shifter-processor.js?v=12", import.meta.url);
 
-// FIX #18: se eliminÃ³ la copia local de safeAdd (no idempotente, duplicaba
+// FIX #18: se eliminó la copia local de safeAdd (no idempotente, duplicaba
 // listeners). Ahora se usa el de utils.js (idempotente por WeakMap).
 
 export const state = {
@@ -16,28 +16,28 @@ export const state = {
 };
 
 // FIX #6: eliminada la variable local `autoScrollEnabled` que duplicaba la de
-// `estudio.js?v=15`. Ahora el botÃ³n consulta el estado real via `toggleAutoScrollEstudio()`
-// (que retorna el valor actualizado) para evitar desincronizaciÃ³n en hot-reload
-// o reimportaciones del mÃ³dulo.
+// `estudio.js?v=15`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
+// (que retorna el valor actualizado) para evitar desincronización en hot-reload
+// o reimportaciones del módulo.
 
 // ============================================
-// ðŸš€ ENRUTADOR DINÃMICO Y DESCARGA BAJO DEMANDA (LAZY IMPORT)
+// ðŸš€ ENRUTADOR DINÁMICO Y DESCARGA BAJO DEMANDA (LAZY IMPORT)
 // ============================================
 // Limpieza al salir de un tab: detiene audios/mics/renders que de otro modo
-// seguirÃ­an vivos en segundo plano (grabaciÃ³n karaoke, mic del afinador,
-// guÃ­a sonando, render offline de tono, test de mics).
+// seguirían vivos en segundo plano (grabación karaoke, mic del afinador,
+// guía sonando, render offline de tono, test de mics).
 let currentTabId = null;
-// Puerta anti-carreras: clics rÃ¡pidos a tabs disparan showTab concurrentes;
-// el init tardÃ­o de un tab anterior no debe ejecutarse sobre el tab actual.
+// Puerta anti-carreras: clics rápidos a tabs disparan showTab concurrentes;
+// el init tardío de un tab anterior no debe ejecutarse sobre el tab actual.
 let navSeq = 0;
 // Inits que registran listeners: una sola vez (re-entrar duplicaba handlers).
 const tabsIniciados = new Set();
 window.supabaseReady = false;
 
 async function cleanupTab(tabId, navAhora) {
-  // V3: recibe el token de navegaciÃ³n. Si durante los awaits de abajo arranca
-  // otra navegaciÃ³n, NO ejecutar el destroy: llegarÃ­a DESPUÃ‰S de que la nueva
-  // navegaciÃ³n re-inicializÃ³ el mismo tab (Aâ†’Bâ†’A rÃ¡pido = tab destruido en vivo).
+  // V3: recibe el token de navegación. Si durante los awaits de abajo arranca
+  // otra navegación, NO ejecutar el destroy: llegaría DESPUÉS de que la nueva
+  // navegación re-inicializó el mismo tab (Aâ†’Bâ†’A rápido = tab destruido en vivo).
   try {
     if (tabId === "karaoke") {
       const { destroyKaraoke } = await import("./modules/karaoke.js?v=33");
@@ -56,15 +56,15 @@ async function cleanupTab(tabId, navAhora) {
       if (navAhora !== navSeq) return;
       if (typeof destroyConfig === "function") destroyConfig();
     } else if (tabId === "estudio") {
-      // P11: el mÃ³dulo Estudio expone su propia limpieza (invalida cargas en
+      // P11: el módulo Estudio expone su propia limpieza (invalida cargas en
       // vuelo, pausa reproductores y suelta el teclado de taps sin cancelar la
-      // sesiÃ³n).
+      // sesión).
       const { destroyEstudio } = await import("./modules/estudio.js?v=15");
       if (navAhora !== navSeq) return;
       if (typeof destroyEstudio === "function") destroyEstudio();
     } else if (tabId === "biblioteca") {
-      // V2: pausar las previews del mÃ³dulo (revocan blob URLs y apagan el
-      // flag de reproducciÃ³n) ademÃ¡s de pausar los <audio> del DOM.
+      // V2: pausar las previews del módulo (revocan blob URLs y apagan el
+      // flag de reproducción) además de pausar los <audio> del DOM.
       try {
         const { pauseLibraryPreviews, cancelPendingSearch } = await import("./modules/biblioteca.js?v=6");
         if (navAhora !== navSeq) return;
@@ -80,27 +80,27 @@ async function cleanupTab(tabId, navAhora) {
   }
 }
 
-// Expuesto para mÃ³dulos que no pueden importar script.js (importarlo pelado
-// duplicarÃ­a la instancia y sus listeners).
+// Expuesto para módulos que no pueden importar script.js (importarlo pelado
+// duplicaría la instancia y sus listeners).
 window.showTab = showTab;
 export async function showTab(tabId) {
   const originalTabId = String(tabId);
   const normalizedTabId = originalTabId.toLowerCase();
-  // Token primero: si durante la limpieza arranca otra navegaciÃ³n, se aborta.
+  // Token primero: si durante la limpieza arranca otra navegación, se aborta.
   const navAhora = ++navSeq;
 
-  console.log(`\nðŸ“Œ [NavegaciÃ³n] Solicitando cambio a la pestaÃ±a: [${normalizedTabId.toUpperCase()}]`);
+  console.log(`\nðŸ“Œ [Navegación] Solicitando cambio a la pestaña: [${normalizedTabId.toUpperCase()}]`);
 
   if (currentTabId && currentTabId !== normalizedTabId) {
     await cleanupTab(currentTabId, navAhora);
     if (navAhora !== navSeq) return;
   }
 
-  // M5: validar el target ANTES de quitar "active" â€” si el ID no existe, el
-  // return de abajo dejaba TODAS las pestaÃ±as sin active (UI en blanco).
+  // M5: validar el target ANTES de quitar "active" — si el ID no existe, el
+  // return de abajo dejaba TODAS las pestañas sin active (UI en blanco).
   const target = document.getElementById(normalizedTabId);
   if (!target) {
-    console.warn(`âš ï¸ No se encontrÃ³ la pestaÃ±a con ID: ${normalizedTabId}`);
+    console.warn(`âš ï¸ No se encontró la pestaña con ID: ${normalizedTabId}`);
     return;
   }
 
@@ -123,11 +123,11 @@ export async function showTab(tabId) {
   const activeBtn = document.getElementById(btnMap[normalizedTabId]);
   if (activeBtn) activeBtn.classList.add("active");
 
-  // Si durante la limpieza arrancÃ³ otra navegaciÃ³n, abortar: el init tardÃ­o
+  // Si durante la limpieza arrancó otra navegación, abortar: el init tardío
   // no debe ejecutarse sobre el tab nuevo.
   if (navAhora !== navSeq) return;
 
-  // Inits con listeners: una sola vez por sesiÃ³n (re-entrar duplicaba handlers).
+  // Inits con listeners: una sola vez por sesión (re-entrar duplicaba handlers).
   const initUnaVez = (tab) => {
     if (tabsIniciados.has(tab)) return false;
     tabsIniciados.add(tab);
@@ -140,9 +140,9 @@ export async function showTab(tabId) {
       const { initSettings } = await import("./modules/config.js?v=14");
       if (navAhora !== navSeq) return;
       // P3: initSettings() cablea listeners una vez y refresca la lista de
-      // micrÃ³fonos (una sola enumeraciÃ³n por entrada; antes showTab llamaba
-      // ademÃ¡s a loadAvailableMics() y se enumeraba dos veces).
-      // M6: initSettings es async â€” sin .catch dejaba un rejection sin capturar.
+      // micrófonos (una sola enumeración por entrada; antes showTab llamaba
+      // además a loadAvailableMics() y se enumeraba dos veces).
+      // M6: initSettings es async — sin .catch dejaba un rejection sin capturar.
       if (typeof initSettings === "function") {
         Promise.resolve(initSettings()).catch((err) =>
           console.warn("No se pudo initSettings:", err)
@@ -160,35 +160,35 @@ export async function showTab(tabId) {
       if (typeof renderLibrary === "function") await renderLibrary("todos");
       if (navAhora !== navSeq) return;
     } else if (normalizedTabId === "estudio") {
-      console.log("ðŸŽ§ [Lazy Load] Cargando entorno de sincronizaciÃ³n y listados...");
+      console.log("ðŸŽ§ [Lazy Load] Cargando entorno de sincronización y listados...");
       const { initEstudio, refreshStudioChecklist, reattachTapKeys, refreshStudioSelectors } = await import("./modules/estudio.js?v=15");
       if (navAhora !== navSeq) return;
       if (typeof initEstudio === "function" && initUnaVez("estudio")) {
         await initEstudio();
       }
       // E4: repoblar los selects en cada entrada (tras borrar o convertir un
-      // Ã­tem en Biblioteca, las opciones viejas quedaban obsoletas).
+      // ítem en Biblioteca, las opciones viejas quedaban obsoletas).
       if (typeof refreshStudioSelectors === "function") await refreshStudioSelectors();
       if (navAhora !== navSeq) return;
       if (typeof refreshStudioChecklist === "function") refreshStudioChecklist();
-      // Si habÃ­a taps en curso al salir, re-enganchar el teclado.
+      // Si había taps en curso al salir, re-enganchar el teclado.
       if (typeof reattachTapKeys === "function") reattachTapKeys();
     } else if (normalizedTabId === "afinador") {
-      console.log("ðŸŽµ [Lazy Load] MÃ³dulo Afinador Vocal listo.");
+      console.log("ðŸŽµ [Lazy Load] Módulo Afinador Vocal listo.");
       const { initAfinadorUI } = await import("./modules/afinador.js?v=2");
       if (navAhora !== navSeq) return;
       if (typeof initAfinadorUI === "function") initAfinadorUI();
     } else if (normalizedTabId === "cambiar-tono") {
-      console.log("ðŸŽ¼ [Lazy Load] MÃ³dulo Cambiar Tono listo.");
+      console.log("ðŸŽ¼ [Lazy Load] Módulo Cambiar Tono listo.");
       const { initCambiarTono, loadPitchKaraokeOptions } = await import("./modules/cambiar-tono.js?v=8");
       if (navAhora !== navSeq) return;
-      // T3: sin gate initUnaVez â€” destroyCambiarTono() (al salir del tab) limpia
+      // T3: sin gate initUnaVez — destroyCambiarTono() (al salir del tab) limpia
       // los handlers (onchange = null); con el gate, la segunda entrada dejaba
       // los selects muertos. initCambiarTono es idempotente (solo re-engancha).
       if (typeof initCambiarTono === "function") initCambiarTono();
       if (typeof loadPitchKaraokeOptions === "function") await loadPitchKaraokeOptions();
     } else if (normalizedTabId === "karaoke") {
-      console.log("ðŸŽ¤ [Lazy Load] Inicializando Canvas e HistÃ³ricos de Canto...");
+      console.log("ðŸŽ¤ [Lazy Load] Inicializando Canvas e Históricos de Canto...");
       const { loadTrackOptionsInKaraoke, loadKaraokeSong } = await import("./modules/karaoke.js?v=33");
       const { inicializarEscenarioDesdeMemoria } = await import("./modules/config.js?v=14");
       if (navAhora !== navSeq) return;
@@ -198,7 +198,7 @@ export async function showTab(tabId) {
       if (navAhora !== navSeq) return;
 
       const track = $("karaokeTrack");
-      // Solo carga si el ID cambiÃ³ desde la Ãºltima carga (evita recargar
+      // Solo carga si el ID cambió desde la última carga (evita recargar
       // red en cada entrada al tab).
       const kid = track?.dataset.karaokeId;
       if (track && kid && track.dataset.loadedId !== kid && typeof loadKaraokeSong === "function") {
@@ -208,7 +208,7 @@ export async function showTab(tabId) {
       }
     }
   } catch (error) {
-    console.error(`âŒ [Lazy Load Error] FallÃ³ el mÃ³dulo [${normalizedTabId}]:`, error);
+    console.error(`âŒ [Lazy Load Error] Falló el módulo [${normalizedTabId}]:`, error);
   }
 }
 
@@ -218,7 +218,7 @@ export async function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2 
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
 
-  // Cachear la referencia al renderizador para evitar un import dinÃ¡mico por cada repintado
+  // Cachear la referencia al renderizador para evitar un import dinámico por cada repintado
   if (!_karaokeRenderPincel) {
     const { drawKaraokeMonitor: renderPincel } = await import('./modules/karaoke.js?v=33');
     _karaokeRenderPincel = renderPincel;
@@ -288,20 +288,20 @@ function ocultarBienvenida(marcarVista = true) {
   }
 }
 
-// Expuesta para reabrirla desde ConfiguraciÃ³n sin borrar la marca.
+// Expuesta para reabrirla desde Configuración sin borrar la marca.
 window.mostrarBienvenida = () => mostrarBienvenida();
 
 function iniciarAplicacion() {
-  console.log("ðŸ [karaokeTrain] El nÃºcleo del sistema ha arrancado exitosamente.");
+  console.log("ðŸ [karaokeTrain] El núcleo del sistema ha arrancado exitosamente.");
   if (!leerBienvenidaVista()) mostrarBienvenida();
   showTab("Config");
 }
 
 // ============================================
-// DomContentLoaded â€” CAPA GENERAL DE INYECCIÃ“N DE EVENTOS
+// DomContentLoaded — CAPA GENERAL DE INYECCIÓN DE EVENTOS
 // ============================================
 document.addEventListener("DOMContentLoaded", async () => {
-  // --- INICIALIZACIÃ“N DE SUPABASE CON RETRY ---
+  // --- INICIALIZACIÓN DE SUPABASE CON RETRY ---
   const initSupabaseWithRetry = async (retries = 8, delay = 500) => {
     for (let i = 0; i < retries; i++) {
       if (window.supabase) {
@@ -314,7 +314,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             return true;
           }
         } catch (err) {
-          console.warn(`âš ï¸ Intento ${i + 1} de inicializar Supabase fallÃ³:`, err);
+          console.warn(`âš ï¸ Intento ${i + 1} de inicializar Supabase falló:`, err);
         }
       }
       console.log(`â³ Esperando a Supabase... (intento ${i + 1}/${retries})`);
@@ -323,18 +323,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     console.error("âŒ No se pudo inicializar Supabase tras varios intentos.");
     window.supabaseReady = false;
-    toast("No se pudo conectar con la base de datos. Revisa tu conexiÃ³n y recarga.", "error", 6000);
+    toast("No se pudo conectar con la base de datos. Revisa tu conexión y recarga.", "error", 6000);
     return false;
   };
 
-  // FIX #5: NO esperamos al retry en frÃ­o. Antes, un fallo del CDN de
+  // FIX #5: NO esperamos al retry en frío. Antes, un fallo del CDN de
   // Supabase (o del integrity) dejaba la app muerta ~16 s: sin listeners del
   // sidebar, sin tema y sin bienvenida. El retry pasa a segundo plano y los
-  // mÃ³dulos que necesitan DB esperan por su cuenta (initSupabase reintentarÃ¡).
+  // módulos que necesitan DB esperan por su cuenta (initSupabase reintentará).
   initSupabaseWithRetry().catch((e) => console.warn("Retry de Supabase abortado:", e));
 
 
-  // FIX #20: localStorage protegido con try/catch (modo incÃ³gito/privado puede
+  // FIX #20: localStorage protegido con try/catch (modo incógito/privado puede
   // lanzar SecurityError y dejar la app muerta en el arranque).
   let temaGuardado = "oscuro";
   try {
@@ -346,7 +346,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.body.setAttribute("data-theme", temaGuardado);
 
   // El tema/escenario del karaoke no aplica clases a un teleprompter DOM:
-  // el escenario se refleja en el canvas (paleta por frame) vÃ­a
+  // el escenario se refleja en el canvas (paleta por frame) vía
   // karaokeStageThemeCache y en el evento "karaokeThemeChanged".
 
   const karaokePlayer = $("karaokeTrack") || $("trackPlayer");
@@ -381,7 +381,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  // --- NAVEGACIÃ“N SIDEBAR ---
+  // --- NAVEGACIÓN SIDEBAR ---
   safeAdd("btnAfinador", "click", () => showTab("afinador"));
   safeAdd("btnEstudio", "click", () => showTab("estudio"));
   safeAdd("btnBiblioteca", "click", () => showTab("biblioteca"));
@@ -415,7 +415,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     safeAdd("toggleAutoScrollBtn", "click", async () => {
     // FIX #6: ahora pedimos a estudio.js que togglee Y nos devuelva el estado
-    // actualizado. No guardamos una copia local para evitar desincronizaciÃ³n.
+    // actualizado. No guardamos una copia local para evitar desincronización.
     const estudioModule = await import("./modules/estudio.js?v=15");
     const enabled = typeof estudioModule.toggleAutoScrollEstudio === "function"
       ? estudioModule.toggleAutoScrollEstudio()
@@ -445,8 +445,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof finishTapSync === "function") finishTapSync();
   });
   safeAdd("redoTapSyncBtn", "click", async () => {
-    // No borra los taps: reintenta aplicar si la sesiÃ³n estÃ¡ completa, la
-    // reanuda si estÃ¡ a medias o arranca si no hay nada guardado.
+    // No borra los taps: reintenta aplicar si la sesión está completa, la
+    // reanuda si está a medias o arranca si no hay nada guardado.
     const { retryTapSync } = await import("./modules/estudio.js?v=15");
     if (typeof retryTapSync === "function") retryTapSync();
   });
@@ -469,8 +469,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // --- EVENTOS BIBLIOTECA ---
-  // Filtros de carpeta con import versionado Ãºnico (los onclick inline usaban
-  // ruta pelada y duplicaban la instancia del mÃ³dulo).
+  // Filtros de carpeta con import versionado único (los onclick inline usaban
+  // ruta pelada y duplicaban la instancia del módulo).
   document.querySelectorAll(".folder-btn[data-filter]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
@@ -482,7 +482,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof saveManualFileToLibrary === "function") saveManualFileToLibrary();
   });
   // B2/B3: el accept de `libraryFileType` lo gestiona SOLO biblioteca.js
-  // (fuente Ãºnica) y `libraryFileName` no existe en el HTML: se eliminaron
+  // (fuente única) y `libraryFileName` no existe en el HTML: se eliminaron
   // los handlers duplicados/muertos.
 
   // --- EVENTOS CAMBIAR TONO ---
@@ -525,14 +525,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
   safeAdd("karaokeStopBtn", "click", async () => {
-    // M4: manejo de errores idÃ©ntico al de "Iniciar"; sin esto un rechazo del
-    // import() o de la funciÃ³n se convertÃ­a en un clic muerto para el usuario.
+    // M4: manejo de errores idéntico al de "Iniciar"; sin esto un rechazo del
+    // import() o de la función se convertía en un clic muerto para el usuario.
     try {
       const { stopKaraokeRecording } = await import("./modules/karaoke.js?v=33");
       if (typeof stopKaraokeRecording === "function") await stopKaraokeRecording();
     } catch (e) {
       console.error("Error al detener karaoke:", e);
-      toast("No se pudo detener la grabaciÃ³n. Recarga la pestaÃ±a (F5).", "error");
+      toast("No se pudo detener la grabación. Recarga la pestaña (F5).", "error");
     }
   });
   safeAdd("karaokeRestartBtn", "click", async () => {
@@ -545,9 +545,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // --- EVENTOS ESTUDIO (tap-sync) ---
-  // (2026-12-18: eliminado el listener de convertirALineaAPalabraBtn â€” la
-  // conversiÃ³n de sesiÃ³n "Convertir a palabras (voz)" se retirÃ³ porque no
-  // persistÃ­a nada; existe solo la conversiÃ³n masiva de karaokes guardados.)
+  // (2026-12-18: eliminado el listener de convertirALineaAPalabraBtn — la
+  // conversión de sesión "Convertir a palabras (voz)" se retiró porque no
+  // persistía nada; existe solo la conversión masiva de karaokes guardados.)
 
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
     console.log("ðŸŽ¼ [script.js] clic en convertir karaokes existentes");
@@ -555,10 +555,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js?v=15");
       if (typeof convertirKaraokesLineaAPalabraExistentes === "function") {
         // A7: pasar el checkbox "Repetir proceso a todos" (marcado = reprocesar
-        // tambiÃ©n los karaokes ya en modo Palabra).
+        // también los karaokes ya en modo Palabra).
         convertirKaraokesLineaAPalabraExistentes(!!$("convertirKaraokesRepetirTodos")?.checked);
       } else {
-        console.error("âŒ [script.js] convertirKaraokesLineaAPalabraExistentes no es funciÃ³n");
+        console.error("âŒ [script.js] convertirKaraokesLineaAPalabraExistentes no es función");
       }
     } catch (err) {
       console.error("âŒ [script.js] Error al importar/ejecutar convertir karaokes:", err);
@@ -574,15 +574,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         console.log("ðŸ” [script.js] ejecutando auditarYCorregirKaraokesExistentes");
         auditarYCorregirKaraokesExistentes();
       } else {
-        console.error("âŒ [script.js] auditarYCorregirKaraokesExistentes no es funciÃ³n");
+        console.error("âŒ [script.js] auditarYCorregirKaraokesExistentes no es función");
       }
     } catch (err) {
-      console.error("âŒ [script.js] Error al importar/ejecutar auditorÃ­a de karaokes:", err);
+      console.error("âŒ [script.js] Error al importar/ejecutar auditoría de karaokes:", err);
       toast("âŒ Error al auditar karaokes: " + err.message, "error", 6000);
     }
   });
 
-  // --- EVENTOS CONFIGURACIÃ“N HARDWARE MICS ---
+  // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
   safeAdd("refreshMicsBtn", "click", async () => {
     const { loadAvailableMics } = await import("./modules/config.js?v=14");
     if (typeof loadAvailableMics === "function") loadAvailableMics();
@@ -622,7 +622,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // Carga inicial diferida
-  // H20: se quitÃ³ la llamada redundante a loadAvailableMics() â€” initSettings()
+  // H20: se quitó la llamada redundante a loadAvailableMics() — initSettings()
   // (config.js) ya la hace al final (y showTab la repite al entrar al tab).
   try {
     const { initSettings, toggleMic2Visibility } = await import("./modules/config.js?v=14");
@@ -634,7 +634,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (typeof toggleMic2Visibility === "function") toggleMic2Visibility();
   } catch (e) {
-    console.warn("InicializaciÃ³n inicial diferida para interacciÃ³n con usuario.");
+    console.warn("Inicialización inicial diferida para interacción con usuario.");
   }
 
   iniciarAplicacion();
