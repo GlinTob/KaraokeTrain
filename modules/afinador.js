@@ -1,4 +1,4 @@
-import { getAudioController } from './audio-controller.js?v=1';
+import { getAudioController, destroyAudioController } from './audio-controller.js?v=1';
 import { $, toast, safeAdd } from './utils.js?v=1';
 import { getSelectedMicId } from './config.js?v=14';
 
@@ -17,6 +17,21 @@ let audioContext = null;
 let analyser = null;
 let stream = null;
 let recordingSession = 0;
+// Caché de selectores DOM del afinador (evita consultas por frame en el bucle de pitch).
+let _elNoteDisplay = null;
+let _elCentsDisplay = null;
+let _elGuideText = null;
+let _elTargetNote = null;
+let _elDifficulty = null;
+
+function _ensureAfinadorElements() {
+  if (!_elNoteDisplay) _elNoteDisplay = $('currentNoteDisplay');
+  if (!_elCentsDisplay) _elCentsDisplay = $('centsDisplay');
+  if (!_elGuideText) _elGuideText = $('guideText');
+  if (!_elTargetNote) _elTargetNote = $('targetNote');
+  if (!_elDifficulty) _elDifficulty = $('afinadorDifficulty');
+}
+
 // T1: guard de reentrada del arranque (evita que dos startAfinador() se
 // pisen: stream/contexto compartidos → stream hu⚠️rfano con LED encendido).
 let afinadorStartInFlight = false;
@@ -39,39 +54,30 @@ const PITCH_SUSTAIN = {
 
 let sustain = { anchor: -1, hits: 0, misses: 0, confirmedFreq: -1 };
 
-// P15: pool round-robin de buffers de frame (2048 muestras, el fftSize del
-// analizador). Evita asignar ~8 KB por frame (~30 Hz) en cada iteraciín del
-// bucle de detecci⚠️n. El worker recibe una copia estructurada porque
-// detectPitch() no transfiere el buffer, as⚠️ que cada slot puede reutilizarse.
+// Tamaño del pool de buffers de frame (2048 muestras, el fftSize del analizador).
 const PITCH_FRAME_POOL_SIZE = 4;
-const pitchFramePool = Array.from(
-  { length: PITCH_FRAME_POOL_SIZE },
-  () => new Float32Array(2048)
-);
-let pitchFramePoolIndex = 0;
 
 // Filtro de paso-alto (high-pass) para eliminar ruido grave antes de detectar pitch.
 // Corte a 80 Hz: elimina viento, zumbido el🎤ctrico y golpes de mic sin afectar la voz.
 const HPF_CUTOFF_HZ = 80;
-let hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
-
-function resetHPF() {
-  hpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
-}
 
 /**
  * Aplica un filtro IIR de paso-alto de primer orden al buffer de audio.
  * Elimina frecuencias por debajo del corte (ruido grave, viento, zumbidos).
- * Modifica el buffer in-place y lo devuelve.
+ * Modifica el buffer in-place y lo devuelve. `hpfState` es el estado del filtro
+ * de la sesión actual (evita race conditions entre sesiones).
  */
-function aplicarPasoAlto(buffer, sampleRate, corteHz = HPF_CUTOFF_HZ) {
+function aplicarPasoAlto(buffer, sampleRate, corteHz = HPF_CUTOFF_HZ, hpfState) {
   const fs = sampleRate || 44100;
   const fc = corteHz;
   const alpha = Math.exp(-2 * Math.PI * fc / fs);
 
   // Reiniciar estado si cambi⚠️ el sampleRate o es la primera llamada
   if (!hpfState || hpfState.sampleRate !== fs) {
-    hpfState = { xPrev: 0, yPrev: 0, alpha, sampleRate: fs };
+    hpfState.xPrev = 0;
+    hpfState.yPrev = 0;
+    hpfState.alpha = alpha;
+    hpfState.sampleRate = fs;
   } else if (Math.abs(hpfState.alpha - alpha) > 1e-6) {
     hpfState.alpha = alpha;
   }
@@ -139,7 +145,7 @@ export async function playGuideTone(freq, seconds = 4.5) {
     // programar el tono: sonar⚠️a mudo y llegar📝a de golpe y tarde cuando el
     // contexto se reanude en el pr📝ximo gesto.
     if (ctx.state !== 'running') {
-      console.warn('AudioContext de gu⚠️a no reanudado; se omite el tono.');
+      toast('El navegador bloqueó el audio. Haz clic en cualquier lugar para habilitar el sonido del afinador.', 'warn');
       return;
     }
     const t0 = ctx.currentTime + 0.05;
@@ -180,7 +186,7 @@ export async function playCheckSound() {
     }
     // B6: 📝dem playGuideTone — sin contexto "running" el check llegar📝a tarde.
     if (ctx.state !== 'running') {
-      console.warn('AudioContext de check no reanudado; se omite el sonido.');
+      toast('El navegador bloqueó el audio. Haz clic en cualquier lugar para habilitar el sonido del afinador.', 'warn');
       return;
     }
     const t0 = ctx.currentTime + 0.02;
@@ -961,12 +967,18 @@ function resetAfinadorUI() {
 async function startAfinador() {
   const session = recordingSession;
   resetSustain();
-  resetHPF();
 
   // FIX #12: buffer local por sesiín (8KB en Float32Array, 2048 muestras).
-  // Antes era un m�dulo-global, lo que en teor�a permitir🎤a colisiones si
-  // dos afinadores coexist⚠️an (no es el caso, pero defensivo).
   const pitchBuffer = new Float32Array(2048);
+
+  // Pool de buffers y estado del filtro paso-alto AISLADOS por sesión
+  // (evita race conditions y artefactos al iniciar/detener rápido).
+  const sessionPitchPool = Array.from(
+    { length: PITCH_FRAME_POOL_SIZE },
+    () => new Float32Array(2048)
+  );
+  const sessionPitchPoolIndex = { value: 0 };
+  const sessionHpfState = { xPrev: 0, yPrev: 0, alpha: 0, sampleRate: 0 };
 
   if (afinadorVisual) {
     afinadorVisual.destroy();
@@ -1052,7 +1064,7 @@ async function startAfinador() {
   mic.connect(analyser);
 
   setTimeout(() => {
-    if (state.isRecording && session === recordingSession) runPitchDetectionLoop(pitchBuffer, session);
+    if (state.isRecording && session === recordingSession) runPitchDetectionLoop(pitchBuffer, session, sessionPitchPool, sessionPitchPoolIndex, sessionHpfState);
   }, 200);
 }
 
@@ -1094,6 +1106,9 @@ export function destroyAfinador() {
   btn?.classList.remove('recording');
   btn?.setAttribute('aria-pressed', 'false');
   stopAfinador();
+  // Cerrar el router/worker de audio compartido con Karaoke para no dejar
+  // micrófono, worker de pitch ni AudioContext vivos en segundo plano.
+  destroyAudioController();
   // A2: cerrar el contexto de efectos; se recrea solo con getSfxCtx() cuando
   // vuelve a hacer falta (antes quedaba suspendido para siempre).
   if (sfxCtx) {
@@ -1105,7 +1120,6 @@ export function destroyAfinador() {
 
 function stopAfinador() {
   resetSustain();
-  resetHPF();
   // Cancelar tambi🎤n un flujo gu⚠️a pendiente (mensaje mostrado pero tono a⚠️n
   // no iniciado) y el estado visual del bot⚠️n "Repetir sonido".
   cancelGuideFlow();
@@ -1139,11 +1153,48 @@ function stopAfinador() {
   }
 }
 
+// Función pura de la puerta de sostenimiento (PITCH_SUSTAIN).
+// Extraída para poder probarse aislada (Node) sin AudioContext ni worker.
+// Recibe el estado actual de sostenimiento, el pitch detectado y los umbrales;
+// devuelve el displayFreq (o -1 si no hay nota confirmada) y muta `sustain`.
+function evaluateSustain(sustain, result, PITCH_SUSTAIN) {
+  let displayFreq = -1;
+
+  if (typeof result === 'number' && result > 0) {
+    sustain.misses = 0;
+    if (sustain.anchor === -1) {
+      sustain.anchor = result;
+      sustain.hits = 1;
+    } else if (Math.abs(result - sustain.anchor) / sustain.anchor <= PITCH_SUSTAIN.tolerance) {
+      sustain.hits = Math.min(sustain.hits + 1, 10);
+    } else {
+      sustain.anchor = result;
+      sustain.hits = 1;
+    }
+    if (sustain.hits >= PITCH_SUSTAIN.requiredHits) {
+      sustain.confirmedFreq = result;
+      displayFreq = result;
+    }
+  } else {
+    // Sin pitch: solo se limpia tras varios vacíos (respiro entre frases).
+    sustain.misses++;
+    if (sustain.misses >= PITCH_SUSTAIN.maxHoldMisses) {
+      sustain.anchor = -1;
+      sustain.hits = 0;
+      sustain.confirmedFreq = -1;
+    } else if (sustain.confirmedFreq !== -1 && sustain.hits >= PITCH_SUSTAIN.requiredHits) {
+      displayFreq = sustain.confirmedFreq; // mantener la nota confirmada
+    }
+  }
+
+  return displayFreq;
+}
+
 // ==========================================================
 // LOOP DE DETECCIÍN
 // ==========================================================
 
-async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
+async function runPitchDetectionLoop(pitchBuffer, session = recordingSession, pitchPool, pitchPoolIndex, hpfState) {
   // T2: validar el token de sesiín — sin 👋l, el bucle viejo (tras
   // Detener→Iniciar) segu👋a vivo junto al nuevo: doble detectPitch por frame.
   if (session !== recordingSession || !state.isRecording || !analyser || !audioContext || !pitchBuffer) return;
@@ -1157,8 +1208,8 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
   // frame sobrescribe pitchBuffer y el filtro de paso-alto modifica frameBuffer
   // in-place. detectPitch() clona el buffer al worker (no lo transfiere), por
   // lo que reutilizar el slot en frames posteriores es seguro.
-  let frameBuffer = pitchFramePool[pitchFramePoolIndex];
-  pitchFramePoolIndex = (pitchFramePoolIndex + 1) % pitchFramePool.length;
+  let frameBuffer = pitchPool[pitchPoolIndex.value];
+  pitchPoolIndex.value = (pitchPoolIndex.value + 1) % pitchPool.length;
   if (frameBuffer.length !== pitchBuffer.length) {
     frameBuffer = new Float32Array(pitchBuffer);
   } else {
@@ -1167,7 +1218,7 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
 
   // Filtro de paso-alto: elimina ruido grave (viento, zumbidos, golpes)
   // antes de que el detector de pitch analice el frame.
-  aplicarPasoAlto(frameBuffer, audioContext.sampleRate, HPF_CUTOFF_HZ);
+  aplicarPasoAlto(frameBuffer, audioContext.sampleRate, HPF_CUTOFF_HZ, hpfState);
 
   try {
     const audioController = getAudioController();
@@ -1181,40 +1232,13 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
     // T2: tambií validar la sesiín (otro arranque pudo reemplazar el estado).
     if (session !== recordingSession || !state.isRecording || !analyser || !audioContext) return;
 
-    const noteDisplay = $('currentNoteDisplay');
-    const centsDisplay = $('centsDisplay');
-    const guideText = $('guideText');
+    _ensureAfinadorElements();
+    const noteDisplay = _elNoteDisplay;
+    const centsDisplay = _elCentsDisplay;
+    const guideText = _elGuideText;
 
-    // FIX #17: decidir qu🔊 pitch mostramos con la puerta de sostenimiento.
-    let displayFreq = -1;
-
-    if (typeof result === 'number' && result > 0) {
-      sustain.misses = 0;
-      if (sustain.anchor === -1) {
-        sustain.anchor = result;
-        sustain.hits = 1;
-      } else if (Math.abs(result - sustain.anchor) / sustain.anchor <= PITCH_SUSTAIN.tolerance) {
-        sustain.hits = Math.min(sustain.hits + 1, 10);
-      } else {
-        sustain.anchor = result;
-        sustain.hits = 1;
-      }
-      if (sustain.hits >= PITCH_SUSTAIN.requiredHits) {
-        sustain.confirmedFreq = result;
-        displayFreq = result;
-      }
-    } else {
-      // Sin pitch: solo se limpia tras varios vac⚠️os (respiro entre frases).
-      // La nota se oculta si un frame ya trajo un pitch distinto (hits<REQ).
-      sustain.misses++;
-      if (sustain.misses >= PITCH_SUSTAIN.maxHoldMisses) {
-        sustain.anchor = -1;
-        sustain.hits = 0;
-        sustain.confirmedFreq = -1;
-      } else if (sustain.confirmedFreq !== -1 && sustain.hits >= PITCH_SUSTAIN.requiredHits) {
-        displayFreq = sustain.confirmedFreq; // mantener la nota confirmada
-      }
-    }
+    // FIX #17: decidir qué pitch mostramos con la puerta de sostenimiento.
+    const displayFreq = evaluateSustain(sustain, result, PITCH_SUSTAIN);
 
     if (displayFreq > 0) {
       if (afinadorVisual) {
@@ -1222,12 +1246,11 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
       }
 
       const detectedNote = frequencyToNoteName(displayFreq);
-      const targetNoteName = $('targetNote')?.value || 'E2';
+      const targetNoteName = _elTargetNote?.value || 'E2';
       const targetFreq = noteToFrequency(targetNoteName);
       const cents = frequencyToCentsOff(displayFreq, targetFreq);
 
-      const difficultyEl = $('afinadorDifficulty');
-      const level = difficultyEl?.value || 'medio';
+      const level = _elDifficulty?.value || 'medio';
       const tolerances = { facil: 50, medio: 30, dificil: 15, experto: 5 };
       const tolerance = tolerances[level] || 30;
       // Clases alineadas con style.css: state-on (afinado), state-flat
@@ -1302,11 +1325,11 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession) {
     }
   }
 
-  if (session === recordingSession && state.isRecording) {
+  if (session === recordingSession && state.isRecording && !(typeof document !== 'undefined' && document.hidden)) {
     // FIX #35: throttle a ~30 Hz (33 ms) en vez de 60 Hz (16 ms). El afinador
     // no necesita 60 fps: cada frame copia 8 KB (Float32Array de 2048) para
     // transferirlo al worker. A 30 Hz se reduce a la mitad la carga de GC/CPU
-    // sin perder fluidez visual.
-    pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session), 33);
+    // sin perder fluidez visual. Se pausa automáticamente si la pestaña está oculta.
+    pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session, pitchPool, pitchPoolIndex, hpfState), 33);
   }
 }
