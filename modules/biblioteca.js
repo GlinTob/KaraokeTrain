@@ -1,7 +1,7 @@
 import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
 
 /** 
- * MÓDULO BIBLIOTECA ✅” Gestor de Almacenamiento Remoto, Sincronización Supabase y Cargas R2
+ * MÓDULO BIBLIOTECA - Gestor de Almacenamiento Remoto, Sincronización Supabase y Cargas R2
  */
 
 let db = null;
@@ -170,7 +170,7 @@ export function initBiblioteca() {
     });
   }
 
-  // ⚠️Ÿ�⚠️ Mantenimiento R2 (auditoría de huúrfanos/duplicados): carga perezosa
+  // ✅ Mantenimiento R2 (auditoría de huúrfanos/duplicados): carga perezosa
   // para no acoplar el módulo principal y mantener el coste solo al entrar.
   import("./mantenimiento-r2.js?v=3")
     .then((mod) => {
@@ -180,7 +180,7 @@ export function initBiblioteca() {
 }
 
 // ============================================
-// 📁˜📁️ INTERACCIONES DIRECTAS CON SUPABASE Y R2
+// ☁️ INTERACCIONES DIRECTAS CON SUPABASE Y R2
 // ============================================ 
 
 export async function initSupabase() {
