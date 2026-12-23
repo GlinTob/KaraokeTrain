@@ -352,18 +352,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   const karaokePlayer = $("karaokeTrack") || $("trackPlayer");
   if (karaokePlayer) {
     karaokePlayer.addEventListener("timeupdate", () => {
-      if (typeof window.syncKaraokeMonitor === "function") {
-        window.syncKaraokeMonitor(karaokePlayer.currentTime);
-      }
       if (typeof drawKaraokeMonitor === "function" && (typeof window.karaokeMediaRecorder === "undefined" || !window.karaokeMediaRecorder || window.karaokeMediaRecorder.state !== "recording")) {
         drawKaraokeMonitor(karaokePlayer.currentTime, -1, -1);
       }
     });
 
     karaokePlayer.addEventListener("ended", () => {
-      if (typeof window.syncKaraokeMonitor === "function") {
-        window.syncKaraokeMonitor(0);
-      }
+      drawKaraokeMonitor(0, -1, -1);
     });
   }
 
