@@ -777,7 +777,7 @@ export function renderAvatarGrid(user, categoryKey) {
     if (!isActive) {
       const distance = Math.abs(i - idx);
       card.style.zIndex = String(Math.max(1, 10 - distance));
-      card.style.transform = `translateX(-50%) translateY(${10 + distance * 6}px) scale(${1 - distance * 0.06})`;
+      card.style.transform = `translateX(-50%) translateY(0) scale(${1 - distance * 0.06})`;
       card.style.opacity = String(Math.max(0.15, 0.5 - distance * 0.08));
     }
 
