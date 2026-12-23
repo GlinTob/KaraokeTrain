@@ -59,7 +59,11 @@ function resolveKaraokeStop() {
   }
 }
 resetBlobReadyPromise();
-// D�o: segundo micrófono con recorder propio (agnñstico al hardware:
+// Offset (en segundos) entre el inicio de la pista y el inicio del recorder de
+// voz. Se captura justo antes de recorder.start() y se usa en mixKaraoke() para
+// recortar el silencio inicial de la voz y alinearla con la pista.
+let karaokeVoiceStartOffset = 0;
+// Dúo: segundo micrófono con recorder propio (agnóstico al hardware:
 // USB, 3.5mm o mixto; cada mic conserva su reloj y su encoding).
 let karaokePitchBuf1 = null;
 let karaokePitchBuf2 = null;
@@ -194,26 +198,39 @@ function obtenerPaleta(hue = 0) {
   return config;
 }
 
+// Ventana de gracia (ms) para mantener el punto/rastro visibles durante
+// silencios momentáneos entre frases sin resetear a -1 de golpe.
+const PITCH_GRACE_MS = 300;
+let _lastVoiceTime = -1;
+
 export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
 
-  if (typeof currentFreq === "number") karaokePitchP1 = currentFreq;
-  if (typeof currentFreq2 === "number") karaokePitchP2 = currentFreq2;
+  // No mutar estado compartido de módulo (karaokePitchP1/P2). Los valores se
+  // pasan por parámetro; escribir en las globales desde aquí hacía que
+  // timeupdate/preview (-1, -1) resetease el punto a mitad de la grabación.
+  const perfNow = performance.now();
 
   // Suavizado exponencial del punto de voz para reducir el temblor visual
   // cuando la frecuencia fluct�a levemente entre frames.
   const smoothPitch = (stored, current) => {
-    // BUG-E (H17): en silencio/error el valor debe bajar a -1 para ocultar el
-    // punto y cortar el rastro; devolver `stored` congelaba el �ltimo pitch.
-    // P11: NaN no es un nñmero válido de pitch; tratarlo como silencio para
+    // P11: NaN no es un n�mero válido de pitch; tratarlo como silencio para
     // evitar contaminar el suavizado exponencial con NaN.
-    if (typeof current !== "number" || !Number.isFinite(current) || current <= 0) return -1;
-    if (stored < 0) return current;
-    return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
+    if (typeof current === "number" && Number.isFinite(current) && current > 0) {
+      _lastVoiceTime = perfNow;
+      if (stored < 0) return current;
+      return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
+    }
+    // En silencio: mantener el último valor suavizado durante la ventana de
+    // gracia as� el punto no desaparece ni salta entre frases.
+    if (_lastVoiceTime >= 0 && perfNow - _lastVoiceTime < PITCH_GRACE_MS) {
+      return stored;
+    }
+    return -1;
   };
-  const p1Smoothed = smoothPitch(smoothedPitchP1, karaokePitchP1);
-  const p2Smoothed = smoothPitch(smoothedPitchP2, karaokePitchP2);
+  const p1Smoothed = smoothPitch(smoothedPitchP1, currentFreq);
+  const p2Smoothed = smoothPitch(smoothedPitchP2, currentFreq2);
   smoothedPitchP1 = p1Smoothed;
   smoothedPitchP2 = p2Smoothed;
 
@@ -476,7 +493,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       words.forEach(w => {
         try {
         const start = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
-        const end = Number.isFinite(w.end) ? w.end : null;
+        const end = Number.isFinite(w.end) ? w.end : (Number.isFinite(start) ? start + 0.3 : null);
         if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(currentTime)) return;
         // O-K2: culling r�pido — si la palabra está completamente fuera del �rea
         // visible del pentagrama, saltar sin calcular ancho, posiciín Y, banda de
@@ -1019,7 +1036,27 @@ function targetMidiAt(time, parte) {
       if (!best || st > bst) best = c;
     }
   }
-  if (!best) return null;
+  if (!best) {
+    // Mejora 3: búsqueda por proximidad temporal — si no hay segmento que
+    // contenga exactamente currentTime, tomar el más cercano dentro de ±0.5 s.
+    // Así notas cantadas adelantadas o retrasadas aún se califican.
+    const PROXIMITY_WINDOW = 0.5;
+    let closest = null;
+    let closestDist = Infinity;
+    for (let i = 0; i < n; i++) {
+      const seg = textSegments[i];
+      if (!(parte === seg.parte || seg.parte === "DUO")) continue;
+      const st = Number.isFinite(seg.start) ? seg.start : 0;
+      const en = Number.isFinite(seg.end) ? seg.end : st;
+      const dist = time < st ? st - time : time > en ? time - en : 0;
+      if (dist <= PROXIMITY_WINDOW && dist < closestDist) {
+        closestDist = dist;
+        closest = { i, seg };
+      }
+    }
+    if (closest) best = closest;
+    else return null;
+  }
   const seg = best.seg;
   // P10: sin MIDI real no se inventa Do4 (60); se devuelve null y el frame no
   // se eval�a en accumulateScore().
@@ -2193,6 +2230,24 @@ export async function startKaraokeRecording() {
         if (karaokeDuoSplitMode) tryFinalizeDuoVoice();
         else cleanup();
       };
+
+      // FIX (Mejora 1): reproducir la pista ANTES de arrancar el recorder de voz
+      // as� el gap entre play() y start() es m�nimo y la voz queda alineada con
+      // la pista en la mezcla final.
+      try {
+        if (track) { track.pause(); track.currentTime = 0; }
+        track.volume = 0.5;
+        await track.play();
+      } catch (e) {
+        trackPlaybackFailed = true;
+        console.warn("No se pudo reproducir la pista antes de grabar:", e);
+      }
+      if (!isCurrentToken()) throw abortKaraokeStartError();
+
+      // Capturar el tiempo de la pista en el instante exacto de arrancar el
+      // recorder de voz, para poder alinear la voz con la pista en la mezcla.
+      karaokeVoiceStartOffset = track ? track.currentTime : 0;
+
       // timeslice: entrega los chunks en intervalos; si el chunk final se
       // perdiera por cualquier raz�n, la grabación conserva los anteriores.
       recorder.start(500);
@@ -2279,19 +2334,6 @@ export async function startKaraokeRecording() {
     if (!karaokeRec.recorders.p1 || karaokeRec.recorders.p1.state === "inactive") {
       throw new Error("La grabación de voz se detuvo inesperadamente.");
     }
-
-    // FIX (K1): con los recorders ya arrancados, la pista arranca en 0 y se
-    // reproduce desde el primer frame del bucle (el priming mudo la dej�
-    // caliente; esto la lanza al punto de partida correcto).
-    try {
-      if (track) { track.pause(); track.currentTime = 0; }
-      track.volume = 0.5;
-      await track.play();
-    } catch (e) {
-      trackPlaybackFailed = true;
-      console.warn("No se pudo reproducir la pista tras el inicio:", e);
-    }
-    if (!isCurrentToken()) throw abortKaraokeStartError();
 
     if (trackPlaybackFailed) {
       const warnEl = $("karaokeStatus");
@@ -2434,14 +2476,13 @@ async function loop(sesion = karaokeLoopSession) {
         // Umbral de RMS: si el mic está por debajo, no hay voz, no detectar pitch
         // (evita notas fantasma por ruido ambiente).
         const rms1 = quickRms(karaokePitchBuf1);
-        if (rms1 < PITCH_RMS_THRESHOLD) {
-          karaokePitchP1 = -1;
-        } else {
-          // M1: clonar antes de transferir al worker para que el siguiente frame
-          // no sobrescriba las muestras mientras el worker las lee (patr�n FIX #10 del afinador).
-          const frameBuf1 = new Float32Array(karaokePitchBuf1);
-          karaokePitchP1 = await karaokeAudioController.detectPitch(frameBuf1, karaokePitchDetectionAudioCtx.sampleRate);
-        }
+        // Siempre consultar al worker aunque el RMS sea bajo: el worker ya
+        // devuelve -1 si no hay pitch v�lido. Forzar -1 aqu� s�lo por bajo RMS
+        // hac�a que la barra nunca se volviera verde con voces de baja ganancia.
+        // M1: clonar antes de transferir al worker para que el siguiente frame
+        // no sobrescriba las muestras mientras el worker las lee.
+        const frameBuf1 = new Float32Array(karaokePitchBuf1);
+        karaokePitchP1 = await karaokeAudioController.detectPitch(frameBuf1, karaokePitchDetectionAudioCtx.sampleRate);
       } catch (error) {
         console.error("Error detectando pitch P1 en karaoke:", error);
         karaokePitchP1 = -1;
@@ -2455,13 +2496,9 @@ async function loop(sesion = karaokeLoopSession) {
         if (!karaokePitchBuf2 || karaokePitchBuf2.length !== size2) karaokePitchBuf2 = new Float32Array(size2);
         karaokeSplitAnalyser2.getFloatTimeDomainData(karaokePitchBuf2);
         // Umbral de RMS para P2 tambiín.
-        const rms2 = quickRms(karaokePitchBuf2);
-        if (rms2 < PITCH_RMS_THRESHOLD) {
-          karaokePitchP2 = -1;
-        } else {
-          const frameBuf2 = new Float32Array(karaokePitchBuf2);
-          karaokePitchP2 = await karaokeAudioController.detectPitch(frameBuf2, karaokePitchDetectionAudioCtx.sampleRate);
-        }
+        // Siempre consultar al worker aunque el RMS sea bajo (mismo criterio que P1).
+        const frameBuf2 = new Float32Array(karaokePitchBuf2);
+        karaokePitchP2 = await karaokeAudioController.detectPitch(frameBuf2, karaokePitchDetectionAudioCtx.sampleRate);
       } catch (error) {
         karaokePitchP2 = -1;
       }
@@ -3198,6 +3235,25 @@ export async function mixKaraoke() {
 
     const trackBuffer = await audioCtx.decodeAudioData(trackArrayBuffer.slice(0));
     const voiceBuffer = await audioCtx.decodeAudioData(voiceArrayBuffer.slice(0));
+
+    // Mejora 5: recortar el silencio inicial de la voz si hubo un gap
+    // significativo entre play() de la pista y start() del recorder, as� la
+    // voz queda alineada con la pista en la mezcla final.
+    if (karaokeVoiceStartOffset > 0.05) {
+      const samplesToSkip = Math.round(karaokeVoiceStartOffset * voiceBuffer.sampleRate);
+      if (samplesToSkip < voiceBuffer.length) {
+        const trimmed = audioCtx.createBuffer(
+          voiceBuffer.numberOfChannels,
+          voiceBuffer.length - samplesToSkip,
+          voiceBuffer.sampleRate
+        );
+        for (let c = 0; c < voiceBuffer.numberOfChannels; c++) {
+          trimmed.copyToChannel(voiceBuffer.getChannelData(c).subarray(samplesToSkip), c);
+        }
+        voiceBuffer = trimmed;
+        console.log("🎧 Voz recortada para alinear con la pista.");
+      }
+    }
 
     // Si la voz es puro silencio/hiss, no entregar "mezcla de ruido".
     const preVoiceRms = singingRmsOfBuffer(voiceBuffer);
