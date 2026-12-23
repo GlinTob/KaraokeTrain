@@ -19,7 +19,7 @@ import { getAudioController } from "./audio-controller.js?v=1";
 // FIX #12: import EST�TICO de karaoke.js (misma ruta ?v= que usan script.js,
 // biblioteca y cambiar-tono ⚠️†’ sin doble instancia). Antes se llamaba a
 // window.renderKaraokeLyrics / window.cargarLetrasEnMonitor con guard
-// "typeof === function": si la pestaáa Karaoke nunca se hab�a abierto,
+// "typeof === function": si la pestaña Karaoke nunca se hab�a abierto,
 // karaoke.js no exist�a y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retir� cargarLetrasEnMonitor() (era un no-op).
 import { renderKaraokeLyrics } from "./karaoke.js?v=33";
@@ -191,7 +191,7 @@ class TapSyncManager {
     document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
     document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
     const player = getTapPlayer();
-    // O-T3: no reproducir si la pestaáa Estudio no está activa (evita audio
+    // O-T3: no reproducir si la pestaña Estudio no está activa (evita audio
     // sonando en otra vista al reanudar/reenganchar).
     if (!document.getElementById("estudio")?.classList.contains("active")) return;
     if (player && player.src) {
@@ -319,8 +319,8 @@ class TapSyncManager {
 
 const tapSyncManager = new TapSyncManager();
 
-// P17: sincronización entre pestaáas v�a evento `storage`. Solo se aplica si
-// esta pestaáa no tiene taps en curso ni un aplicado en marcha, para no pisar
+// P17: sincronización entre pestañas v�a evento `storage`. Solo se aplica si
+// esta pestaña no tiene taps en curso ni un aplicado en marcha, para no pisar
 // una sesiín activa.
 function handleTapSyncStorageChange(e) {
   if (e.key !== TAP_STORAGE_KEY && e.key !== null) return;
@@ -328,7 +328,7 @@ function handleTapSyncStorageChange(e) {
   if (e.newValue) {
     tapSyncManager.loadFromStorage();
   } else {
-    // Otra pestaáa borr� la clave: resetear en memoria sin tocar el audio.
+    // Otra pestaña borr� la clave: resetear en memoria sin tocar el audio.
     tapSyncManager.clearStorage();
   }
   updateTapSyncDisplay();
@@ -397,7 +397,7 @@ export function refreshStudioChecklist() {
   set("checkLetra", !!selectedTextId, "Letra cargada");
 }
 
-// E4: repoblar TODOS los selects de la pestaáa Estudio (pistas / voces /
+// E4: repoblar TODOS los selects de la pestaña Estudio (pistas / voces /
 // letras) tras borrar o convertir un �tem. Cada entrada a la tab ya llama a esta
 // funciín (script.js), as� que aquú NO se repueblan en initEstudio (evita fetches
 // dobles). Se hace en paralelo con Promise.allSettled: un fallo de un tipo no debe
@@ -432,7 +432,7 @@ export function initEstudio() {
   // dobles y condiciones de carrera.
 }
 
-// P11: limpieza al salir de la pestaáa Estudio sin cancelar la sesiín de taps
+// P11: limpieza al salir de la pestaña Estudio sin cancelar la sesiín de taps
 // (cancelTapSync borrar�a el progreso). Invalida cargas en vuelo, pausa los
 // reproductores del Estudio y suelta el listener de teclado; el estado de
 // TapSyncManager se conserva para reattachTapKeys() al volver.
@@ -2003,7 +2003,7 @@ function esKaraokeDerivado(karaoke) {
 export function buscarKaraokeExistenteParaPista(allItems, { sourceTrackId, pista, name } = {}) {
   const karaokes = (allItems || []).filter((k) => k && k.type === "karaoke");
 
-  // 1) Identidad expl�cita (karaokes creados desde esta versiín). Se excluyen
+  // 1) Identidad expl�cita (karaokes creados desde esta versión). Se excluyen
   // los derivados (cambios de tono): son otra fila, no la pista original.
   if (sourceTrackId) {
     const porIdentidad = karaokes.find((k) => {
@@ -2311,7 +2311,7 @@ export async function reprocesarKaraokesExistentes() {
         `⚠️š❌ ${sinVoz} no tienen voz emparejada.\n\n` +
         `Se reanalizar�n las notas y se recortar�n los silencios usando los tiempos ya guardados (no hay que repetir los taps)..\n\n` +
         `Revisa la consola del navegador (F12) para ver quú voz se asignñ a cada karaoke.\n\n` +
-        `El proceso puede tardar varios minutos si hay muchas canciones. Mant�n esta pestaáa abierta hasta que termine.\n\n` +
+        `El proceso puede tardar varios minutos si hay muchas canciones. Mant�n esta pestaña abierta hasta que termine.\n\n` +
         `Antes de modificar se descargar� una copia de seguridad.\n\n` +
         `�Reprocesar los ${conVoz} karaokes con voz?`,
         { okText: "S�, reprocesar", cancelText: "Cancelar" }
@@ -2484,7 +2484,7 @@ export async function restaurarBackupKaraokes(file) {
   if (!file) return;
 
   if (reprocesandoKaraokes) {
-    toast("⏳Espera a que termine otra operaciín masiva antes de restaurar una copia.", "warn");
+    toast("⏳Espera a que termine otra operación masiva antes de restaurar una copia.", "warn");
     return;
   }
 
@@ -2806,7 +2806,7 @@ export async function startTapSync() {
     return;
   }
 
-  // E6: si el usuario cambií de pestaáa durante la espera (await de carga/play),
+  // E6: si el usuario cambií de pestaña durante la espera (await de carga/play),
   // NO enganchar el teclado globalmente: Space/1/2/3 se capturar�an en otra
   // vista. La sesiín queda activa y reattachTapKeys() la reengancha al volver.
   const seccionEstudio = document.getElementById("estudio");
@@ -2830,7 +2830,7 @@ function restoreTapSyncButtons() {
 
 export function handleTapSyncKeypress(e) {
   if (!tapSyncManager.tapSyncMode) return;
-  // M-T2: no registrar taps desde otra pestaáa (evita timestamps en el tab equivocado).
+  // M-T2: no registrar taps desde otra pestaña (evita timestamps en el tab equivocado).
   if (!document.getElementById("estudio")?.classList.contains("active")) return;
 
   const key = e.key;
@@ -2930,7 +2930,7 @@ export function resetTapSync() {
 // audio: el cleanup lo pausa y sin esto los taps graban el tiempo detenido.
 export function reattachTapKeys() {
   // P17: el listener `storage` se suelta en destroyEstudio(); re-engancharlo
-  // al volver a la pestaáa (initEstudio solo corre una vez).
+  // al volver a la pestaña (initEstudio solo corre una vez).
   attachTapSyncStorageListener();
   tapSyncManager.reattach();
 }
@@ -3025,12 +3025,12 @@ export async function finishTapSync() {
   finishTapEnCurso = true;
   const myFinishSeq = ++finishTapSeq;
 
-  // B11: no aplicar taps mientras corre una operaciín masiva (reprocesar /
+  // B11: no aplicar taps mientras corre una operación masiva (reprocesar /
   // restaurar / convertir / auditor�a). Esas operaciones hacen UPDATE con el
   // snapshot leédo al inicio y sobrescribir�an los taps reciín guardados.
   if (reprocesandoKaraokes) {
     finishTapEnCurso = false;
-    toast("⏳Hay una operaciín masiva en curso (reprocesar/auditar): espera a que termine antes de aplicar los TAPS.", "warn", 6000);
+    toast("⏳Hay una operación masiva en curso (reprocesar/auditar): espera a que termine antes de aplicar los TAPS.", "warn", 6000);
     return;
   }
 
@@ -3043,7 +3043,7 @@ export async function finishTapSync() {
   if (!valido) {
     finishTapEnCurso = false;
     if (tapsHechos === 0) {
-      toast("📝š⚠️️ No hay taps registrados. Pulsa Iniciar Sincronizaciín y marca al menos el primer elemento.", "warn", 5000);
+      toast("📝š⚠️️ No hay taps registrados. Pulsa Iniciar Sincronización y marca al menos el primer elemento.", "warn", 5000);
     } else if (totalElementos === 0) {
       toast("⚠️ No hay elementos de texto para sincronizar. Vuelve a iniciar la sincronización.", "warn", 5000);
     } else {
@@ -3493,7 +3493,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
   console.log("🎤ŸŽ✅[estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado", { repetirTodos });
   // MEJORA-3: candado compartido con reprocesar/restaurar/auditar.
   if (reprocesandoKaraokes) {
-    toast("⏳Ya hay otra operaciín masiva de karaokes en curso.", "warn");
+    toast("⏳Ya hay otra operación masiva de karaokes en curso.", "warn");
     return;
   }
   reprocesandoKaraokes = true;
@@ -3902,7 +3902,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
     }
 
     const resumen =
-      `Conversiín terminada.\n\n` +
+      `Conversión terminada.\n\n` +
       `✅… Convertidos: ${actualizados}\n` +
       `✅️ Omitidos: ${omitidos}\n` +
       `❌ Fallidos: ${fallidos}` +
@@ -3910,7 +3910,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
         ? `\n\nDetalles:\n${detalles.slice(0, 8).join("\n")}${detalles.length > 8 ? `\n� y ${detalles.length - 8} m�s (ver consola)` : ""}`
         : "");
 
-    console.log("�ŸŽ� Conversiín l�nea❌’palabra:", { actualizados, omitidos, fallidos, detalles });
+    console.log("�ŸŽ� Conversión l�nea❌’palabra:", { actualizados, omitidos, fallidos, detalles });
     setReprocessStatus(`❌… ${actualizados} convertidos � ✅️ ${omitidos} omitidos � ❌ ${fallidos} fallidos`);
 
     await confirmDialog(resumen, { okText: "Entendido", cancelText: "Cerrar" });
@@ -3923,10 +3923,10 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
     try {
       await renderLibrary("karaoke");
     } catch (e) {
-      console.warn("No se pudo refrescar la biblioteca tras la conversiín:", e);
+      console.warn("No se pudo refrescar la biblioteca tras la conversión:", e);
     }
   } catch (err) {
-    console.error("❌ Error en conversiín l�nea❌’palabra:", err);
+    console.error("❌ Error en conversión l�nea❌’palabra:", err);
     setReprocessStatus(`❌ Error: ${err.message}`);
     toast(`❌ No se pudo convertir: ${err.message}`, "error", 6000);
   } finally {
@@ -3947,7 +3947,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
 export async function auditarYCorregirKaraokesExistentes() {
   // MEJORA-3: candado compartido con reprocesar/restaurar/convertir.
   if (reprocesandoKaraokes) {
-    toast("⏳Ya hay otra operaciín masiva de karaokes en curso.", "warn");
+    toast("⏳Ya hay otra operación masiva de karaokes en curso.", "warn");
     return;
   }
   reprocesandoKaraokes = true;
@@ -3994,7 +3994,7 @@ export async function auditarYCorregirKaraokesExistentes() {
       const validacionPost = validarYCorregirTiempos(palabrasSegmentadas, 0.01) || { words: [], problemas: [] };
 
       // Detectar karaokes en modo "l�nea" aunque no tengan problemas de tiempo.
-      // Necesitan conversiín a modo "palabra" para que el pentagrama dibuje
+      // Necesitan conversión a modo "palabra" para que el pentagrama dibuje
       // palabra por palabra en lugar de l�nea por l�nea.
       const esModoLinea = karaoke.tapModeStyle === "linea" || !karaoke.tapModeStyle;
 
@@ -4081,7 +4081,7 @@ export async function auditarYCorregirKaraokesExistentes() {
         `✅”„ ${enModoLinea} karaoke(s) están en modo L�nea y se convertir�n a modo Palabra.\n\n` +
         `${listaModoLinea.slice(0, 500)}${listaModoLinea.length > 500 ? "\n✅✅" : ""}\n\n` +
         `�Convertir estos ${enModoLinea} karaoke(s) a modo Palabra?`,
-        { okText: "S�, convertir a Palabra", cancelText: "No, omitir conversiín" }
+        { okText: "S�, convertir a Palabra", cancelText: "No, omitir conversión" }
       );
     }
 

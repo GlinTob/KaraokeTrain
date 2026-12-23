@@ -126,7 +126,7 @@ function sumarBytes(lista) {
 async function listarTodosLosObjetosR2() {
   const cs = window.CloudflareStorage;
   if (!cs?.listFilesFromCloudflare) {
-    throw new Error("CloudflareStorage.listFilesFromCloudflare no est❌disponible. Recarga la p⏳ina para cargar la versií nueva.");
+    throw new Error("CloudflareStorage.listFilesFromCloudflare no está disponible. Recarga la p⏳ina para cargar la versií nueva.");
   }
   const objetos = [];
   let cursor = "";
@@ -505,17 +505,17 @@ async function borrarHuerfanos(claves) {
   if (auditando || borrando) return;
   const cs = window.CloudflareStorage;
   if (!cs?.deleteFileFromCloudflare) {
-    toast("CloudflareStorage no est❌disponible.", "error");
+    toast("CloudflareStorage no está disponible.", "error");
     return;
   }
   const lista = [...new Set(claves || [])].filter(Boolean);
   if (!lista.length) return;
 
-  // Solo se borran claves que la ✅tima auditor⏳ marc� como hu⚠️rfanas.
+  // Solo se borran claves que la ✅tima auditor⏳ marc� como huérfanas.
   const huerfanosValidos = new Set((auditoriaActual?.huerfanos || []).map((obj) => obj.key));
   const aBorrar = lista.filter((clave) => huerfanosValidos.has(clave));
   if (!aBorrar.length) {
-    toast("Esas claves ya no figuran como hu⚠️rfanas. Vuelve a auditar.", "warn");
+    toast("Esas claves ya no figuran como huérfanas. Vuelve a auditar.", "warn");
     return;
   }
 

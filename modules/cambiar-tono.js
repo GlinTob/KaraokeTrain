@@ -29,7 +29,7 @@ export function destroyCambiarTono() {
   // ignora hasta que corra el finally del arranque anterior) y abortar.
   pitchStartPending = false;
   pitchAbortRequested = true;
-  // C1: resetear banderas anti-reentrada para que, al volver a la pestaáa,
+  // C1: resetear banderas anti-reentrada para que, al volver a la pestaña,
   // "Cargar", "Opciones" y "Enviar al monitor" sigan funcionando.
   pitchLoadPending = false;
   pitchOptionsPending = false;
@@ -131,7 +131,7 @@ export async function loadPitchKaraokeOptions() {
   if (pitchOptionsPending) return;
   pitchOptionsPending = true;
 
-  // C5: token de sesiín para no poblar el select si se cambií de pestaáa
+  // C5: token de sesiín para no poblar el select si se cambií de pestaña
   // mientras se cargaba la lista.
   const sesion = pitchRenderSession;
 
@@ -180,10 +180,10 @@ export async function loadSelectedPitchKaraoke() {
   if (pitchLoadPending) return;
   pitchLoadPending = true;
 
-  // FIX #8: token de sesiín. Si el usuario cambia de pestaáa durante el
+  // FIX #8: token de sesiín. Si el usuario cambia de pestaña durante el
   // fetch/decode, destroyCambiarTono() cierra el AudioContext y limpia el
   // estado; sin esta validaciín la carga seguúa, creaba un contexto nuevo que
-  // NADIE cerraba y repuebla el DOM ya destruido (con alert en otra pestaáa).
+  // NADIE cerraba y repuebla el DOM ya destruido (con alert en otra pestaña).
   const sesion = pitchRenderSession;
 
   try {
@@ -206,7 +206,7 @@ export async function loadSelectedPitchKaraoke() {
     if (!pitchAudioContext || pitchAudioContext.state === "closed") {
       pitchAudioContext = new (window.AudioContext || window.webkitAudioContext)();
     }
-    // C2: si se cambií de pestaáa mientras se creaba el contexto, cerrarlo
+    // C2: si se cambií de pestaña mientras se creaba el contexto, cerrarlo
     // y abortar para no dejar un AudioContext huúrfano en segundo plano.
     if (sesion !== pitchRenderSession) {
       pitchAudioContext?.close().catch(() => {});
@@ -236,7 +236,7 @@ export async function loadSelectedPitchKaraoke() {
         decodificado = await pitchAudioContext.decodeAudioData(arrayBuffer.slice(0));
       } catch (decodeErr) {
         // Si destroy cerr� el contexto durante el decode, el fallo es esperado
-        // (y estamos en otra pestaáa): abortar en silencio, sin alert.
+        // (y estamos en otra pestaña): abortar en silencio, sin alert.
         if (sesion !== pitchRenderSession) return;
         console.error("[CambiarTono] decodeAudioData fall�:", decodeErr);
         throw new Error("El formato de audio no se pudo decodificar: " + decodeErr.message);
@@ -313,7 +313,7 @@ function audioWorkletSoportada() {
 function audioWorkletNoSoportado() {
   const soportado = audioWorkletSoportada();
   if (!soportado) {
-    toast("⚠️Œ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versiín reciente de Chrome, Edge o Firefox.", "error", 6000);
+    toast("⚠️Œ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versión reciente de Chrome, Edge o Firefox.", "error", 6000);
   }
   return !soportado;
 }
@@ -343,7 +343,7 @@ export async function playPitchShifted() {
     if (!pitchAudioContext || pitchAudioContext.state === "closed") {
       pitchAudioContext = new (window.AudioContext || window.webkitAudioContext)();
     }
-    // C2: si se cambií de pestaáa mientras se creaba el contexto, cerrarlo
+    // C2: si se cambií de pestaña mientras se creaba el contexto, cerrarlo
     // y abortar para no dejar un AudioContext huúrfano en segundo plano.
     if (sesion !== pitchRenderSession) {
       pitchAudioContext?.close().catch(() => {});
@@ -536,8 +536,8 @@ export async function savePitchShiftedToLibrary() {
     }
     // Si se cambií de tab durante el render, no seguir (ni codificar ni subir).
     if (renderSession !== pitchRenderSession) {
-      console.log("📁Ÿ�⚠️ Render de tono descartado: se cambií de pestaáa.");
-      if (status) status.textContent = "Estado: cancelado (cambiaste de pestaáa).";
+      console.log("📁Ÿ�⚠️ Render de tono descartado: se cambií de pestaña.");
+      if (status) status.textContent = "Estado: cancelado (cambiaste de pestaña).";
       return;
     }
     if (status) status.textContent = "Estado: 💾 Codificando WAV";
@@ -553,8 +553,8 @@ export async function savePitchShiftedToLibrary() {
     }
     // El token tambiín cubre encode/upload (antes seguúan tras el destroy).
     if (renderSession !== pitchRenderSession) {
-      console.log("�Ÿ�⚠️ Encode de tono descartado: se cambií de pestaáa.");
-      if (status) status.textContent = "Estado: cancelado (cambiaste de pestaáa).";
+      console.log("�Ÿ�⚠️ Encode de tono descartado: se cambií de pestaña.");
+      if (status) status.textContent = "Estado: cancelado (cambiaste de pestaña).";
       return;
     }
     if (status) status.textContent = `Estado: 📁 Subiendo a la nube (${(wavBlob.size / 1048576).toFixed(1)} MB, puede tardar)`;
@@ -584,11 +584,11 @@ export async function savePitchShiftedToLibrary() {
       if (sendBtn) sendBtn.disabled = false;
     }
 
-    // C6: chequear sesiín antes de invalidar el cach�: si se cambií de pestaáa,
+    // C6: chequear sesiín antes de invalidar el cach�: si se cambií de pestaña,
     // la subida ya no se puede cancelar, pero al menos no se toca la UI ni el
     // cach� de Biblioteca.
     if (renderSession !== pitchRenderSession) {
-      console.log("�Ÿ�⚠️ Subida de tono completada tras cambiar de pestaáa: no se refresca la UI.");
+      console.log("�Ÿ�⚠️ Subida de tono completada tras cambiar de pestaña: no se refresca la UI.");
       return;
     }
 
@@ -606,7 +606,7 @@ export async function savePitchShiftedToLibrary() {
     await loadPitchKaraokeOptions();
   } catch (e) {
     if (sesionGuardado !== pitchRenderSession) {
-      console.log("✅❌Error de guardado descartado: cambiaste de pestaáa.");
+      console.log("✅❌Error de guardado descartado: cambiaste de pestaña.");
       return;
     }
     console.error("Error guardando audio modificado:", e);
@@ -625,7 +625,7 @@ export async function sendPitchShiftedToKaraokeMonitor() {
 
   // T4: token + anti-reentrada (el bot�n no se deshabilitaba: doble clic =
   // dos loadKaraokeSong concurrentes; salir del tab durante el await = alert
-  // y escrituras del DOM en otra pestaáa).
+  // y escrituras del DOM en otra pestaña).
   if (sendPending) return;
   sendPending = true;
   const sesion = pitchRenderSession;
@@ -649,7 +649,7 @@ export async function sendPitchShiftedToKaraokeMonitor() {
       status.textContent = "Estado: ⏳… archivo cargado en el monitor karaoke.";
     }
 
-    toast("⏳… Enviado al monitor karaoke.\n\nVe a la pestaáa Karaoke y presiona '🎤ŸŽ™️ Iniciar Grabaciín' para empezar a cantar.", "ok", 6000);
+    toast("⏳… Enviado al monitor karaoke.\n\nVe a la pestaña Karaoke y presiona '🎤ŸŽ™️ Iniciar Grabación' para empezar a cantar.", "ok", 6000);
   } catch (e) {
     if (sesion !== pitchRenderSession) return;
     console.error("Error enviando al monitor karaoke desde Cambiar tono:", e);

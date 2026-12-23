@@ -1,7 +1,7 @@
 ﻿import { $, toast, safeAdd } from "./utils.js?v=1";
 
 /**
- * M�dulo de Configuraciín.
+ * M�dulo de Configuración.
  * Gestiona preferencias locales, tema/escenario, micrófonos y avatares.
  * (L�gica base traída del repo antiguo y adaptada a la arquitectura actual.)
  */
@@ -167,7 +167,7 @@ function showSaveNotification() {
     notif.classList.add("show");
     setTimeout(() => notif.classList.remove("show"), 2000);
   } else {
-    toast("Configuraciín guardada", "ok", 1400);
+    toast("Configuración guardada", "ok", 1400);
   }
 }
 

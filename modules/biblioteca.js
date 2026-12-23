@@ -1,7 +1,7 @@
 import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
 
 /** 
- * M📁“DULO BIBLIOTECA ✅” Gestor de Almacenamiento Remoto, Sincronizaciín Supabase y Cargas R2
+ * M📁“DULO BIBLIOTECA ✅” Gestor de Almacenamiento Remoto, Sincronización Supabase y Cargas R2
  */
 
 let db = null;
@@ -53,7 +53,7 @@ export function invalidateLibraryCache() {
   libraryListProjectedCache = null;
 
   // Notificar a m�dulos dependientes (karaoke, estudio, cambiar-tono) para
-  // que refresquen sus selectores sin necesidad de recargar la pestaáa.
+  // que refresquen sus selectores sin necesidad de recargar la pestaña.
   try {
     window.dispatchEvent(new Event("libraryChanged"));
   } catch (e) {}
@@ -474,7 +474,7 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
   if (!db) await initSupabase();
 
   // Si la tabla completa o la lista ligera ya están en memoria, filtrar aqu�
-  // evita otra consulta a Supabase al cambiar de pestaáa. El cache se invalida
+  // evita otra consulta a Supabase al cambiar de pestaña. El cache se invalida
   // tras cualquier mutaciín. Se devuelve siempre forma de LISTA (sin letras ni
   // transcripciones), aunque el cache completo está cargado.
   const fuente = libraryCache ? proyectarListaBiblioteca(libraryCache) : libraryListCache;
@@ -929,7 +929,7 @@ export function pauseLibraryPreviews() {
 
 /**
  * Cancela un temporizador de b�squeda pendiente (debounce) para evitar
- * renderLibrary() tras cambiar de pestaáa antes de que termine el debounce.
+ * renderLibrary() tras cambiar de pestaña antes de que termine el debounce.
  */
 export function cancelPendingSearch() {
   clearTimeout(librarySearchTimer);
@@ -1370,7 +1370,7 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     if (typeof window.showTab === "function") window.showTab("karaoke");
   } catch (error) {
     console.error("Error al transferir datos al monitor:", error);
-    // M10: el usuario merec�a saber por quú no cambií de pestaáa (antes solo
+    // M10: el usuario merec�a saber por quú no cambií de pestaña (antes solo
     // sal�a un error silencioso en consola).
     toast("❌ No se pudo enviar al monitor karaoke: " + (error?.message || "error desconocido"), "error");
   }

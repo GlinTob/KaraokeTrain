@@ -920,7 +920,7 @@ export async function toggleRecording() {
       btn.setAttribute('aria-pressed', 'false');
 
       // H23: toast() en vez de alert() (bloqueante).
-      toast('❌No se pudo iniciar el micr❌ono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
+      toast('❌No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
       stopAfinador();
     } finally {
       afinadorStartInFlight = false;
@@ -1027,7 +1027,7 @@ async function startAfinador() {
     });
   } catch (err) {
     if (micId && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
-      console.warn("Afinador: el micr❌ono guardado no est⚠️ disponible, usando el predeterminado:", err?.message || err);
+      console.warn("Afinador: el micrófono guardado no est⚠️ disponible, usando el predeterminado:", err?.message || err);
       nuevoStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
     } else {
       throw err;

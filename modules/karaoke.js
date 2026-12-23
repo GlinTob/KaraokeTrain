@@ -217,8 +217,8 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   smoothedPitchP1 = p1Smoothed;
   smoothedPitchP2 = p2Smoothed;
 
-  // P15: saltar el repintado cuando la pestaáa está oculta o el canvas no es
-  // visible (p. ej. otra pestaáa activa). El c�lculo de pitch y el puntaje del
+  // P15: saltar el repintado cuando la pestaña está oculta o el canvas no es
+  // visible (p. ej. otra pestaña activa). El c�lculo de pitch y el puntaje del
   // bucle de grabación siguen ejecut�ndose; solo se evita el trabajo de dibujo.
   if ((typeof document !== "undefined" && document.hidden) || canvas.offsetParent === null) {
     return;
@@ -1821,7 +1821,7 @@ function setKaraokeStartEnabled(habilitado) {
 }
 
 function abortKaraokeStartError() {
-  const e = new Error("Inicio de grabación abortado (cambiaste de pestaáa).");
+  const e = new Error("Inicio de grabación abortado (cambiaste de pestaña).");
   e.karaokeAbort = true;
   return e;
 }
@@ -1873,14 +1873,14 @@ function finishStopUi() {
   const statusEl = $("karaokeStatus");
   if (statusEl) {
     statusEl.textContent = scoreTxt
-      ? `⏱️ Grabaciín detenida. ${scoreTxt}. Escucha tu voz abajo.`
-      : "⏱️ Grabaciín detenida. Escucha tu voz abajo.";
+      ? `⏱️ Grabación detenida. ${scoreTxt}. Escucha tu voz abajo.`
+      : "⏱️ Grabación detenida. Escucha tu voz abajo.";
   }
   // M-K4: feedback inmediato cuando no hay datos de afinación para mostrar
   if (!scoreTxt) {
     toast("⚠️ Sin datos de afinación para mostrar puntaje en este karaoke.", "warn", 4000);
   }
-  console.log("📼 Grabaciín de karaoke detenida.");
+  console.log("📼 Grabación de karaoke detenida.");
 }
 
 // P16: el recorder P1 se detuvo solo en plena grabación (error del dispositivo,
@@ -2100,7 +2100,7 @@ export async function startKaraokeRecording() {
       } catch (err2) {
         // Un await de requestMicStream pudo ser invalidado mientras esperaba.
         if (myToken !== karaokeRec.token) throw abortKaraokeStartError();
-        // Aborto por cambio de pestaáa o error de configuraciín ya explicado.
+        // Aborto por cambio de pestaña o error de configuraciín ya explicado.
         if (err2 && (err2.karaokeAbort || err2.karaokeHandled)) throw err2;
         console.error("No se pudo abrir el segundo micrófono:", err2);
 
@@ -2365,8 +2365,8 @@ export async function startKaraokeRecording() {
     }
     if (esAborto) {
       // FIX #14: salir del tab a mitad del inicio NO es error de permisos:
-      // limpieza en silencio (sin alert disparado desde otra pestaáa).
-      console.log("👋 Inicio de grabación abortado: se cancel� o se salií de la pestaáa Karaoke.");
+      // limpieza en silencio (sin alert disparado desde otra pestaña).
+      console.log("👋 Inicio de grabación abortado: se cancel� o se salií de la pestaña Karaoke.");
       return;
     }
     if (esManejado) return;
@@ -2574,7 +2574,7 @@ export async function stopKaraokeRecording() {
     if (track) { try { track.pause(); } catch (e) {} }
     finishStopUi();
     const statusEl = $("karaokeStatus");
-    if (statusEl) statusEl.textContent = "⏱️ Grabaciín detenida.";
+    if (statusEl) statusEl.textContent = "⏱️ Grabación detenida.";
     console.log("👋 Inicio de grabación cancelado.");
     resolveKaraokeStop();
     return;
@@ -2622,7 +2622,7 @@ export async function stopKaraokeRecording() {
 
 // Limpieza al salir del tab: si hay grabación activa se finaliza (as� el
 // onstop publica la voz) y la pista se pausa. Sin esto, mic, pista, RAF y
-// AudioContext seguúan vivos en otras pestaáas.
+// AudioContext seguúan vivos en otras pestañas.
 function clearMixResult() {
   if (karaokeMixUrl) {
     try { URL.revokeObjectURL(karaokeMixUrl); } catch (e) {}
@@ -2658,7 +2658,7 @@ export async function destroyKaraoke() {
   }
   // P7: limpiar cach�s de avatar/color de cantante al salir. La vista previa
   // (karaokePreviewUrl) NO se revoca deliberadamente: la toma se conserva al
-  // volver a la pestaáa (ver loadKaraokeSong/discardKaraokeVoicePreview).
+  // volver a la pestaña (ver loadKaraokeSong/discardKaraokeVoicePreview).
   avatarCache.P1 = null;
   avatarCache.P2 = null;
   avatarImageCache.P1 = null;
@@ -2965,7 +2965,7 @@ export async function loadKaraokeSong(id) {
     if (!item) {
       // El ID vino de dataset.karaokeId (�ltima selecciín) pero el registro
       // ya fue borrado de Supabase: se limpia para no reintentar con un ID
-      // muerto en cada entrada a la pestaáa.
+      // muerto en cada entrada a la pestaña.
       const staleTrack = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
       if (staleTrack && staleTrack.dataset.karaokeId === String(id)) {
         delete staleTrack.dataset.karaokeId;
