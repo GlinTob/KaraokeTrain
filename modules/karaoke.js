@@ -802,19 +802,7 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
   const rowTop = avTop + avatarSize + gap;
 
   ctx.fillStyle = "white";
-  ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-
-  if (isP1) {
-    const sqX = cx - halfSize - gap / 2;
-    ctx.fillStyle = "#7c3aed";
-    ctx.fillRect(sqX, rowTop, halfSize, halfSize);
-    ctx.strokeStyle = "#a855f7";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sqX, rowTop, halfSize, halfSize);
-  } else {
-  }
-
   ctx.textBaseline = "alphabetic";
 }
 
