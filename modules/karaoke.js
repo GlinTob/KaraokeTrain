@@ -723,11 +723,7 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
     : (info && info.avatar && info.avatar.name
         ? info.avatar.name
         : (isP1 ? "Usuario 1" : "Usuario 2"));
-  // Emojis fijos por decisiín (2026-12-14): no existe selector
-  // (EMOJI_OPTIONS nunca existi�) y getAvatarForUser no devuelve
-  // emoji1/emoji2 — la lectura condicional siempre caáa al fallback.
-  const emoji1 = isP1 ? "🔹" : "🔸";
-  const emoji2 = isP1 ? "💼" : "💭";
+  // (sin emojis debajo del avatar por decisión de producto)
 
   const cx = 5 + avatarBlockW / 2;
   const blockTop = pTop + 10;
@@ -804,9 +800,7 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
   }
 
   const rowTop = avTop + avatarSize + gap;
-  const iconHalfFont = `${halfSize}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",Arial`;
 
-  ctx.font = iconHalfFont;
   ctx.fillStyle = "white";
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
@@ -818,11 +812,7 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
     ctx.strokeStyle = "#a855f7";
     ctx.lineWidth = 1;
     ctx.strokeRect(sqX, rowTop, halfSize, halfSize);
-    ctx.fillText(emoji1, sqX + halfSize / 2, rowTop + halfSize / 2);
-    ctx.fillText(emoji2, cx + halfSize / 2 + gap / 2, rowTop + halfSize / 2);
   } else {
-    ctx.fillText(emoji1, cx - halfSize / 2 - gap / 2, rowTop + halfSize / 2);
-    ctx.fillText(emoji2, cx + halfSize / 2 + gap / 2, rowTop + halfSize / 2);
   }
 
   ctx.textBaseline = "alphabetic";
