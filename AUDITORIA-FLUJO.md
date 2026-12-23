@@ -76,6 +76,18 @@
 - **Solución exacta:** Reforzar `renderKaraokeThemeGrid()` para que cada preview muestre fondo + texto de ejemplo + línea con los colores del escenario (estilos inline ya existentes, validar que rendericen completo y consistente con las tarjetas de app una vez fixado Bug 3). Sin tocar `?v=`.
 
 ### Bug 6 — Media: Emojis debajo de cada avatar en Karaoke — CORREGIDO
+
+### Bug 7 — Media: Cuadrado morado debajo del avatar P1 en Karaoke — CORREGIDO
+- **Estado:** CORREGIDO.
+- **Ubicación:** `modules/karaoke.js` → `drawAvatarBlock()` (bloque `if (isP1)` que dibujaba un rectángulo `#7c3aed` con borde `#a855f7` debajo/al lado del avatar de P1).
+- **Causa raíz:** El bloque `if (isP1)` dibujaba un cuadrado relleno morado (`ctx.fillRect(sqX, rowTop, halfSize, halfSize)`) y su contorno (`ctx.strokeRect(...)`) justo debajo del avatar de P1, sobrando visualmente en el monitor de karaoke.
+- **Qué se hizo:** Se eliminó todo el bloque `if (isP1){...}` y el `else {}` vacío, junto con las líneas de `ctx.textBaseline`/`ctx.font` que quedaban sin uso. Ahora no se dibuja ningún cuadrado morado bajo el avatar P1.
+- **Verificación:** Se confirmó que no quedan referencias a `#7c3aed`, `#a855f7`, `sqX` ni `fillRect(sqX` en ningún archivo `.js` del proyecto.
+- **Compatibilidad:** No se tocaron imports `?v=`, worklets, listeners ni lógica de audio/DSP.
+
+---
+
+## 2. Mejoras Seguras (Compatibles con el flujo actual)
 - **Estado:** CORREGIDO.
 - **Ubicación:** `modules/karaoke.js` → `drawAvatarBlock()` (L729-730, L821-825).
 - **Qué se hizo:** Se eliminaron los emojis `emoji1` (`🔹`/`🔸`) y `emoji2` (`💼`/`💭`) que se dibujaban debajo de cada avatar (P1 y P2), junto con su comentario asociado y la variable `iconHalfFont`/`ctx.font` que quedaban sin uso.
@@ -127,6 +139,7 @@ Orden seguro, de más crítico a más simple, probando uno por uno:
 2. **Corregir mojibake en notificaciones:** YA APLICADO. Verificar que los toasts selean bien en todas las pantallas. *(Completado)*
 3. **Eliminar reflejo espejo de pila de avatares:** YA APLICADO en `modules/config.js` L780. Verificar que la pila de avatares en Config no muestre estela debajo. *(Completado)*
 4. **Eliminar emojis debajo de cada avatar en Karaoke:** YA APLICADO en `modules/karaoke.js` `drawAvatarBlock()`. Verificar que el monitor karaoke no muestre emojis debajo de los avatares P1/P2. *(Completado)*
+5. **Eliminar cuadrado morado debajo del avatar P1 en Karaoke:** YA APLICADO en `modules/karaoke.js` `drawAvatarBlock()` (bloque `if (isP1)` con `fillRect`/`strokeRect` morado). Verificar que no haya cuadrado morado bajo el avatar P1. *(Completado)*
 5. **Agregar previews CSS de temas de app:** añadir reglas `.theme-preview.oscuro/claro/neon/otono` en `style.css` (o estilos inline en `renderAppThemeGrid`). Verificar que cada tarjeta muestre colores. *(Pendiente)*
 6. **Reforzar previews de temas de karaoke:** validar/mejorar `renderKaraokeThemeGrid()` para que muestre fondo + letra + línea con los colores del escenario. *(Pendiente)*
 7. **Pruebas manuales de regresión:** entrar a Config (temas app y karaoke, pila de avatares), disparar varios toasts, y grabar en Karaoke con voz normal para confirmar punto/rastro y que nada se rompió. *(Pendiente)*
