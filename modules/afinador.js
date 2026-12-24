@@ -1106,9 +1106,12 @@ export function destroyAfinador() {
   btn?.classList.remove('recording');
   btn?.setAttribute('aria-pressed', 'false');
   stopAfinador();
-  // Cerrar el router/worker de audio compartido con Karaoke para no dejar
-  // micrófono, worker de pitch ni AudioContext vivos en segundo plano.
-  destroyAudioController();
+  // Nota: NO se llama a destroyAudioController() aquí. El AudioControllerRouter
+  // es un singleton compartido por karaoke.js, estudio.js y cambiar-tono.js.
+  // Terminarlo desde el afinador rompería peticiones de worker en vuelo de
+  // otros módulos (p. ej. detectPitch de una grabación en curso). Cada módulo
+  // gestiona solo sus propios recursos: afinador cierra su audioContext,
+  // stream, sfxCtx y pitchLoopTimeout (hecho en stopAfinador).
   // A2: cerrar el contexto de efectos; se recrea solo con getSfxCtx() cuando
   // vuelve a hacer falta (antes quedaba suspendido para siempre).
   if (sfxCtx) {

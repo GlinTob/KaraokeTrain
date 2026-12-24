@@ -203,36 +203,30 @@ function obtenerPaleta(hue = 0) {
 const PITCH_GRACE_MS = 300;
 let _lastVoiceTime = -1;
 
+// Suavizado exponencial del punto de voz (mantenido en loop(), no en render).
+// drawKaraokeMonitor recibe los valores ya suavizados por parámetro.
+function smoothPitchValue(stored, current) {
+  if (typeof current === "number" && Number.isFinite(current) && current > 0) {
+    _lastVoiceTime = performance.now();
+    if (stored < 0) return current;
+    return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
+  }
+  if (_lastVoiceTime >= 0 && performance.now() - _lastVoiceTime < PITCH_GRACE_MS) {
+    return stored;
+  }
+  return -1;
+}
+
 export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
 
-  // No mutar estado compartido de módulo (karaokePitchP1/P2). Los valores se
-  // pasan por parámetro; escribir en las globales desde aquí hacía que
-  // timeupdate/preview (-1, -1) resetease el punto a mitad de la grabación.
-  const perfNow = performance.now();
-
-  // Suavizado exponencial del punto de voz para reducir el temblor visual
-  // cuando la frecuencia fluct�a levemente entre frames.
-  const smoothPitch = (stored, current) => {
-    // P11: NaN no es un n�mero válido de pitch; tratarlo como silencio para
-    // evitar contaminar el suavizado exponencial con NaN.
-    if (typeof current === "number" && Number.isFinite(current) && current > 0) {
-      _lastVoiceTime = perfNow;
-      if (stored < 0) return current;
-      return stored * (1 - PITCH_SMOOTH) + current * PITCH_SMOOTH;
-    }
-    // En silencio: mantener el último valor suavizado durante la ventana de
-    // gracia as� el punto no desaparece ni salta entre frases.
-    if (_lastVoiceTime >= 0 && perfNow - _lastVoiceTime < PITCH_GRACE_MS) {
-      return stored;
-    }
-    return -1;
-  };
-  const p1Smoothed = smoothPitch(smoothedPitchP1, currentFreq);
-  const p2Smoothed = smoothPitch(smoothedPitchP2, currentFreq2);
-  smoothedPitchP1 = p1Smoothed;
-  smoothedPitchP2 = p2Smoothed;
+  // No mutar estado compartido de módulo (karaokePitchP1/P2, smoothedPitchP1/P2).
+  // Los valores ya vienen suavizados desde loop(). Escribir en las globales desde
+  // aquí hacía que timeupdate/preview (-1, -1) resetease el punto a mitad de la
+  // grabación. El suavizado y la ventana de gracia se mantienen en loop().
+  const p1Smoothed = currentFreq;
+  const p2Smoothed = currentFreq2;
 
   // P15: saltar el repintado cuando la pestaña está oculta o el canvas no es
   // visible (p. ej. otra pestaña activa). El c�lculo de pitch y el puntaje del
@@ -261,12 +255,12 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   ctx.fillStyle = paleta.fondo;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Rastros con marca de tiempo: ventana de ~2 s independiente del framerate
-  // (a 120 Hz el rastro duraba la mitad que a 60 Hz con el tope de 80 muestras).
-  const now = performance.now();
+  // Rastros con marca de tiempo en segundos (currentTime del reproductor), no en
+  // performance.now (reloj de pared). Así el rastro queda alineado con la escala
+  // horizontal de las barras (pxPerSecond), incluso con detección irregular.
   const pushPitch = (hist, f) => {
-    hist.push({ f: f > 0 ? f : null, t: now });
-    while (hist.length && (now - hist[0].t) > 2200) hist.shift();
+    hist.push({ f: f > 0 ? f : null, t: currentTime });
+    while (hist.length && (currentTime - hist[0].t) > 2.2) hist.shift();
     if (hist.length > 400) hist.splice(0, hist.length - 400);
   };
 
@@ -278,11 +272,11 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
     pushPitch(pitchHistoryP1, p1Smoothed);
     pushPitch(pitchHistoryP2, p2Smoothed);
 
-    drawRegion(20, 20 + regionH, p1Smoothed, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", now, pentagramTol);
-    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, p2Smoothed, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", now, pentagramTol);
+    drawRegion(20, 20 + regionH, p1Smoothed, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", currentTime, pentagramTol);
+    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, p2Smoothed, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", currentTime, pentagramTol);
   } else {
     pushPitch(pitchHistory, p1Smoothed);
-    drawRegion(20, canvas.height - 122, p1Smoothed, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", now, pentagramTol);
+    drawRegion(20, canvas.height - 122, p1Smoothed, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", currentTime, pentagramTol);
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
@@ -410,10 +404,8 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const dynLineX = Math.max(Math.round(canvas.width * 0.25), pentagramStartX + 90);
   // Mantener ~7 s de letra futura entre la l�nea de disparo y el borde derecho.
   const pixelsPerSecond = (canvas.width - dynLineX - 20) / 7;
-  // El rastro usa la MISMA escala horizontal que las barras (antes 0,18 px/ms
-  // fijos, ~11 % m�s lentos que las notas): as� el trazo queda alineado con la
-  // nota que se estaba cantando.
-  const pxPerMs = pixelsPerSecond / 1000;
+  // El rastro usa la MISMA escala horizontal que las barras: as� el trazo
+  // queda alineado con la nota que se estaba cantando.
 
   // FIX: escala del pentagrama sin medios tonos: solo las notas naturales de
   // la escala de Do mayor, de C3 (48) a E5 (76). Los sostenidos/bemoles caen
@@ -645,7 +637,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   // en los huecos para no dibujar diagonales falsas entre frases.
   try {
     if (Array.isArray(pHist) && pHist.length) {
-    const tNow = now || performance.now();
+    const tNow = currentTime;
     ctx.beginPath();
     ctx.strokeStyle = TRAIL;
     ctx.globalAlpha = 0.75;
@@ -655,9 +647,9 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       const entry = pHist[i];
       const f = entry && typeof entry === "object" ? entry.f : entry;
       if (!(f && f > 0)) { started = false; continue; }
-      const age = tNow - (entry && typeof entry === "object" && entry.t ? entry.t : tNow);
-      if (age > 2000) continue;
-      const x = dynLineX - age * pxPerMs;
+      const ageSec = tNow - (entry && typeof entry === "object" && entry.t ? entry.t : tNow);
+      if (ageSec > 2.0) continue;
+      const x = dynLineX - ageSec * pixelsPerSecond;
       // continue (no break): el historial va de viejo a nuevo; las muestras
       // viejas quedan fuera de pantalla pero las recientes s� son visibles.
       if (x < pentagramStartX) continue;
@@ -2523,7 +2515,10 @@ async function loop(sesion = karaokeLoopSession) {
         if (karaokeDuoSplitMode) accumulateScore("P2", currentTime, karaokePitchP2);
       }
 
-      drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
+      // Suavizar antes de dibujar (estado mantenido aquí, no en render).
+      smoothedPitchP1 = smoothPitchValue(smoothedPitchP1, karaokePitchP1);
+      smoothedPitchP2 = smoothPitchValue(smoothedPitchP2, karaokePitchP2);
+      drawKaraokeMonitor(currentTime, smoothedPitchP1, smoothedPitchP2);
     } catch (drawErr) {
       console.warn("Error dibujando el monitor (no se corta el bucle):", drawErr);
     }
@@ -3157,7 +3152,7 @@ export async function mixKaraoke() {
       // recorder (con timeout de seguridad).
       await Promise.race([
         karaokeBlobReadyPromise,
-        new Promise(r => setTimeout(r, 2000)) // m�ximo 2 s por si el onstop no llega
+        new Promise(r => setTimeout(r, 5000)) // m�ximo 5 s por si el onstop no llega
       ]);
     }
 

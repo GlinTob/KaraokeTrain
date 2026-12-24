@@ -30,7 +30,6 @@ import { renderKaraokeLyrics } from "./karaoke.js?v=33";
 
 // Variables de Control de Estado
 let textSegments = [];
-let autoScrollEnabled = true;
 let studioTrackBlob = null;
 let studioTrackId = null;
 let trackLoadSeq = 0;
@@ -268,7 +267,7 @@ class TapSyncManager {
       const tipoUnidad = (this.tapSyncModeType === "palabra") ? "palabras" : "l�neas";
       progressEl.textContent = this.tapSyncCurrentIndex + " / " + this.tapSyncLines.length + " " + tipoUnidad;
     }
-    if (autoScrollEnabled) {
+    if (this.autoScrollEnabled) {
       const lyricsTextEl = $("lyricsText");
       if (lyricsTextEl && this.tapSyncLines.length > 1) {
         const ratio = this.tapSyncCurrentIndex / (this.tapSyncLines.length - 1);
@@ -278,8 +277,8 @@ class TapSyncManager {
   }
 
   setAutoScroll(enabled) {
-    autoScrollEnabled = Boolean(enabled);
-    return autoScrollEnabled;
+    this.autoScrollEnabled = Boolean(enabled);
+    return this.autoScrollEnabled;
   }
 
   finish() {
@@ -468,6 +467,15 @@ export function destroyEstudio() {
   if (btnReintentar) btnReintentar.disabled = false;
   const btnReset = $("resetTapSyncBtn");
   if (btnReset) btnReset.disabled = false;
+  // Resetear auto-scroll al valor por defecto al salir del tab, para que el
+  // estado visual y lógico queden sincronizados al volver (reattachTapKeys
+  // no toca auto-scroll; initEstudio lee el valor actual del manager).
+  tapSyncManager.autoScrollEnabled = true;
+  const btnAuto = $("toggleAutoScrollBtn");
+  if (btnAuto) {
+    btnAuto.textContent = "🔒 Auto-scroll: ON";
+    btnAuto.style.background = "#f59e0b";
+  }
 }
 
 // B12: se eliminaron buildWordTimingFromSegment() y splitSegmentsIntoKaraokeLines()
@@ -2970,7 +2978,8 @@ function updateTapSyncDisplay() {
 }
 
 export function toggleAutoScrollEstudio() {
-  return tapSyncManager.setAutoScroll(!autoScrollEnabled);
+  const current = tapSyncManager.autoScrollEnabled !== undefined ? tapSyncManager.autoScrollEnabled : true;
+  return tapSyncManager.setAutoScroll(!current);
 }
 
 // Puerta anti doble-clic: el aplicado tarda (red + pitch) y un segundo clic
