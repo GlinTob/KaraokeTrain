@@ -34,7 +34,7 @@ export const MIC_SILENCE_THRESHOLD = 0.008;  // por debajo: silencio absoluto
 export const PITCH_RMS_THRESHOLD = 0.006;    // por debajo: no detectar pitch
 export const MIC_NOISE_HIGH_THRESHOLD = 0.03; // por encima: ruido/fondo alto
 
-const DEFAULT_PENTAGRAM_TOLERANCE = 30; // cents
+const DEFAULT_PENTAGRAM_TOLERANCE = 60; // cents (0,6 semitonos: más permisivo para karaoke)
 let pentagramToleranceCache = null;
 let micGainCache = { 1: DEFAULT_MIC_GAIN, 2: DEFAULT_MIC_GAIN };
 
