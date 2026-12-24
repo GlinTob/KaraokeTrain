@@ -476,6 +476,11 @@ export function destroyEstudio() {
     btnAuto.textContent = "🔒 Auto-scroll: ON";
     btnAuto.style.background = "#f59e0b";
   }
+  // Resetear candado de operaciones masivas para que no quede bloqueado
+  // permanentemente si el usuario cambia de tab a mitad de una conversión
+  // o auditoría de karaokes.
+  reprocesandoKaraokes = false;
+  closeSharedDecodeAudioCtx();
 }
 
 // B12: se eliminaron buildWordTimingFromSegment() y splitSegmentsIntoKaraokeLines()
@@ -1084,15 +1089,14 @@ async function decodeAudioBlobToMono(audioSource) {
   }
 
   const arrayBuffer = await blob.arrayBuffer();
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const audioCtx = getSharedDecodeAudioCtx();
   let audioBuffer;
 
   try {
     audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
   } finally {
-    try {
-      await audioCtx.close();
-    } catch (_) {}
+    // No cerramos el contexto compartido aquí: se reutiliza en la siguiente
+    // llamada para evitar crear/destruir contextos en bucle.
   }
 
   if (!audioBuffer) throw new Error("Error al decodificar el audio.");
@@ -1127,11 +1131,11 @@ function getMedianMidi(values) {
     : valid[mid];
 }
 
-function fillMissingMidis(words, fallbackMidi = 60) {
+function fillMissingMidis(words, fallbackMidi = null) {
   if (!Array.isArray(words) || !words.length) return words || [];
 
   const existing = words.map(w => isFiniteMidi(w.midi) ? w.midi : null);
-  const median = getMedianMidi(existing) || fallbackMidi;
+  const median = getMedianMidi(existing) ?? fallbackMidi;
 
   // Nota de referencia por rengl�n. Antes, si una palabra no se pod�a analizar,
   // se copiaba la nota v�lida m�s cercana aunque estuviera en la l�nea
@@ -1360,8 +1364,8 @@ function findLineVoicedSpan(monoData, sampleRate, lineStart, lineEnd) {
   if (!first || !last) return null;
 
   return {
-    start: Math.max(lineStart, first.offset / sampleRate - 0.08),
-    end: Math.min(lineEnd, (last.offset + frameSize) / sampleRate + 0.12)
+    start: Math.max(lineStart, first.offset / sampleRate - 0.03),
+    end: Math.min(lineEnd, (last.offset + frameSize) / sampleRate + 0.05)
   };
 }
 
@@ -1711,7 +1715,7 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
   const MIN_WORD_GAP = 0.05;
   let cambios = true;
   let iteraciones = 0;
-  const MAX_ITER = 10;
+  const MAX_ITER = 25;
   while (cambios && iteraciones < MAX_ITER) {
     cambios = false;
     iteraciones++;
@@ -3004,6 +3008,27 @@ function refrescarMonitorSiCargado(karaokeId, segmentos) {
 
 let finishTapEnCurso = false;
 let finishTapSeq = 0;
+// AudioContext compartido para decodeAudioBlobToMono, evitando crear y destruir
+// uno por llamada (evita agotar el límite de contextos del navegador en
+// conversión masiva de karaokes). Se crea perezosamente y se cierra al destruir
+// el módulo Estudio.
+let sharedDecodeAudioCtx = null;
+function getSharedDecodeAudioCtx() {
+  if (!sharedDecodeAudioCtx) {
+    const CtxCtor = window.AudioContext || window.webkitAudioContext;
+    sharedDecodeAudioCtx = new CtxCtor();
+    if (sharedDecodeAudioCtx.state === "suspended") {
+      sharedDecodeAudioCtx.resume().catch(() => {});
+    }
+  }
+  return sharedDecodeAudioCtx;
+}
+function closeSharedDecodeAudioCtx() {
+  if (sharedDecodeAudioCtx) {
+    try { sharedDecodeAudioCtx.close().catch(() => {}); } catch (_) {}
+    sharedDecodeAudioCtx = null;
+  }
+}
 
 function setBotonesAplicarTaps(trabajando) {
   const aplicar = $("applyTapSyncBtn");
@@ -3179,9 +3204,12 @@ export async function finishTapSync() {
       const partsTaps = tapSyncManager.tapSyncParts;
       timedWords = baseWords.map((word, index) => {
         const startTime = timestampsTaps[index] || 0;
-        // Usar una duraciín fija corta para cada palabra en lugar del start
-        // de la siguiente, para respetar silencios entre palabras.
-        const endTime = startTime + 0.3;
+        // El end de la palabra es el start de la siguiente tap (si existe),
+        // o start + 0.5 s para la última. Así cada palabra respeta el ritmo
+        // real entre taps en lugar de una duración fija de 0.3 s.
+        const endTime = index + 1 < timestampsTaps.length
+          ? Math.max(startTime + 0.05, timestampsTaps[index + 1])
+          : startTime + 0.5;
 
         return {
           id: word.id || (index + 1),
@@ -3867,6 +3895,27 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           continue;
         }
 
+        // Advertencia si la fuente de audio (voz o karaoke) probablemente no
+        // comparte timeline con los tiempos guardados: las notas detectadas
+        // quedarían desplazadas respecto a las barras.
+        const totalWordSpan = baseWords.length
+          ? Math.max(0, Math.max(...baseWords.map(w => Number(w.end ?? w.start ?? 0))) - Math.min(...baseWords.map(w => Number(w.start ?? 0))))
+          : 0;
+        // monoData/sampleRate aún no se han decodificado aquí; usar una
+        // heurística ligera: si el span de palabras es muy corto (>80 % menor)
+        // que una duración típica de karaoke, avisar.
+        if (totalWordSpan > 0 && audioDuration > 0 && Math.abs(audioDuration - totalWordSpan) / audioDuration > 0.5) {
+          const alineado = await confirmDialog(
+            `⚠️ Los tiempos guardados de "${karaoke.name}" (≈${totalWordSpan.toFixed(1)} s) difieren mucho de la duración del audio fuente (≈${audioDuration.toFixed(1)} s).\n\nSi la voz y el audio no comparten la misma línea de tiempo, las notas detectadas quedarán desplazadas respecto a las barras.\n\n¿Continuar con el análisis de pitch?`,
+            { okText: "Sí, continuar", cancelText: "No, omitir este karaoke" }
+          );
+          if (!alineado) {
+            omitidos++;
+            detalles.push(`${karaoke.name}: omitido por desalignación de timelines`);
+            continue;
+          }
+        }
+
         // Detectar pitch por palabra
         const audioController = getAudioController();
         const analyzedWords = await analyzePitchForTimedWords(audioSource, baseWords, {
@@ -3887,6 +3936,16 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
         if (!karaokeSegments.length) {
           omitidos++;
           detalles.push(`${karaoke.name}: no se generaron segmentos`);
+          continue;
+        }
+
+        // Validar que ningún segmento tenga duraciín inválida (end <= start)
+        const segmentosInvalidos = karaokeSegments.filter(s =>
+          !Number.isFinite(s.end) || !Number.isFinite(s.start) || s.end <= s.start
+        );
+        if (segmentosInvalidos.length) {
+          omitidos++;
+          detalles.push(`${karaoke.name}: ${segmentosInvalidos.length} segmento(s) con duraciín inválida, requiere re-sincronizar`);
           continue;
         }
 
@@ -4136,7 +4195,33 @@ export async function auditarYCorregirKaraokesExistentes() {
       for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
         try {
           // Las palabras ya están validadas (antes y despuús de segmentaciín)
-          const karaokeSegments = groupWordsToKaraokeSegments(r.palabras);
+          let palabrasParaGuardar = r.palabras;
+
+          // Si se convierte de modo Línea a Palabra, re-analizar pitch por
+          // palabra usando el audio del karaoke para no dejar notas null/Do4.
+          const esConversionALineaAPalabra = r.esModoLinea && r.karaoke.tapModeStyle === "linea";
+          if (esConversionALineaAPalabra) {
+            const audioUrl = r.karaoke.file_url || r.karaoke.audioBlob || null;
+            if (audioUrl) {
+              try {
+                const { monoData, sampleRate } = await decodeAudioBlobToMono(audioUrl);
+                const audioController = getAudioController();
+                const analyzed = await analyzePitchForTimedWords(audioUrl, palabrasParaGuardar, {
+                  trimLineSilence: false
+                }) || [];
+                // Sobrescribir solo el midi de las palabras analizadas
+                palabrasParaGuardar = analyzed.map((aw, idx) => ({
+                  ...palabrasParaGuardar[idx],
+                  midi: isFiniteMidi(aw.midi) ? aw.midi : palabrasParaGuardar[idx]?.midi ?? null
+                }));
+              } catch (pitchErr) {
+                console.warn(`⚠️ No se pudo re-analizar pitch de "${r.karaoke.name}":`, pitchErr.message);
+                // Continuar con las palabras originales (sin midi nuevo)
+              }
+            }
+          }
+
+          const karaokeSegments = groupWordsToKaraokeSegments(palabrasParaGuardar);
 
           if (!karaokeSegments.length) {
             ultimoError = "no se generaron segmentos";
