@@ -464,13 +464,31 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // --- EVENTOS BIBLIOTECA ---
-  // Filtros de carpeta con import versionado único (los onclick inline usaban
-  // ruta pelada y duplicaban la instancia del módulo).
-  document.querySelectorAll(".folder-btn[data-filter]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
-      if (typeof renderLibrary === "function") renderLibrary(btn.dataset.filter);
-    });
+  // Filtros de carpeta con safeAdd (idempotente, cumple AGENTS.md). Cada botón
+  // tiene su propio ID para poder registrar el listener sin duplicación.
+  safeAdd("folderBtnTodos", "click", async () => {
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    if (typeof renderLibrary === "function") renderLibrary("todos");
+  });
+  safeAdd("folderBtnPista", "click", async () => {
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    if (typeof renderLibrary === "function") renderLibrary("pista");
+  });
+  safeAdd("folderBtnVoz", "click", async () => {
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    if (typeof renderLibrary === "function") renderLibrary("voz");
+  });
+  safeAdd("folderBtnGrabacion", "click", async () => {
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    if (typeof renderLibrary === "function") renderLibrary("grabacion");
+  });
+  safeAdd("folderBtnKaraoke", "click", async () => {
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    if (typeof renderLibrary === "function") renderLibrary("karaoke");
+  });
+  safeAdd("folderBtnLetra", "click", async () => {
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    if (typeof renderLibrary === "function") renderLibrary("letra");
   });
   safeAdd("saveLibraryFileBtn", "click", async () => {
     const { saveManualFileToLibrary } = await import("./modules/biblioteca.js?v=6");

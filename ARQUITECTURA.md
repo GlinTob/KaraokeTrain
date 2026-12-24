@@ -191,7 +191,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `startKaraokeRecording()` / `stopKaraokeRecording()` / `restartKaraokeRecording()` | Inicia/detiene/reinicia grabación con MediaRecorder (P1 y opcional P2), máquina de estados `karaokeRec`, tokens por toma, watchdog para dúo. |
 | `mixKaraoke()` | Mezcla final: voz + pista, normalización estática, encode WAV. |
 
-**Conexiones:** `karaoke.js` es consumido por `cambiar-tono.js` (`loadKaraokeSong`, `renderKaraokeLyrics`) y por `estudio.js` (render de letras). Expone `window.syncKaraokeMonitor` y `window.updateKaraokeHighlight` para `script.js`.
+**Conexiones:** `karaoke.js` es consumido por `cambiar-tono.js` (`loadKaraokeSong`, `renderKaraokeLyrics`) y por `estudio.js` (render de letras). Expone `window.updateKaraokeHighlight` para `script.js`.
 
 ---
 
