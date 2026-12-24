@@ -197,3 +197,30 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 **Pendientes (no aplicados en esta sesión):**
 - Optimización C: reordenar chequeos de sesión en `programarLoop()` (menor impacto, bajo riesgo)
 - Optimización D: confirmado que no hay fuga de listeners en `startTapSync()` (sin acción necesaria)
+
+---
+
+## Cambios Aplicados — Flujo Estudio (TAPS → Línea→Palabra → Karaoke)
+
+**Fecha de aplicación:** 2026-12-23  
+**Archivo modificado:** `modules/estudio.js`  
+**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
+
+| # | Cambio | Archivo | Estado | Verificación |
+|---|--------|---------|--------|--------------|
+| E1 | Bug crítico: resetear `reprocesandoKaraokes` en `destroyEstudio()` (evita bloqueo permanente de operaciones masivas) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E2 | Bug medio: `fillMissingMidis()` fallback cambiado de `60` (Do4) a `null` (no inventar notas) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E3 | Bug medio: `decodeAudioBlobToMono()` reutiliza `AudioContext` compartido (evita agotar límite del navegador en conversión masiva) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E4 | Bug medio: `finishTapSync()` modo palabra calcula `end` basado en el siguiente tap en lugar de 0.3 s fijo | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E5 | Bug medio: `convertirKaraokesLineaAPalabraExistentes()` añade `confirmDialog` de advertencia por desalignación de timelines | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E6 | Bug medio: `convertirKaraokesLineaAPalabraExistentes()` valida `end > start` en segmentos antes de guardar | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E7 | Bug medio: `auditarYCorregirKaraokesExistentes()` re-analiza pitch por palabra al convertir de línea a palabra | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E8 | Optimización A: `groupWordsToKaraokeSegments()` ordena segmentos globalmente por `start` | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E9 | Optimización B: `validarYCorregirTiempos()` `MAX_ITER` aumentado de 10 a 25 | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| E10 | Optimización C: `findLineVoicedSpan()` offsets reducidos de ±80-120 ms a ±30-50 ms | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+
+**Verificaciones ejecutadas (después de los cambios de Estudio):**
+- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
+- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
+- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
+- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
