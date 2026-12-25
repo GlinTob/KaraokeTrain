@@ -62,15 +62,8 @@ export function computeTextLineTimings(segments, totalDuration) {
         return s !== null && e !== null && e > s;
       };
 
-      // Duraciín mínima y gap mínimo iguales a Estudio (MIN_WORD_DURATION =
-      // 0.1 s, MIN_WORD_GAP = 0.01 s) para no generar barras diminutas en el
-      // pentagrama. Las palabras con tiempo real se respetan tal cual.
-      const MIN_WORD_DURATION = 0.1;
-      const MIN_WORD_GAP = 0.01;
-
       let cursor = lineStart;
-      const n = rawWords.length;
-      words = rawWords.map((w, index) => {
+      words = rawWords.map((w) => {
         const s = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : null;
         const e = Number.isFinite(w.end) ? w.end : null;
 
@@ -89,24 +82,16 @@ export function computeTextLineTimings(segments, totalDuration) {
           };
         }
 
-        // Sin tiempo real: asignar duraciín mínima dentro del segmento.
-        // Todas las palabras reciben la misma duraciín mínima. La última
-        // palabra NO recibe un trato especial que le asigne todo el tiempo
-        // restante de la línea (eso crearía barras desproporcionadas en cada
-        // última palabra de cada línea). El resto de la línea queda en
-        // silencio si sobra tiempo.
-        let end = cursor + MIN_WORD_DURATION;
-        if (end > lineEnd - MIN_WORD_GAP) {
-          end = lineEnd - MIN_WORD_GAP;
-        }
-        if (end <= cursor) end = cursor + MIN_WORD_GAP;
+        // Sin tiempo real: asignar un bloque m🎤nimo dentro del segmento.
+        const minDur = 0.05;
         const start = cursor;
-        cursor = end + MIN_WORD_GAP;
+        const end = Math.min(lineEnd, cursor + minDur);
+        cursor = end + 0.02;
         return {
           word: w.word || w.text || "",
           text: w.text || w.word || "",
           start,
-          end: end > start ? end : start + MIN_WORD_DURATION,
+          end: end > start ? end : start + minDur,
           midi: Number.isFinite(w.midi) ? w.midi : null,
           parte: w.parte || seg.parte || "P1"
         };

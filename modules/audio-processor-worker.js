@@ -39,7 +39,7 @@ class AudioProcessor {
         gains && gains[index] !== undefined
           ? gains[index]
           : 1;
-      // Un gain NaN/Infinito contaminaría todo el mix sin que ningún max lo
+      // Un gain NaN/Infinito contaminar�a todo el mix sin que ningún max lo
       // detecte (NaN > max siempre es falso).
       if (!Number.isFinite(gain)) gain = 1;
 
@@ -81,7 +81,7 @@ class AudioProcessor {
     let maxVal = 0;
 
     // Pasada ⚠️nica: RMS + Max Value (ignora no-finitos como el vocal-gate;
-    // un solo NaN pon⚠️a rms=NaN y devolvía -1 todo el frame).
+    // un solo NaN pon⚠️a rms=NaN y devolv�a -1 todo el frame).
     for (let i = 0; i < len; i++) {
       const v = buffer[i];
       if (!Number.isFinite(v)) continue;
@@ -141,10 +141,10 @@ class AudioProcessor {
 
     if (bestOffset === -1 || bestCorrelation <= 0) return -1;
 
-    // FIX sub-octava: el pico del fundamental suele ser MÁS DÓBIL que el de
-    // sus armónicos, así que el offset ganador tiende a 2x/3x el periodo real
-    // (el punto cae una octava o más "hacia el suelo"). Preferimos el offset
-    // m⚠️s temprano cuya correlaci⚠️n sea >= 90% de la máxima, si adem⚠️s forma
+    // FIX sub-octava: el pico del fundamental suele ser M�S D�BIL que el de
+    // sus arm�nicos, as� que el offset ganador tiende a 2x/3x el periodo real
+    // (el punto cae una octava o m�s "hacia el suelo"). Preferimos el offset
+    // m⚠️s temprano cuya correlaci⚠️n sea >= 90% de la m�xima, si adem⚠️s forma
     // un pico local. Si no hay candidato temprano fuerte, se conserva el mejor.
     let chosenOffset = bestOffset;
     for (let offset = minOffset; offset < bestOffset; offset++) {
@@ -187,9 +187,9 @@ class AudioProcessor {
       }
 
       // FIX: el denominador era 2*(2*corr - cMinus - cPlus), que es el
-      // NEGATIVO del correcto: el desplazamiento se aplicaba al revís
-      // (alejaba el lag del pico real en vez de acercarlo). Fórmula estándar
-      // del vértice de la parábola (−1, cMinus), (0, corr), (+1, cPlus):
+      // NEGATIVO del correcto: el desplazamiento se aplicaba al rev�s
+      // (alejaba el lag del pico real en vez de acercarlo). F�rmula estándar
+      // del v�rtice de la par�bola (−1, cMinus), (0, corr), (+1, cPlus):
       // delta = (cMinus − cPlus) / (2*(cMinus − 2*corr + cPlus)).
       const denom = 2 * (cMinus - 2 * bestCorrelation + cPlus);
         if (denom !== 0 && isFinite(denom)) {

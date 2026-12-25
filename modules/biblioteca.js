@@ -761,16 +761,13 @@ export async function renderLibrary(filter = "todos") {
       // 3. Inyectamos la estructura combinando los botones
       const tieneAudio = item.file_url || item.audioBlob || item.file_path;
       const esGrabacion = item.type === "grabacion" || item.type === "grabaciones";
-      const esKaraoke = item.type === "karaoke" || item.isSincronizada;
-      const esDescargable = esGrabacion || esKaraoke;
       const isPlaying = libraryPlayingItemId === item.id && !libraryAudioPlayer?.paused;
       const controlesAudioHTML = tieneAudio
         ? `
           <button class="play-library-btn" data-id="${item.id}" title="Reproducir">▶</button>
           <button class="pause-library-btn" data-id="${item.id}" title="Pausar" ${isPlaying ? "" : "disabled"}>⏸</button>
           <button class="stop-library-btn" data-id="${item.id}" title="Detener" ${isPlaying ? "" : "disabled"}>⏹</button>
-          ${esDescargable ? `<button class="download-library-btn" data-id="${item.id}" title="Descargar ${escapeHTML(item.name)}">⬇</button>` : ""}
-          ${esKaraoke ? `<button class="download-lyrics-library-btn" data-id="${item.id}" title="Descargar letras sincronizadas">📝</button>` : ""}
+          ${esGrabacion ? `<button class="download-library-btn" data-id="${item.id}" title="Descargar">⬇</button>` : ""}
         `
         : "";
 
@@ -821,8 +818,6 @@ export async function renderLibrary(filter = "todos") {
           stopLibraryAudio();
         } else if (btn.classList.contains("download-library-btn")) {
           if (item) { downloadLibraryItem(item); }
-        } else if (btn.classList.contains("download-lyrics-library-btn")) {
-          if (item) { await downloadLibraryLyrics(item); }
         }
       });
       container.__libDelegated = true;
@@ -993,48 +988,6 @@ export function downloadLibraryItem(item) {
   } catch (err) {
     console.error("Error descargando audio:", err);
     toast("No se pudo descargar el archivo: " + (err?.message || "inténtalo de nuevo."), "error");
-  }
-}
-
-/**
- * Descarga las letras sincronizadas (segmentos con palabras y tiempos)
- * de un karaoke como archivo JSON. Obtiene el ítem completo de Supabase
- * porque el listado ligero de tarjetas no trae lyrics/transcription.
- */
-export async function downloadLibraryLyrics(item) {
-  const fullItem = await getLibraryItemsByIdFromSupabase(item.id);
-  if (!fullItem) {
-    toast("No se pudieron obtener las letras del karaoke.", "warn");
-    return;
-  }
-  const letras = fullItem.lyrics || fullItem.transcription || null;
-  if (!letras || !Array.isArray(letras) || letras.length === 0) {
-    toast("Este karaoke no tiene letras sincronizadas.", "warn");
-    return;
-  }
-  try {
-    const payload = {
-      name: fullItem.name,
-      type: fullItem.type,
-      lyrics: letras,
-      transcription: fullItem.transcription || letras,
-      textoPlano: fullItem.textoPlano || null,
-      fecha: new Date().toISOString()
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const safeName = String(fullItem.name || "letras").replace(/[^a-z0-9]+/gi, "_");
-    a.href = url;
-    a.download = `letras_${safeName}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    console.log(`[Biblioteca] Descargando letras: ${fullItem.name}`);
-  } catch (err) {
-    console.error("Error descargando letras:", err);
-    toast("No se pudo descargar las letras: " + (err?.message || "inténtalo de nuevo."), "error");
   }
 }
 

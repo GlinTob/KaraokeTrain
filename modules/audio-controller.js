@@ -7,7 +7,7 @@ export class AudioProcessorController {
     this.requestId = 0;
     this.isTerminated = false;
 
-    // Cambio cr⚠️tico: Worker clásico (sin { type: "module" }) para compatibilidad total
+    // Cambio cr⚠️tico: Worker cl�sico (sin { type: "module" }) para compatibilidad total
     // (Firefox, Safari, WebViews, Electron antiguos, etc.)
     this.worker = new Worker(workerPath);
 
@@ -138,7 +138,7 @@ export class AudioProcessorController {
     });
 
     // P14 (B8): transferir un ArrayBuffer DETACHA el buffer en el hilo
-    // principal. Solo se transfiere si el llamador lo pide explícitamente;
+    // principal. Solo se transfiere si el llamador lo pide expl�citamente;
     // por defecto postMessage clona sin detachar. Se deduplican los
     // ArrayBuffers para evitar DataCloneError si el mismo buffer se repite.
     const transferables = options && options.transfer
@@ -158,7 +158,7 @@ export class AudioProcessorController {
     if (!sampleRate) throw new Error("detectPitch requiere sampleRate.");
 
     // FIX #16: si el controller fue terminado por otro m🎤dulo (p.ej. karaoke
-    // al detener grabaci🎤n), el singleton se recrea automáticamente v🔊a
+    // al detener grabaci🎤n), el singleton se recrea autom�ticamente v🔊a
     // getAudioController(). Aqu🔊 solo verificamos que esta instancia siga
     // viva antes de enviar el mensaje.
     if (this.isTerminated) {

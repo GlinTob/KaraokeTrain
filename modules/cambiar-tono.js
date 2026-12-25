@@ -9,7 +9,7 @@ import { getAudioController } from "./audio-controller.js?v=1";
  */
 
 export function initCambiarTono() {
-  console.log("⚠️ŸŽ⚠️ [cambiar-tono.js] Inicializado con éxito");
+  console.log("⚠️ŸŽ⚠️ [cambiar-tono.js] Inicializado con �xito");
 
   const semiSelect = $("pitchSemitones");
   // Compatibilidad con la UI anterior de dos selectores (ya retirada).
@@ -49,7 +49,7 @@ export function destroyCambiarTono() {
   pitchLastSavedId = null;
 
   // B2: al re-entrar al tab los botones no deben quedar habilitados con
-  // buffer null (producían alerts "Primero carga un archivo⏳🔊").
+  // buffer null (produc�an alerts "Primero carga un archivo⏳🔊").
   const playBtn = $("pitchPlayBtn");
   if (playBtn) playBtn.disabled = true;
   const saveBtn = $("pitchSaveBtn");
@@ -85,7 +85,7 @@ let pitchLastSavedId = null;
 let pitchRenderSession = 0;
 
 function getNetSemitones() {
-  // Control único -12�+12. Se mantiene lectura de los selectores viejos por
+  // Control �nico -12�+12. Se mantiene lectura de los selectores viejos por
   // compatibilidad (si existieran, se suman como antes).
   const single = $("pitchSemitones");
   if (single) {
@@ -126,7 +126,7 @@ export async function loadPitchKaraokeOptions() {
   const select = $("pitchKaraokeSelect");
   if (!select) return;
 
-  // B4: dos ejecuciones concurrentes hacían innerHTML + appendChild a la vez
+  // B4: dos ejecuciones concurrentes hac�an innerHTML + appendChild a la vez
   // ✅’ lista con opciones repetidas.
   if (pitchOptionsPending) return;
   pitchOptionsPending = true;
@@ -176,7 +176,7 @@ export async function loadSelectedPitchKaraoke() {
   }
 
   // T5: anti-reentrada ✅” doble clic en "Cargar" interleaveaba pitchAudioBuffer
-  // y pitchSelectedItem (se guardaba el audio con el nombre de OTRO ítem).
+  // y pitchSelectedItem (se guardaba el audio con el nombre de OTRO �tem).
   if (pitchLoadPending) return;
   pitchLoadPending = true;
 
@@ -230,15 +230,15 @@ export async function loadSelectedPitchKaraoke() {
       if (sesion !== pitchRenderSession) return;
 
       // Decodificar en una variable LOCAL y publicar solo si la sesiín sigue
-      // viva: así un destroy a mitad de decode no deja buffers zombi.
+      // viva: as� un destroy a mitad de decode no deja buffers zombi.
       let decodificado = null;
       try {
         decodificado = await pitchAudioContext.decodeAudioData(arrayBuffer.slice(0));
       } catch (decodeErr) {
-        // Si destroy cerró el contexto durante el decode, el fallo es esperado
+        // Si destroy cerr� el contexto durante el decode, el fallo es esperado
         // (y estamos en otra pestaña): abortar en silencio, sin alert.
         if (sesion !== pitchRenderSession) return;
-        console.error("[CambiarTono] decodeAudioData falló", decodeErr);
+        console.error("[CambiarTono] decodeAudioData fall�:", decodeErr);
         throw new Error("El formato de audio no se pudo decodificar: " + decodeErr.message);
       }
       if (sesion !== pitchRenderSession) return;
@@ -246,7 +246,7 @@ export async function loadSelectedPitchKaraoke() {
     } catch (fetchErr) {
       if (sesion !== pitchRenderSession) return;
       console.error("[CambiarTono] error descargando/decodificando:", fetchErr);
-      // Limpiar el buffer viejo: si no, Play tocaría el tema anterior.
+      // Limpiar el buffer viejo: si no, Play tocar�a el tema anterior.
       pitchAudioBuffer = null;
       pitchSelectedItem = null;
       const playBtn = $("pitchPlayBtn");
@@ -275,8 +275,8 @@ export async function loadSelectedPitchKaraoke() {
                     } catch (err) {
                       console.warn("No se pudo precargar el pitch worklet:", err);
                     }
-        // FIX #8: destroy durante la precarga del worklet ⚠️†’ no escribir más
-        // estado (pitchAudioBuffer ya es null y el status tiraría TypeError).
+        // FIX #8: destroy durante la precarga del worklet ⚠️†’ no escribir m�s
+        // estado (pitchAudioBuffer ya es null y el status tirar�a TypeError).
         if (sesion !== pitchRenderSession) return;
 
             if (status) {
@@ -293,7 +293,7 @@ export async function loadSelectedPitchKaraoke() {
     if (status) status.textContent = "Estado: ❌ no se pudo decodificar el audio.";
     toast("❌ No se pudo decodificar el audio: " + e.message, "error");
   } finally {
-    // T5: liberar la reentrada en TODOS los caminos (éxito, error y returns).
+    // T5: liberar la reentrada en TODOS los caminos (�xito, error y returns).
     pitchLoadPending = false;
   }
 }
@@ -301,7 +301,7 @@ export async function loadSelectedPitchKaraoke() {
 // ====================================================================
 // 🔊Ÿ”Š REPRODUCCI🔊“N EN TIEMPO REAL UTILIZANDO AUDIO-WORKLET
 // ====================================================================
-// FIX #28: AudioWorklet es obligatorio para este módulo (preview y render).
+// FIX #28: AudioWorklet es obligatorio para este m�dulo (preview y render).
 // Sin este chequeo el usuario solo veéa "No se pudo cargar el procesador" sin
 // entender nada; en navegadores viejos conviene decirlo claro.
 function audioWorkletSoportada() {
@@ -325,13 +325,13 @@ export async function playPitchShifted() {
   }
   if (audioWorkletNoSoportado()) return;
 
-  // FIX: evitar doble arranque (dos clicks rápidos durante el await de carga
+  // FIX: evitar doble arranque (dos clicks r�pidos durante el await de carga
   // del worklet / resume) que dejaba dos BufferSource sonando a la vez, con
-  // pitchSourceNode apuntando solo al último (el otro quedaba huúrfano).
+  // pitchSourceNode apuntando solo al �ltimo (el otro quedaba huúrfano).
   if (pitchStartPending) return;
   if (pitchIsPlaying) return;
   // B1: parar lo anterior ANTES de marcar pitchStartPending ⚠️€” si no,
-  // stopPitchShifted() (de abajo) auto-abortaría este mismo arranque.
+  // stopPitchShifted() (de abajo) auto-abortar�a este mismo arranque.
   stopPitchShifted();
   pitchStartPending = true;
   pitchAbortRequested = false;
@@ -355,13 +355,13 @@ export async function playPitchShifted() {
       await loadPitchShifterProcessor(pitchAudioContext);
     } catch (e) {
       if (sesion !== pitchRenderSession) return;
-      console.error("Worklet no cargó:", e);
+      console.error("Worklet no carg�:", e);
       toast("❌ No se pudo cargar el procesador de audio: " + e.message, "error");
       return;
     }
     // destroyCambiarTono() durante la carga del worklet: el contexto ya es
     // null/cerrado; abortar en silencio (el finally libera pitchStartPending).
-    // B1: idem si el usuario pulsó "Detener" durante la precarga.
+    // B1: idem si el usuario puls� "Detener" durante la precarga.
     if (sesion !== pitchRenderSession || pitchAbortRequested) return;
 
     try {
@@ -387,13 +387,13 @@ export async function playPitchShifted() {
       };
 
       // Reanudar el contexto DESPU📝‰S de stopPitchShifted() (que lo suspende)
-      // y de armar el grafo, justo antes de reproducir, para que sí suene.
+      // y de armar el grafo, justo antes de reproducir, para que s� suene.
       if (pitchAudioContext.state === "suspended") {
         await pitchAudioContext.resume();
       }
       // FIX #17: destroy durante el resume ⚠️†’ no hacer start() (el contexto y
       // los nodos ya fueron destruidos por destroyCambiarTono).
-      // B1: idem si se pulsó "Detener" durante el resume.
+      // B1: idem si se puls� "Detener" durante el resume.
       if (sesion !== pitchRenderSession || pitchAbortRequested) return;
 
       pitchSourceNode.start();
@@ -414,7 +414,7 @@ export async function playPitchShifted() {
 
 export function stopPitchShifted() {
   // B1: si hay un arranque en vuelo (precargando worklet/resume), pedir su
-  // aborto para que no arranque la música despuús de pulsar "Detener".
+  // aborto para que no arranque la m�sica despuús de pulsar "Detener".
   if (pitchStartPending) pitchAbortRequested = true;
 
   if (pitchSourceNode) {
@@ -446,7 +446,7 @@ export function stopPitchShifted() {
 
 export function audioBufferToWavBlob(buffer) {
   // T3: el resto del pipeline (exportStereoWav/encodeWav) trabaja a 2 canales
-  // como máximo. Un WAV 5.1 se guardaba con 6 canales y luego no encajaba.
+  // como m�ximo. Un WAV 5.1 se guardaba con 6 canales y luego no encajaba.
   const numChannels = Math.min(2, buffer.numberOfChannels);
   const sampleRate = buffer.sampleRate;
   const numSamples = buffer.length;
@@ -511,7 +511,7 @@ export async function savePitchShiftedToLibrary() {
   if (status) status.textContent = "Estado: ⚠️ Procesando audio con el nuevo tono⚠️";
 
   // T2: token visible tambiín en el catch (renderSession se declaraba dentro
-  // del try y no existía si el fallo ocurría antes de asignarlo).
+  // del try y no exist�a si el fallo ocurr�a antes de asignarlo).
   const sesionGuardado = pitchRenderSession;
 
   try {
@@ -548,7 +548,7 @@ export async function savePitchShiftedToLibrary() {
     try {
       wavBlob = await getAudioController().encodeWavToBlob(renderedBuffer);
     } catch (encodeErr) {
-      console.warn("Encode en worker falló, usando codificador local:", encodeErr);
+      console.warn("Encode en worker fall�, usando codificador local:", encodeErr);
       wavBlob = audioBufferToWavBlob(renderedBuffer);
     }
     // El token tambiín cubre encode/upload (antes seguúan tras el destroy).
@@ -584,16 +584,16 @@ export async function savePitchShiftedToLibrary() {
       if (sendBtn) sendBtn.disabled = false;
     }
 
-    // C6: chequear sesiín antes de invalidar el caché: si se cambií de pestaña,
+    // C6: chequear sesiín antes de invalidar el cach�: si se cambií de pestaña,
     // la subida ya no se puede cancelar, pero al menos no se toca la UI ni el
-    // caché de Biblioteca.
+    // cach� de Biblioteca.
     if (renderSession !== pitchRenderSession) {
       console.log("�Ÿ�⚠️ Subida de tono completada tras cambiar de pestaña: no se refresca la UI.");
       return;
     }
 
     // La subida inserta directo en Supabase (cloudflare-storage.js): invalidar
-    // el cache de Biblioteca para que el próximo render traiga el archivo nuevo.
+    // el cache de Biblioteca para que el pr�ximo render traiga el archivo nuevo.
     invalidateLibraryCache();
 
     if (status) status.textContent = "Estado: 💾 Guardado en la nube con éxito! ✅…";
@@ -623,7 +623,7 @@ export async function sendPitchShiftedToKaraokeMonitor() {
     return;
   }
 
-  // T4: token + anti-reentrada (el botón no se deshabilitaba: doble clic =
+  // T4: token + anti-reentrada (el bot�n no se deshabilitaba: doble clic =
   // dos loadKaraokeSong concurrentes; salir del tab durante el await = alert
   // y escrituras del DOM en otra pestaña).
   if (sendPending) return;
@@ -638,7 +638,7 @@ export async function sendPitchShiftedToKaraokeMonitor() {
     if (sesion !== pitchRenderSession) return;
 
     // T1: marcar el tema como ya cargado en el selector. Sin esto, showTab
-    // veéa dataset.loadedId vacío y recargaba la misma canciín al entrar.
+    // veéa dataset.loadedId vac�o y recargaba la misma canciín al entrar.
     const track = $("karaokeTrack");
     if (track) track.dataset.loadedId = String(pitchLastSavedId);
     const select = $("karaokeTrackSelect");
@@ -666,7 +666,7 @@ export async function renderPitchShiftOffline(audioBuffer, semitones, onProgress
   }
   // FIX #28: el render offline NO tiene fallback sin worklet. Lanzar un error
   // claro (el catch de savePitchShiftedToLibrary lo muestra) en vez de un
-  // "addModuleOnce: este AudioContext no soporta AudioWorklet" críptico.
+  // "addModuleOnce: este AudioContext no soporta AudioWorklet" cr�ptico.
   if (!audioWorkletSoportada()) {
     throw new Error("Tu navegador no soporta AudioWorklet, necesario para cambiar el tono.");
   }
@@ -676,8 +676,8 @@ export async function renderPitchShiftOffline(audioBuffer, semitones, onProgress
     // FIX phase vocoder: el worklet es STFT con ventana de 2048 muestras.
     // Su latencia de anñlisis es exactamente 2048 muestras: los primeros
     // `latency` samples del render son silencio y el contenido del audio
-    // aparece desplazado a partir de ahí. Recortamos ese prefijo y
-    // compensamos con un colchón al final para que no se pierda la cola.
+    // aparece desplazado a partir de ah�. Recortamos ese prefijo y
+    // compensamos con un colch�n al final para que no se pierda la cola.
     const latencySamples = 2048 + 128; // fftSize del worklet + bloque de margen
     const outputLength = audioBuffer.length + latencySamples;
 

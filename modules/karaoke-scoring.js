@@ -1,16 +1,16 @@
 // modules/karaoke-scoring.js
-// Evaluaci🎤n PURA de afinaci🎤n por frame (sin DOM ni estado de m⚠️dulo).
+// Evaluación PURA de afinación por frame (sin DOM ni estado de módulo).
 // Se usa en karaoke.js → accumulateScore() y se prueba con Node
 // (scripts/test-audio.mjs).
 
 /**
- * Eval⚠️a una frecuencia detectada contra una nota MIDI objetivo con una
+ * Evalúa una frecuencia detectada contra una nota MIDI objetivo con una
  * tolerancia expresada en CENTS (misma unidad que getPentagramTolerance()).
  *
- * No redondea la frecuencia a semitono entero: mide la desviaci⚠️n real en
- * cents respecto a la nota objetivo. Una frecuencia no v⚠️lida (silencio,
+ * No redondea la frecuencia a semitono entero: mide la desviación real en
+ * cents respecto a la nota objetivo. Una frecuencia no válida (silencio,
  * `freq <= 0`, `NaN`) o un objetivo sin MIDI finito devuelven `null` (no hay
- * evaluaci⚠️n de afinaci🎤n).
+ * evaluación de afinación).
  *
  * @param {number} freq Frecuencia detectada en Hz.
  * @param {number} targetMidi MIDI objetivo (p. ej. 69 = A4 = 440 Hz).

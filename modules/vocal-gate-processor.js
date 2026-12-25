@@ -9,7 +9,7 @@
 //      ambiente de forma progresiva (1.5 dB por dB) hasta un piso de -18 dB.
 //      NO hay escal⚠️n en la ley de ganancia. La versi🔧n anterior saltaba de
 //      -5 dB a -55 dB al cruzar el umbral de cierre (-42 dB) y eso se o🔊a como
-//      bombeo: el volumen sub🔊a y bajaba sílaba a s🎤laba, sobre todo en voces
+//      bombeo: el volumen sub🔊a y bajaba s�laba a s🎤laba, sobre todo en voces
 //      flojas o grabadas con poca ganancia de entrada.
 //
 //   2. Envolvente con attack r🎤pido, release lento y HOLD: entre s⚠️labas la
@@ -30,7 +30,7 @@ const PISO_DB = -30;     // atenuaciín m🎤xima del ambiente (antes -18: resid
                         // en silencio; -30 dB deja casi sin ruido de fondo).
 const RATIO = 2.5;       // expansor 2.5:1 => 1.5 dB de atenuaciín por dB bajo el umbral
 
-const ATTACK_S = 0.01;    // env sube rápido: abre en la primera sílaba
+const ATTACK_S = 0.01;    // env sube r�pido: abre en la primera s�laba
 const RELEASE_S = 0.25;   // env cae tras el hold
 const HOLD_S = 0.12;      // congela la caáda entre s🔧labas (evita el "bombeo")
 const G_ATTACK_S = 0.02;  // suavizado de ganancia al abrir

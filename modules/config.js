@@ -1,9 +1,9 @@
 ﻿import { $, toast, safeAdd } from "./utils.js?v=1";
 
 /**
- * Módulo de Configuración.
+ * M�dulo de Configuración.
  * Gestiona preferencias locales, tema/escenario, micrófonos y avatares.
- * (lógica: base traída del repo antiguo y adaptada a la arquitectura actual.)
+ * (L�gica base traída del repo antiguo y adaptada a la arquitectura actual.)
  */
 
 // -------------------------------------------------------------------
@@ -311,7 +311,7 @@ export function inicializarEscenarioDesdeMemoria() {
 }
 
 // -------------------------------------------------------------------
-// API usada por otros módulos (compat)
+// API usada por otros m�dulos (compat)
 // -------------------------------------------------------------------
 export function getSelectedMicId(micNum = 1) {
   const select = $(micNum === 2 ? "mic2Select" : "mic1Select");
@@ -379,7 +379,7 @@ export function getMicCount() {
 
 // Dificultad de karaoke (pentagrama): la app actual usa una sola opciín efectiva.
 export function getPentagramDifficultyLevelLabel() {
-  return "Fácil (�3 semitonos)";
+  return "F�cil (�3 semitonos)";
 }
 
 // Dificultad del afinador: la app actual usa una sola opciín efectiva.
@@ -483,8 +483,8 @@ export async function loadAvailableMics() {
       }
     };
 
-    populateMicSelect($("mic1Select"), "karaokeTrain_mic1", "Micrófono");
-    populateMicSelect($("mic2Select"), "karaokeTrain_mic2", "Micrófono");
+    populateMicSelect($("mic1Select"), "karaokeTrain_mic1", "Micr�fono");
+    populateMicSelect($("mic2Select"), "karaokeTrain_mic2", "Micr�fono");
 
     const mic1Select = $("mic1Select");
     const mic2Select = $("mic2Select");
@@ -596,7 +596,7 @@ export async function testMicrophone(micNumber) {
       st.animationId = requestAnimationFrame(tick);
     };
 
-    setMicStatus(micNumber, "Micrófono activo y sonando");
+    setMicStatus(micNumber, "Micr�fono activo y sonando");
     tick();
 
     st.timeoutId = setTimeout(() => {
@@ -892,7 +892,7 @@ function wireSettingsOnce() {
   window.addEventListener("pagehide", handleSettingsPageHide);
   window.addEventListener("storage", handleStorageSync);
 
-  // Mic count / gain sliders se cablean aquú por si initSettings se llama más de una vez.
+  // Mic count / gain sliders se cablean aquú por si initSettings se llama m�s de una vez.
   const micCountSel = $("micCount");
   if (micCountSel) {
     safeAdd("micCount", "change", (e) => {

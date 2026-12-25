@@ -477,7 +477,7 @@ export class AfinadorVisual {
     this.currentNote = frequencyToNoteName(freq);
     this.cents = frequencyToCentsOff(freq, this.targetFreq);
 
-    // --- LÓGICA DE CONGELAMIENTO (FREEZE) Y EFECTOS ---
+    // --- L�GICA DE CONGELAMIENTO (FREEZE) Y EFECTOS ---
     const isTuned = Math.abs(this.cents) <= this.maxCents * 0.35;
 
     if (isTuned) {
@@ -538,7 +538,7 @@ export class AfinadorVisual {
       });
     }
     // Tope: la voz real oscila en el borde del umbral y re-dispara la
-    // explosi🎤n a cada re-entrada; sin tope las partículas crecen sin cota.
+    // explosi🎤n a cada re-entrada; sin tope las part�culas crecen sin cota.
     if (this.burstParticles.length > this.maxBurstParticles) {
       this.burstParticles.splice(0, this.burstParticles.length - this.maxBurstParticles);
     }
@@ -561,7 +561,7 @@ export class AfinadorVisual {
         baseAlpha: 0.85 - i * 0.08,
         lineWidth: 4 - i * 0.5,
         maxRadius: maxRadius * 1.3,
-        // Más r⚠️pidas (vida ~4-5 s en vez de ~8-9 s): menos ondas vivas a la vez.
+        // M�s r⚠️pidas (vida ~4-5 s en vez de ~8-9 s): menos ondas vivas a la vez.
         speed: 70 + Math.random() * 40
       });
     }
@@ -577,7 +577,7 @@ export class AfinadorVisual {
     const spreadY = this.height * 0.27;
     const y = centerY + (Math.random() - 0.5) * spreadY * 2;
 
-    // Más alcance: chispas que recorren hacia 2/3 de la pantalla (dentro del canvas)
+    // M�s alcance: chispas que recorren hacia 2/3 de la pantalla (dentro del canvas)
     const targetDir = Math.random() > 0.5 ? 1 : -1;
     const targetDist = this.width * (0.28 + Math.random() * 0.18);
     const angle = (targetDir === 1 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.9;
@@ -627,7 +627,7 @@ export class AfinadorVisual {
       : 0;
 
     if (this.currentFreq > 0) {
-      // Más chispas: tasa base más alta
+      // M�s chispas: tasa base m�s alta
       const sparkRate = 40 + closeness * 80;
       this.particleAccum += dt * sparkRate;
 
@@ -655,7 +655,7 @@ export class AfinadorVisual {
       return p.life > 0;
     });
 
-    // Ondas tipo agua: mucho más lentas y desvaneciíndose con la distancia
+    // Ondas tipo agua: mucho m�s lentas y desvaneciíndose con la distancia
     this.ripples = this.ripples.filter(r => {
       r.radius += dt * (r.speed || 26);
       r.alpha = Math.max(0, (r.baseAlpha != null ? r.baseAlpha : 0.85) * (1 - r.radius / r.maxRadius));
@@ -692,7 +692,7 @@ export class AfinadorVisual {
       ctx.stroke();
     }
 
-    // Líneas decorativas laterales
+    // L�neas decorativas laterales
     ctx.strokeStyle = this.colors.decoBlue;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -722,7 +722,7 @@ export class AfinadorVisual {
     ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
     ctx.fillRect(cx - 38, cy - 10, 76, 20);
 
-    // Ondas tipo agua. Sin shadowBlur: la sombra por onda es lo más caro del
+    // Ondas tipo agua. Sin shadowBlur: la sombra por onda es lo m�s caro del
     // frame y con ondas acumuladas congelaba el RAF al sostener la nota. El
     // brillo se finge con un segundo trazo ancho de baja alfa (barato).
     this.ripples.forEach(r => {
@@ -739,8 +739,8 @@ export class AfinadorVisual {
     });
 
     // Chispas del eje
-    // FIX: antes cada partícula creaba su PROPIO createRadialGradient por frame
-    // (hasta 450 partículas), lo que hundía el RAF y "congelaba" la animaci⚠️n
+    // FIX: antes cada part�cula creaba su PROPIO createRadialGradient por frame
+    // (hasta 450 part�culas), lo que hund�a el RAF y "congelaba" la animaci⚠️n
     // al sostener una nota. Ahora se dibujan dos arcos baratos (halo + n⚠️cleo).
     this.axisSparks.forEach(p => {
       const rgb = this.hexToRgb(p.color);
@@ -773,7 +773,7 @@ export class AfinadorVisual {
     });
     ctx.globalAlpha = 1;
 
-    // Punto móvil
+    // Punto m�vil
     const markerY = cy + this.markerOffset;
     const tuned = this.currentFreq > 0 && Math.abs(this.cents) <= this.maxCents * 0.35;
 
@@ -1031,7 +1031,7 @@ async function startAfinador() {
     autoGainControl: false
   };
   // T1: gUM en una variable LOCAL — asignar al global antes de validar la
-  // sesiín podía pisar el stream de otra sesiín (fuga con LED encendido).
+  // sesiín pod�a pisar el stream de otra sesiín (fuga con LED encendido).
   let nuevoStream;
   try {
     nuevoStream = await navigator.mediaDevices.getUserMedia({
