@@ -1056,7 +1056,10 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
     const MAX_LAST_WORD_DURATION = 4.0;
     let end = cursor + MIN_WORD_DURATION;
     if (index === n - 1) {
-      end = Math.min(lineEndTime, cursor + MAX_LAST_WORD_DURATION);
+      // La última palabra no se estira hasta lineEndTime: eso crearía una
+      // barra desproporcionada en el pentagrama. Se topa a cursor + 4.0 s y,
+      // si no cabe, se recorta al hueco disponible antes de lineEndTime.
+      end = Math.min(cursor + MAX_LAST_WORD_DURATION, lineEndTime - MIN_WORD_GAP);
     }
 
     // Si no cabe la duraciín mínima + gap con la siguiente, recortar
@@ -1398,11 +1401,11 @@ function retimeWordsToSpan(words, spanStart, spanEnd) {
   let cursor = spanStart;
 
   words.forEach((w, index) => {
-    const isLast = index === words.length - 1;
+    // Todas las palabras reciben la misma proporción de tiempo, incluida la
+    // última. Antes la última absorbía todo el hueco restante (spanEnd -
+    // cursor) y quedaba con una barra desproporcionada en el pentagrama.
     const share = minDuration + distributable * (weights[index] / totalWeight);
-    const duration = isLast
-      ? Math.max(minDuration, spanEnd - cursor)
-      : share;
+    const duration = share;
 
     const start = cursor;
     const end = Math.max(start + 0.05, Math.min(spanEnd, cursor + duration));
@@ -3256,9 +3259,7 @@ export async function finishTapSync() {
         // recorte por voz (retimeLinesToVoicedSpan) quita luego el outro.
         const endTimeLine = Number.isFinite(nextTap)
           ? nextTap
-          : (isLastLine && Number.isFinite(audioDuration) && audioDuration > startTimeLine
-              ? audioDuration
-              : startTimeLine + avgInterval);
+          : startTimeLine + avgInterval;
         const parteLinea = partsTaps[lineIndex] || "P1";
 
         const wordsInRow = baseWords.filter(w => (w.renglon || 1) === (lineIndex + 1));
