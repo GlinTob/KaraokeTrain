@@ -4191,7 +4191,15 @@ export async function auditarYCorregirKaraokesExistentes() {
     );
     const aModoLinea = resultados.filter((r) => r.esModoLinea);
 
-    const aCorregir = [...aCorregirConCorregibles, ...aModoLinea.filter((r) => !aCorregirConCorregibles.includes(r))];
+    // Se incluyen también los karaokes que solo tienen problemas NO corregibles
+    // (gaps muy pequeños o duraciones imposibles sin espacio entre palabras).
+    // No se desplazan taps vecinos: se guardan tal cual y se señala cuál palabra
+    // requiere revisión manual del usuario.
+    const aCorregir = [
+      ...aCorregirConCorregibles,
+      ...aSoloNoCorregibles,
+      ...aModoLinea.filter((r) => !aCorregirConCorregibles.includes(r) && !aSoloNoCorregibles.includes(r))
+    ];
 
     if (quiereBackup) {
       descargarBackupKaraokes(aCorregir.map((r) => r.karaoke));
@@ -4202,6 +4210,7 @@ export async function auditarYCorregirKaraokesExistentes() {
     let fallidos = 0;
     let noCorregiblesCount = 0;
     const detalles = [];
+    const requierenRevisionManual = [];
     const MAX_INTENTOS = 3;
 
     // Procesar secuencialmente (uno tras otro) para no saturar Supabase
@@ -4273,6 +4282,18 @@ export async function auditarYCorregirKaraokesExistentes() {
       }
 
       if (exito) {
+        // Señalar las palabras con problemas NO corregibles (requieren revisión manual del usuario)
+        if (r.noCorregibles.length > 0) {
+          for (const p of r.noCorregibles) {
+            const palabraObj = r.palabras.find(w => (w.text || w.word) === p.palabra);
+            requierenRevisionManual.push({
+              name: r.karaoke.name,
+              linea: palabraObj?.renglon ?? '?',
+              palabra: p.palabra,
+              problema: p.problema
+            });
+          }
+        }
       } else {
         fallidos++;
         detalles.push(`${r.karaoke.name}: ${ultimoError}`);
@@ -4315,6 +4336,7 @@ export async function auditarYCorregirKaraokesExistentes() {
       (noCorregiblesCount > 0 ? `\n❌⚠️️ ${noCorregiblesCount} karaoke(s) con problemas NO corregibles (requieren re-sincronización manual desde el Estudio)` : "") +
       (problemasRestantes > 0 ? `\n�š�️ Problemas de tiempo corregibles restantes: ${problemasRestantes}` : "") +
       (noCorregiblesRestantes > 0 ? `\n⚠️š⚠️️ Problemas NO corregibles restantes: ${noCorregiblesRestantes}` : "") +
+      (requierenRevisionManual.length > 0 ? `\n⚠️š⚠️️ Revisión manual requerida (${requierenRevisionManual.length} palabra(s)):\n${requierenRevisionManual.map(r => `  • ${r.name} — línea ${r.linea}: "${r.palabra}" (${r.problema})`).join("\n")}` : "") +
       (problemasRestantes === 0 && noCorregiblesRestantes === 0 ? "\n⚠️œ… Todos los problemas de tiempo corregibles se resolvieron" : "") +
       (detalles.length
         ? `\n\nDetalles:\n${detalles.slice(0, 8).join("\n")}${detalles.length > 8 ? `\n� y ${detalles.length - 8} m�s (ver consola)` : ""}`
