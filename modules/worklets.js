@@ -2,9 +2,9 @@
 // CENTRALIZED AUDIO WORKLET LOADER
 // ==========================================
 //
-// Por qué existe este archivo:
+// Por qu⚠️ existe este archivo:
 // ---------------------------
-// AudioWorkletNode requiere cargar el módulo del worklet vía `addModule(url)`
+// AudioWorkletNode requiere cargar el m⚠️dulo del worklet v⚠️a `addModule(url)`
 // ANTES de instanciar cualquier nodo. Si dos archivos del proyecto cargan el
 // MISMO worklet con URLs que resuelven igual (e.g. ambos usan `import.meta.url`),
 // el navegador lo maneja idempotentemente. Pero si las URLs resuelven DISTINTO
@@ -13,18 +13,18 @@
 //
 //   "DOMException: This name has already been used..."
 //
-// Además, las llamadas concurrentes a `addModule` desde dos módulos distintos
-// (p.ej. `cambiar-tono.js?v=8` y dependencias al navegar entre pestañas)
+// Además, las llamadas concurrentes a `addModule` desde dos m⚠️dulos distintos
+// (p.ej. `cambiar-tono.js?v=8` y dependencias al navegar entre pesta⚠️as)
 // generaban una race condition: ambos esperan su propio `addModule`
-// y durante una fraccií de segundo los registros estén en vuelo.
+// y durante una fraccií de segundo los registros est📁n en vuelo.
 //
 // Este archivo:
 //   1. Resuelve la URL del worklet priorizando `window.__PITCH_WORKLET_URL__`
 //      (definida en index.html).
 //   2. Cachea las promesas de `addModule` por nombre de processor, de modo
-//      que múltiples llamadas concurrentes devuelven LA MISMA promesa.
-//   3. Garantiza idempotencia: una vez que un processor se cargó, no se
-//      vuelve a llamar `addModule` para Pl.
+//      que m⚠️ltiples llamadas concurrentes devuelven LA MISMA promesa.
+//   3. Garantiza idempotencia: una vez que un processor se carg⚠️, no se
+//      vuelve a llamar `addModule` para ⚠️l.
 //
 // Uso:
 //   import { loadPitchShifterProcessor } from "./worklets.js?v=6";
@@ -42,7 +42,7 @@ const _addModuleCache = new WeakMap();
 
 /**
  * Resuelve la URL del worklet. Prioriza la constante global definida en
- * index.html, y si no existe, usa la ruta relativa al móulo actual.
+ * index.html, y si no existe, usa la ruta relativa al m❌ulo actual.
  * @param {string} globalKey - "__PITCH_WORKLET_URL__"
  * @param {string} relativePath - "./pitch-shifter-processor.js?v=12"
  * @returns {string} URL absoluta o relativa resolvable por `addModule`
@@ -92,7 +92,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
     return perContextCache.get(url);
   }
 
-  console.log(`⏳ [worklets] Cargando ${processorName} desde ${url}`);
+  console.log(`⏳[worklets] Cargando ${processorName} desde ${url}`);
 
   // Timeout: en Safari con MIME/CORS malo addModule puede no resolverse nunca
   // y bloquear karaoke/cambiar-tono sin mensaje.
@@ -109,8 +109,8 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
     })
     .catch((err) => {
       if (timeoutId) clearTimeout(timeoutId);
-      // Si el fallo es por nombre duplicado, el processor YA quedóregistrado
-      // (quizá por un addModule tardío): conservar la entrada en vez de borrar
+      // Si el fallo es por nombre duplicado, el processor YA qued❌registrado
+      // (quizá por un addModule tard⚠️o): conservar la entrada en vez de borrar
       // para no relanzar addModule y chocar de nuevo con "name already used".
       const dup = err && /already *(been *)?used|already registered/i.test(err.message || "");
       if (!dup) perContextCache.delete(url);
@@ -137,9 +137,9 @@ export async function loadPitchShifterProcessor(audioContext) {
   return addModuleOnce(audioContext, url, PROCESSOR_NAMES.pitchShifter);
 }
 
-/*
- * Carga el vocal-gate-processor (limpieza automáica de voz del mix karaoke).
- * El `?v=3` hace cache-busting del módulo del worklet al cambiarlo.
+/**
+ * Carga el vocal-gate-processor (limpieza autom⏳ica de voz del mix karaoke).
+ * El `?v=3` hace cache-busting del m⚠️dulo del worklet al cambiarlo.
  * @param {BaseAudioContext} audioContext
  * @returns {Promise<void>}
  */

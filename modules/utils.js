@@ -4,7 +4,7 @@ export function $(id) {
 
 // safeAdd es idempotente por IDENTIDAD de handler (P5): un WeakMap por
 // elemento → Map<evento, Set<handler>>. Antes la clave era el texto de la
-// funci📝n (`handler.toString()`), as� que dos handlers distintos con el mismo
+// funci📝n (`handler.toString()`), así que dos handlers distintos con el mismo
 // cuerpo sobre el mismo elemento se descartaba el segundo en silencio.
 const _safeAddRegistrado = new WeakMap();
 
@@ -63,7 +63,7 @@ export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cance
         close(false);
         return;
       }
-      // Enter solo act�a sobre el bot�n que tiene el foco. Antes confirmaba
+      // Enter solo actúa sobre el botón que tiene el foco. Antes confirmaba
       // siempre, aunque el foco estuviera en "Cancelar".
       if (e.key === "Enter") {
         if (document.activeElement === ok) {
@@ -90,7 +90,7 @@ export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cance
     const close = (valor) => {
       document.removeEventListener("keydown", onKey);
       overlay.remove();
-      // Devolver el foco a quien abrií el diílogo (p. ej. el bot�n de borrar).
+      // Devolver el foco a quien abrií el diílogo (p. ej. el botón de borrar).
       if (previousFocus && typeof previousFocus.focus === "function" && document.contains(previousFocus)) {
         try { previousFocus.focus(); } catch (e) {}
       }

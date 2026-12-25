@@ -178,8 +178,8 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
       if (peakIndexShifted >= magLen) break;
 
       let startIndex = 0;
-      // Tope en Nyquist (magLen): m🏆s all� solo hay espejo conjugado; sin
-      // tope ese contenido se pliega al rango audible como aspereza met�lica.
+      // Tope en Nyquist (magLen): m🏆s allá solo hay espejo conjugado; sin
+      // tope ese contenido se pliega al rango audible como aspereza metálica.
       let endIndex = magLen;
       if (i > 0) {
         const peakIndexBefore = this.peakIndexes[i - 1];
@@ -264,7 +264,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
 
     // NOTA: timeCursor NO avanza aqu⚠️. Todos los canales comparten el mismo
     // cursor temporal; avanzarlo por canal (2�HOP por bloque en estáreo)
-    // romp�a la correcciín de fase e^{j�Δω�timeCursor} y el est⏳eo sonaba
+    // rompía la correcciín de fase e^{j�Δω�timeCursor} y el est⏳eo sonaba
     // entrecortado/vibrante. Avanza una vez por frame en process().
   }
 
@@ -310,7 +310,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
     }
 
     // 1. Append de entrada al anillo. Se filtra Infinity (truthy y envenena
-    // la FFT y el acumulador OLA para siempre v�a copyWithin); NaN ya lo
+    // la FFT y el acumulador OLA para siempre vía copyWithin); NaN ya lo
     // tragaba el || 0.
     for (let c = 0; c < numCh; c++) {
       const src = input && input[c] ? input[c] : null;

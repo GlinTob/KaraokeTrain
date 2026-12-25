@@ -511,7 +511,7 @@ async function borrarHuerfanos(claves) {
   const lista = [...new Set(claves || [])].filter(Boolean);
   if (!lista.length) return;
 
-  // Solo se borran claves que la ✅tima auditor⏳ marc� como huérfanas.
+  // Solo se borran claves que la ✅tima auditor⏳ marcó como huérfanas.
   const huerfanosValidos = new Set((auditoriaActual?.huerfanos || []).map((obj) => obj.key));
   const aBorrar = lista.filter((clave) => huerfanosValidos.has(clave));
   if (!aBorrar.length) {
