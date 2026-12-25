@@ -235,7 +235,7 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 
 | # | Cambio | Archivo | Estado | Verificación |
 |---|--------|---------|--------|--------------|
-| B1 | `retimeLinesToVoicedSpan()`: sin voz detectable (`null`) → duraciones mínimas 0.2 s/palabra en vez de repartir sobre todo el rango de la línea | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| B1 | `retimeLinesToVoicedSpan()`: sin voz detectable (`null`) → duraciones mínimas 0.1 s/palabra en vez de repartir sobre todo el rango de la línea | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
 | B2 | `estimateWordWindowsFromLine()`: última palabra topeada a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
 | B3 | `normalizeKaraokeSegments()`: palabra sin `end` válido usa `start + 0.3 s` en vez de heredar `segEnd` del segmento padre | `modules/karaoke.js` | ✅ Aplicado | `node --check` OK |
 

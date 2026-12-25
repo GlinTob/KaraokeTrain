@@ -144,7 +144,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Conexiones:** `estudio.js` depende de `biblioteca.js` (datos), `afinador.js` (utilidades musicales), `audio-controller.js` (detectPitch para palabras), y `karaoke.js` (renderizado de letras). Es llamado desde `script.js` para todos sus eventos de botón.
 
 **Prevención de barras largas en el pentagrama (líneas → palabra por palabra):**
-- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), se asignan duraciones mínimas de 0.2 s/palabra en vez de repartir sobre todo el rango de la línea (evita barras de 10-15 s en pasajes sin voz).
+- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), se asignan duraciones mínimas de 0.1 s/palabra en vez de repartir sobre todo el rango de la línea (evita barras de 10-15 s en pasajes sin voz).
+- `MIN_WORD_GAP = 0.01 s` → separación mínima entre el final de una palabra y el inicio de la siguiente al calcular tiempos (impone 0.01 s de hueco entre palabras; afecta directamente la sincronización, no es solo visual).
 - `estimateWordWindowsFromLine()` → la última palabra de cada línea se topea a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`).
 - `groupWordsToKaraokeSegments()` → mantiene el tope `MAX_WORD_DURATION = 4.0 s` por palabra y re-valida con `validarYCorregirTiempos()`.
 
