@@ -761,13 +761,15 @@ export async function renderLibrary(filter = "todos") {
       // 3. Inyectamos la estructura combinando los botones
       const tieneAudio = item.file_url || item.audioBlob || item.file_path;
       const esGrabacion = item.type === "grabacion" || item.type === "grabaciones";
+      const esKaraoke = item.type === "karaoke" || item.isSincronizada;
+      const esDescargable = esGrabacion || esKaraoke;
       const isPlaying = libraryPlayingItemId === item.id && !libraryAudioPlayer?.paused;
       const controlesAudioHTML = tieneAudio
         ? `
           <button class="play-library-btn" data-id="${item.id}" title="Reproducir">▶</button>
           <button class="pause-library-btn" data-id="${item.id}" title="Pausar" ${isPlaying ? "" : "disabled"}>⏸</button>
           <button class="stop-library-btn" data-id="${item.id}" title="Detener" ${isPlaying ? "" : "disabled"}>⏹</button>
-          ${esGrabacion ? `<button class="download-library-btn" data-id="${item.id}" title="Descargar">⬇</button>` : ""}
+          ${esDescargable ? `<button class="download-library-btn" data-id="${item.id}" title="Descargar ${escapeHTML(item.name)}">⬇</button>` : ""}
         `
         : "";
 
