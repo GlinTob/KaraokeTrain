@@ -150,7 +150,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Auditoría y corrección de problemas no corregibles (`auditarYCorregirKaraokesExistentes()`):**
 - Los karaokes que solo tienen problemas `noCorregible` (gap muy pequeño entre palabras o duración mínima imposible sin desplazar vecinos) ahora se incluyen en el lote de procesamiento y se guardan en Supabase sin tocar sus tiempos.
-- El resumen final lista cada palabra que requiere revisión manual con su **línea (renglón)**, texto y tipo de problema, para que el usuario sepa exactamente qué corregir en el Estudio.
+- El resumen final lista cada palabra que requiere revisión manual con su **línea (renglón)**, texto y tipo de problema (`requierenRevisionManual`), dentro de un diálogo `confirmDialog` con contenedor scrollable (máx. 300 px, `overflow-y: auto`) para que el listado completo sea legible aunque sea largo.
 - No se desplazan taps vecinos para resolver estos problemas: requieren re-sincronización manual del usuario.
 
 ---

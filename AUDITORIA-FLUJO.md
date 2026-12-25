@@ -250,13 +250,14 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 ## Cambios Aplicados — Auditoría y corrección de problemas no corregibles
 
 **Fecha de aplicación:** 2026-12-25  
-**Archivo modificado:** `modules/estudio.js`  
+**Archivos modificados:** `modules/estudio.js`, `modules/utils.js`  
 **Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
 
 | # | Cambio | Archivo | Estado | Verificación |
 |---|--------|---------|--------|--------------|
 | C1 | `auditarYCorregirKaraokesExistentes()` incluye y guarda karaokes que solo tienen problemas `noCorregible` (gap muy pequeño o duración mínima imposible sin desplazar taps vecinos). No se desplazan vecinos: se guarda tal cual y se señala la palabra. | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
 | C2 | El resumen final lista cada palabra que requiere revisión manual con **línea (renglón)**, texto y tipo de problema (`requierenRevisionManual`). | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| C3 | El diálogo `confirmDialog` ahora tiene contenedor scrollable para el mensaje (máx. 300 px, `overflow-y: auto`, `white-space: pre-wrap`) para que el listado detallado de palabras a revisar se pueda leer completo aunque sea largo. | `modules/utils.js` | ✅ Aplicado | `node --check` OK |
 
 **Verificaciones ejecutadas (después de los cambios de auditoría no corregibles):**
 - `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
