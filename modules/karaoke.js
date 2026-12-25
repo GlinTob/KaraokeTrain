@@ -110,7 +110,8 @@ const REC_PHASE = Object.freeze({
 const karaokeRec = {
   phase: REC_PHASE.IDLE,
   token: 0,
-  recorders: { p1: null, p2: null }
+  recorders: { p1: null, p2: null },
+  duoProcessing: false // MI-5: estado de combinación de dúo unificado en la máquina de estados
 };
 function setRecPhase(nextPhase) {
   if (karaokeRec.phase !== nextPhase) karaokeRec.phase = nextPhase;
@@ -217,6 +218,28 @@ function smoothPitchValue(stored, current) {
   return -1;
 }
 
+// Ventana futura (en segundos) mostrada en el pentagrama. Se ajusta a la
+// duración de la canción con límites para que las barras no queden ni
+// enormes (canciones cortas) ni diminutas (canciones largas).
+function calcularVentanaSegundos(trackDuration) {
+  if (!(Number.isFinite(trackDuration) && trackDuration > 0)) return 7;
+  return Math.max(5, Math.min(12, trackDuration / 15));
+}
+
+// Caché de escala horizontal del pentagrama entre frames. Se invalida cuando
+// cambia el ancho del canvas o el modo dúo/solista (ResizeObserver lo dispara).
+let _karaokePxPerSecCache = { width: 0, duo: false, value: 7 };
+
+// Caché de posiciones Y de notas naturales del staff, indexado por
+// "${pTop}|${pBottom}". Evita recalcular midiToY en cada frame cuando el alto
+// de la región no cambia (O-2).
+let _karaokeNotasStaffCache = new Map();
+
+// Caché de medidas de texto (ctx.measureText) indexado por
+// "${texto}|${fontSize}". Evita medir la misma palabra/fuente en cada frame
+// cuando el canvas no cambia de tema (O-3).
+let _karaokeTextoMedidaCache = new Map();
+
 export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
@@ -252,6 +275,26 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   // (getPentagramTolerance parsea localStorage). Una sola lectura por frame.
   const pentagramTol = getPentagramTolerance();
 
+  // Escala horizontal del pentagrama (px por segundo). Se calcula una vez por
+  // frame y se reusa en drawRegion y en el rastro, evitando recalcularla 2-3
+  // veces por frame (O-1). Se basa en una ventana dinámica según la duración
+  // de la canción (MI-2) con caché entre frames si el tamaño no cambia (O-1).
+  const track = getKaraokeTrackElement();
+  const trackDuration = track ? track.duration : 0;
+  const ventanaSegundos = calcularVentanaSegundos(trackDuration);
+  const dynLineXEstimado = Math.max(Math.round(canvas.width * 0.25), 28 + AVATAR_BLOCK_W + 8 + 90);
+  let pixelsPerSecond = null;
+  if (
+    _karaokePxPerSecCache.width === canvas.width &&
+    _karaokePxPerSecCache.duo === karaokeDuoSplitMode
+  ) {
+    pixelsPerSecond = _karaokePxPerSecCache.value;
+  }
+  if (!pixelsPerSecond || !Number.isFinite(pixelsPerSecond) || pixelsPerSecond <= 0) {
+    pixelsPerSecond = Math.max(1, (canvas.width - dynLineXEstimado - 20) / ventanaSegundos);
+    _karaokePxPerSecCache = { width: canvas.width, duo: karaokeDuoSplitMode, value: pixelsPerSecond };
+  }
+
   ctx.fillStyle = paleta.fondo;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -272,11 +315,11 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
     pushPitch(pitchHistoryP1, p1Smoothed);
     pushPitch(pitchHistoryP2, p2Smoothed);
 
-    drawRegion(20, 20 + regionH, p1Smoothed, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", currentTime, pentagramTol);
-    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, p2Smoothed, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", currentTime, pentagramTol);
+    drawRegion(20, 20 + regionH, p1Smoothed, pitchHistoryP1, "P1", "P1", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#38bdf8", currentTime, pentagramTol, pixelsPerSecond);
+    drawRegion(20 + regionH + GAP, 20 + regionH * 2 + GAP, p2Smoothed, pitchHistoryP2, "P2", "P2", paleta, currentTime, canvas, AVATAR_BLOCK_W, "#fb923c", currentTime, pentagramTol, pixelsPerSecond);
   } else {
     pushPitch(pitchHistory, p1Smoothed);
-    drawRegion(20, canvas.height - 122, p1Smoothed, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", currentTime, pentagramTol);
+    drawRegion(20, canvas.height - 122, p1Smoothed, pitchHistory, null, null, paleta, currentTime, canvas, 0, "#facc15", currentTime, pentagramTol, pixelsPerSecond);
   }
 
   drawLyricsBar(canvas, ctx, currentTime);
@@ -375,7 +418,7 @@ if (trackEl) {
   safeAdd(trackEl.id, "seeked", refreshKaraokePreviewOnce);
 }
 
-function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
+function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol, pixelsPerSecond) {
   const TRAIL = trailColor || "#facc15";
   const DOT_R = 9;
   const ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
@@ -402,8 +445,14 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   // y solo dejaba ~0,4 s de historia visible. Ahora va a ~25 % del ancho para
   // que quepan el rastro de 2 s y varias palabras ya cantadas a la izquierda.
   const dynLineX = Math.max(Math.round(canvas.width * 0.25), pentagramStartX + 90);
-  // Mantener ~7 s de letra futura entre la línea de disparo y el borde derecho.
-  const pixelsPerSecond = (canvas.width - dynLineX - 20) / 7;
+  // pixelsPerSecond se calcula una vez en drawKaraokeMonitor (ventana dinámica
+  // según duración de la canción + caché entre frames). Se recibe por
+  // parámetro para no recalcularlo 2-3 veces por frame (MI-2 + O-1).
+  if (!pixelsPerSecond || !Number.isFinite(pixelsPerSecond) || pixelsPerSecond <= 0) {
+    // Fallback defensivo si drawRegion se llama desde otro lado sin escala.
+    const ventanaSegundos = calcularVentanaSegundos(0);
+    pixelsPerSecond = Math.max(1, (canvas.width - dynLineX - 20) / ventanaSegundos);
+  }
   // El rastro usa la MISMA escala horizontal que las barras: así el trazo
   // queda alineado con la nota que se estaba cantando.
 
@@ -423,14 +472,18 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   const staffMax = MAX_MIDI;
   const midiToY = (midi) => pTop + ((staffMax - Math.min(staffMax, Math.max(staffMin, midi > 0 ? midi : staffMin))) / (staffMax - staffMin) * pHeight);
 
-  // O-K1: precalcular posiciones Y de las notas naturales del staff (estáticas
-  // mientras la regiín no cambie de alto). Evita recalcular midiToY en dos
-  // bucles por frame (líneas del staff + etiquetas de nota).
-  const notasStaff = [];
-  for (let m = staffMin; m <= staffMax; m++) {
-    if (MAJOR_NATURALS.includes(m % 12)) {
-      notasStaff.push({ midi: m, y: midiToY(m) });
+  // O-2: cachear posiciones Y de notas naturales del staff por alto de región.
+  // Evita recalcular midiToY en cada frame cuando pTop/pBottom no cambian.
+  const notasStaffCacheKey = `${pTop}|${pBottom}`;
+  let notasStaff = _karaokeNotasStaffCache.get(notasStaffCacheKey);
+  if (!notasStaff) {
+    notasStaff = [];
+    for (let m = staffMin; m <= staffMax; m++) {
+      if (MAJOR_NATURALS.includes(m % 12)) {
+        notasStaff.push({ midi: m, y: midiToY(m) });
+      }
     }
+    _karaokeNotasStaffCache.set(notasStaffCacheKey, notasStaff);
   }
 
   if (etiqueta) drawAvatarBlock(pTop, pBottom, etiqueta, avatarBlockW, ctx);
@@ -595,7 +648,14 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         // "middle": el texto queda exactamente centrado verticalmente en la barra
         ctx.textBaseline = "middle";
         const textoPalabra = w.word || w.text || "";
-        const textoAncho = ctx.measureText(textoPalabra).width;
+        const fontKey = `bold ${paleta.tamanoTexto || "12px"} Arial`;
+        const medidaCacheKey = `${textoPalabra}|${fontKey}`;
+        let textoAncho = _karaokeTextoMedidaCache.get(medidaCacheKey);
+        if (textoAncho === undefined) {
+          ctx.font = fontKey;
+          textoAncho = ctx.measureText(textoPalabra).width;
+          _karaokeTextoMedidaCache.set(medidaCacheKey, textoAncho);
+        }
         const necesitaClip = textoAncho > width;
         // O-K3: solo aplicar save/clip/restore cuando el texto no cabe en el
         // ancho visible de la barra; si cabe entero, se dibuja sin recorte.
@@ -1629,7 +1689,7 @@ function abort() {
   window.karaokeMediaRecorder = null; // K5: solo referencia P1
   karaokeDuoP2Active = false;
   karaokeDuoCombined = false;
-  karaokeDuoProcessing = false;
+  karaokeRec.duoProcessing = false;
   for (const r of recs) {
     if (!r) continue;
     r.onstop = null;
@@ -1667,15 +1727,13 @@ function cleanup() {
   }
   karaokeAudioController = null;
   karaokeDuoP2Active = false;
-  karaokeDuoProcessing = false;
+  karaokeRec.duoProcessing = false;
   karaokeLoopBusy = false;
   resolveBlobReady();
   setRecPhase(REC_PHASE.IDLE);
   setKaraokeStartEnabled(true);
   resolveKaraokeStop(); // K1/K2: resolver la promesa de stopKaraokeRecording()
 }
-
-let karaokeDuoProcessing = false;
 
 // En dúo, la vista previa final se publica cuando AMBOS recorders entregaron
 // su blob; ahí se combinan con balance automático y ese combinado es lo que
@@ -1685,9 +1743,9 @@ async function tryFinalizeDuoVoice() {
   // P16: solo tiene sentido mientras la máquina está deteniendo una toma.
   if (karaokeRec.phase !== REC_PHASE.STOPPING) return;
   if (karaokeRec.recorders.p1 || karaokeRec.recorders.p2) return;
-  if (karaokeDuoCombined || karaokeDuoProcessing) return;
+  if (karaokeDuoCombined || karaokeRec.duoProcessing) return;
   const myToken = karaokeRec.token;
-  karaokeDuoProcessing = true;
+  karaokeRec.duoProcessing = true;
   let finalizada = false;
   try {
     // Dúo parcial: si solo llegó P2, publicarla como fallback con aviso.
@@ -1732,7 +1790,7 @@ async function tryFinalizeDuoVoice() {
     }
   } finally {
     if (myToken === karaokeRec.token) {
-      karaokeDuoProcessing = false;
+      karaokeRec.duoProcessing = false;
       if (finalizada) cleanup();
     }
   }
@@ -3083,6 +3141,23 @@ export async function loadKaraokeSong(id) {
       karaokeLoadedLyrics = [];
     }
 
+    // MI-4: forzar el backing store del canvas al tamaño del contenedor antes
+    // del primer dibujo. setupKaraokeCanvasResizeObserver usa ResizeObserver
+    // (asíncrono); si dibujamos antes, el canvas usa los 1800 px del HTML y
+    // CSS lo aplasta, haciendo que barras y letras se vean diminutas.
+    const canvas = $("karaokeCanvas");
+    if (canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width || 0));
+      const h = Math.max(1, Math.floor(rect.height || 0));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      // Invalidar caché de escala para que se recalcule con el nuevo tamaño.
+      _karaokePxPerSecCache = { width: 0, duo: false, value: 7 };
+    }
+
     drawKaraokeMonitor(0, -1, -1);
 
     const status = $("karaokeStatus");
@@ -3159,11 +3234,14 @@ export async function mixKaraoke() {
     // Dúo: esperar a que P1+P2 se combinen antes de mezclar. Sin esta espera,
     // "Mezclar" podía usar la vista previa temporal de P1 y dejar fuera a P2.
     if (karaokeDuoSplitMode && karaokeDuoP2Active && !karaokeDuoCombined) {
-      for (let i = 0; i < 40 && !karaokeDuoCombined; i++) {
-        await new Promise(r => setTimeout(r, 250));
-      }
-      if (!karaokeDuoCombined) {
-        toast("⚠️ AÁn se están combinando las voces del dúo. Espera unos segundos y vuelve a pulsar Mezclar.", "warn");
+      const duoListo = await new Promise(resolve => {
+        const id = setInterval(() => {
+          if (karaokeDuoCombined) { clearInterval(id); resolve(true); }
+        }, 250);
+        setTimeout(() => { clearInterval(id); resolve(false); }, 10000); // máximo 10 s
+      });
+      if (!duoListo) {
+        toast("⚠️ Aún se están combinando las voces del dúo. Espera unos segundos y vuelve a pulsar Mezclar.", "warn");
         return;
       }
     }
