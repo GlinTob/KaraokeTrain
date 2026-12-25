@@ -143,6 +143,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Conexiones:** `estudio.js` depende de `biblioteca.js` (datos), `afinador.js` (utilidades musicales), `audio-controller.js` (detectPitch para palabras), y `karaoke.js` (renderizado de letras). Es llamado desde `script.js` para todos sus eventos de botón.
 
+**Prevención de barras largas en el pentagrama (líneas → palabra por palabra):**
+- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), se asignan duraciones mínimas de 0.2 s/palabra en vez de repartir sobre todo el rango de la línea (evita barras de 10-15 s en pasajes sin voz).
+- `estimateWordWindowsFromLine()` → la última palabra de cada línea se topea a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`).
+- `groupWordsToKaraokeSegments()` → mantiene el tope `MAX_WORD_DURATION = 4.0 s` por palabra y re-valida con `validarYCorregirTiempos()`.
+
 ---
 
 ### 1.4 `modules/karaoke.js` (1187 líneas)
@@ -192,6 +197,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `mixKaraoke()` | Mezcla final: voz + pista, normalización estática, encode WAV. |
 
 **Conexiones:** `karaoke.js` es consumido por `cambiar-tono.js` (`loadKaraokeSong`, `renderKaraokeLyrics`) y por `estudio.js` (render de letras). Expone `window.updateKaraokeHighlight` para `script.js`.
+
+**Prevención de barras largas en el canvas:**
+- `normalizeKaraokeSegments()` → una palabra sin `end` válido usa `start + 0.3 s` en vez de heredar el `segEnd` del segmento padre (evita que una última palabra larga infle las barras de palabras previas del mismo segmento).
 
 ---
 

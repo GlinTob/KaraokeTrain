@@ -224,3 +224,23 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 - `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
 - `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
 - `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
+
+---
+
+## Cambios Aplicados — Barras largas del canvas (líneas → palabra por palabra)
+
+**Fecha de aplicación:** 2026-12-25  
+**Archivos modificados:** `modules/estudio.js`, `modules/karaoke.js`  
+**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
+
+| # | Cambio | Archivo | Estado | Verificación |
+|---|--------|---------|--------|--------------|
+| B1 | `retimeLinesToVoicedSpan()`: sin voz detectable (`null`) → duraciones mínimas 0.2 s/palabra en vez de repartir sobre todo el rango de la línea | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| B2 | `estimateWordWindowsFromLine()`: última palabra topeada a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
+| B3 | `normalizeKaraokeSegments()`: palabra sin `end` válido usa `start + 0.3 s` en vez de heredar `segEnd` del segmento padre | `modules/karaoke.js` | ✅ Aplicado | `node --check` OK |
+
+**Verificaciones ejecutadas (después de los cambios de barras largas):**
+- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
+- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
+- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
+- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
