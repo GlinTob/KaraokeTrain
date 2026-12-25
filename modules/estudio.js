@@ -3656,6 +3656,9 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
     }
 
     const aProcesar = plan.filter(({ karaoke, voz }) => {
+      // Si el karaoke ya está en modo "palabra", no se vuelve a procesar
+      // a menos que el usuario haya marcado "Repetir a todos".
+      if (!repetirTodos && karaoke.tapModeStyle === "palabra") return false;
       if (voz && (voz.file_url || voz.audioBlob)) return true;
       if (!usarAudioKaraoke) return false;
       return !!(karaoke.file_url || karaoke.audioBlob);
@@ -3743,7 +3746,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           // fantasma en t=0 y orden alterado). Ahora exige TODAS válidas; si
           // falta alguna, el renglón cae al reparto RMS de abajo.
           const tieneTiemposReales = palabrasLinea.length > 0 && palabrasLinea.every(
-            (w) => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start && w.start > 0
+            (w) => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start && w.start >= 0
           );
           if (tieneTiemposReales) {
             palabrasLinea.forEach((w) => {
@@ -3931,7 +3934,8 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
         }) || [];
 
         // �Ÿ”🎤 Validaciín automática de tiempos en karaoke existente (corrige sin preguntar en lote)
-        const validacion = validarYCorregirTiempos(analyzedWords) || { words: [], problemas: [] };
+        // Tolerancia 0.05s para no reportar como "errores" solapamientos o gaps insignificantes.
+        const validacion = validarYCorregirTiempos(analyzedWords, 0.05) || { words: [], problemas: [] };
         const palabrasValidas = validacion.words;
         const problemasTiempo = validacion.problemas;
         if (problemasTiempo.length > 0) {
