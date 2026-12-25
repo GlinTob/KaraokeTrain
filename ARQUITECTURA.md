@@ -148,6 +148,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `estimateWordWindowsFromLine()` → la última palabra de cada línea se topea a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`).
 - `groupWordsToKaraokeSegments()` → mantiene el tope `MAX_WORD_DURATION = 4.0 s` por palabra y re-valida con `validarYCorregirTiempos()`.
 
+**Auditoría y corrección de problemas no corregibles (`auditarYCorregirKaraokesExistentes()`):**
+- Los karaokes que solo tienen problemas `noCorregible` (gap muy pequeño entre palabras o duración mínima imposible sin desplazar vecinos) ahora se incluyen en el lote de procesamiento y se guardan en Supabase sin tocar sus tiempos.
+- El resumen final lista cada palabra que requiere revisión manual con su **línea (renglón)**, texto y tipo de problema, para que el usuario sepa exactamente qué corregir en el Estudio.
+- No se desplazan taps vecinos para resolver estos problemas: requieren re-sincronización manual del usuario.
+
 ---
 
 ### 1.4 `modules/karaoke.js` (1187 líneas)
