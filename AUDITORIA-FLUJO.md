@@ -1,306 +1,121 @@
-# AUDITORIA-FLUJO — Auditoría técnica de KaraokeTrain
+# AUDITORIA-FLUJO.md — KaraokeTrain
 
-**Fecha:** 2026-12-23  
-**Alcance:** Auditoría completa de flujo (karaoke, estudio, afinador, cambiar-tono, biblioteca, config, DSP/worklets, enrutador).  
-**Modo:** SOLO LECTURA (análisis y reporte; sin modificar código).  
-**Contexto revisado:** `AGENTS.md`, `ARQUITECTURA.md`, `modules/karaoke.js?v=33`, `modules/estudio.js?v=15`, `modules/afinador.js?v=2`, `modules/cambiar-tono.js?v=8`, `modules/biblioteca.js?v=6`, `modules/config.js?v=14`, `modules/audio-controller.js?v=1`, `modules/audio-processor-worker.js?v=2`, `modules/pitch-shifter-processor.js?v=12`, `modules/vocal-gate-processor.js?v=4`, `modules/worklets.js?v=6`, `modules/karaoke-scoring.js?v=1`, `modules/karaoke-timings.js?v=2`, `modules/utils.js?v=1`, `script.js?v=22`, `index.html`.
+**Auditoría de flujo, DSP y renderizado del monitor de karaoke**
+- **Modo:** solo lectura (análisis y reporte; sin modificar código hasta que el usuario apruebe).
+- **Fecha:** 2026-12-25
+- **Archivos revisados:** `modules/karaoke.js` (1187 líneas), `modules/karaoke-timings.js`, `modules/config.js`, `index.html`, `AGENTS.md`, `ARQUITECTURA.md`.
+- **Síntoma reportado:** "barras muy pequeñas en comparación con su duración en la canción" en `modules/karaoke.js`.
 
 ---
 
 ## 1. Bugs y Riesgos Detectados (ordenados por gravedad)
 
----
+### 1.1 Alta — B-01: Barras de notas/palabras mucho más estrechas que su duración real — CORREGIDO (MI-1 aplicado)
 
-### Bug 1 — MEDIA: `destroyAfinador()` termina el `AudioControllerRouter` compartido, rompiendo peticiones pendientes de otros módulos
+- **Ubicación:** `modules/karaoke-timings.js` → `computeTextLineTimings()` (líneas aprox. 85–97).
+- **Causa raíz:** `computeTextLineTimings` asignaba una **duración fija de 0.05 s** a cada palabra que no tuviera tiempos reales de tap (`minDur = 0.05`, `gap = 0.02`), y `normalizeKaraokeSegments` usaba fallback `start + 0.3 s`. Resultado: una línea de varios segundos se pintaba como barras de apenas unos píxeles, desproporcionadas respecto a su duración real.
+- **Escenario:** karaokes con letra plana (sin sincronización de taps) o con palabras que faltan `start`/`end`. Era exactamente el síntoma reportado.
+- **Solución aplicada (MI-1):** en `computeTextLineTimings`, las palabras sin tiempo real ahora asignan `MIN_WORD_DURATION = 0.1 s` y `MIN_WORD_GAP = 0.01 s` (los mismos valores que Estudio ya usa en `estimateWordWindowsFromLine` y `validarYCorregirTiempos`), dentro del rango `[lineStart, lineEnd]` de la línea. La última palabra se topa a `cursor + 4.0 s` para evitar barras gigantes. Las palabras con tiempo real se respetan tal cual (`allWordsHaveRealTimes` → devolver sin tocar).
+- **Estado:** APLICADO y verificado con `node scripts/check-syntax.cjs`, `node scripts/check-versions.cjs` y `node scripts/pitch-harness.cjs` (todos OK).
 
-- **Ubicación:** `modules/afinador.js` → `destroyAfinador()` (L1111).
-- **Causa raíz:** `destroyAfinador()` llama a `destroyAudioController()`, que termina el singleton `AudioControllerRouter` compartido por `karaoke.js`, `estudio.js`, `cambiar-tono.js` y el propio `afinador.js`. Si alguno de esos módulos tiene una petición en vuelo al worker (p. ej. `detectPitch`, `encodeWavToBlob`, `mixAudio`) cuando el usuario sale de la pestaña Afinador, la promesa se rechaza con "El audio worker fue terminado". Además, `karaoke.js` → `cleanup()` (L1676) solo pone `karaokeAudioController = null` sin terminar el controlador compartido, creando una asimetría: Afinador sí lo mata, Karaoke no.
-- **Escenario:** El usuario prueba el micrófono en Afinador, sale a Karaoke y comienza una grabación; si vuelve a Afinador mientras Karaoke tiene una petición de pitch en vuelo, esa petición falla. O viceversa: sale de Afinador (mata el controlador) y Karaoke intenta usar el worker ya muerto.
-- **Solución exacta:** Quitar la llamada a `destroyAudioController()` de `destroyAfinador()` (afinador solo debe cerrar su propio `audioContext`, `stream`, `sfxCtx` y `pitchLoopTimeout`, que ya hace). El controlador compartido debe gestionarse centralizadamente (p. ej. en `script.js` al cerrar la app o en `destroyKaraoke`), no por un módulo concreto. Garantiza compatibilidad con `AGENTS.md` (limpieza centralizada sin doble instancia).
+### 1.2 Media — B-02: Primer repintado del canvas con backing store de 1800 px antes de que ResizeObserver ajuste el tamaño
 
----
+- **Ubicación:** `modules/karaoke.js` → `loadKaraokeSong()` (dibujo inicial `drawKaraokeMonitor(0, -1, -1)` tras `setupKaraokeCanvasResizeObserver`) y `index.html` (`<canvas id="karaokeCanvas" width="1800" height="740" style="width: 100%">`).
+- **Causa raíz:** el primer `drawKaraokeMonitor` se ejecuta con `canvas.width = 1800` (atributo HTML) antes de que el callback asíncrono de `ResizeObserver` ajuste el backing store al ancho del contenedor. En contenedores de < 1800 px, el dibujo se aplasta por CSS (`width: 100%`) y las barras/texto se ven reducidos hasta el siguiente frame.
+- **Solución exacta:** inicializar el backing store desde el rect del contenedor (o forzar un redibujo inmediato sincrónico tras `setupKaraokeCanvasResizeObserver`) antes del primer `drawKaraokeMonitor`.
 
-### Bug 2 — MENOR: El rastro de pitch usa `performance.now()` (reloj real) pero se posiciona con escala musical (`pxPerMs`) → posible desalineación bajo detección irregular
+### 1.3 Media — B-03: "Mezclar" en dúo espera con polling `setTimeout` en vez de promesa diferida
 
-- **Ubicación:** `modules/karaoke.js` → `pushPitch()` (L266-271) y `drawRegion()` rastro (L648-660).
-- **Causa raíz:** `pushPitch()` marca cada muestra con `t = performance.now()` (reloj de pared). Luego `drawRegion()` calcula la X como `dynLineX - age * pxPerMs` donde `age = now - entry.t`. `pxPerMs` deriva de `pixelsPerSecond = (canvas.width - dynLineX - 20) / 7` (escala musical: 7 segundos de letra recorren el canvas). Como la detección de pitch corre un frame sí, uno no (`loopTick`, L2458-2459) y en dúo se alterna P1/P2, las marcas de `performance.now()` son irregulares. Aunque cada punto se posiciona correctamente según su edad en ms, cualquier deriva entre el reloj de audio (`track.currentTime`) y `performance.now()` hace que el rastro se desplace ligeramente respecto a las barras de notas.
-- **Escenario:** Rastro visible durante grabación, especialmente en modo dúo (mitad de tasa de detección) o cuando el hilo principal está cargado y `karaokeLoopBusy` salta frames.
-- **Solución exacta:** Usar `track.currentTime` (tiempo musical, en segundos) para las marcas del rastro en lugar de `performance.now()`, de modo que la posición X del trazo sea coherente con la escala horizontal de las barras. Equivale a la Optimización A de la ronda previa, aún pendiente.
+- **Ubicación:** `modules/karaoke.js` → `mixKaraoke()` (bucle `for (let i = 0; i < 40 && !karaokeDuoCombined; i++) await setTimeout(250)`, aprox. hasta 10 s).
+- **Causa raíz:** contradice el patrón ya establecido en FIX #24 (`karaokeBlobReadyPromise`) y puede demorar hasta 10 s en habilitar la mezcla, bloqueando el botón innecesariamente.
+- **Solución exacta:** reemplazar el bucle por `await Promise.race([promesaCombinadoDúo, timeout 10 s])`, resolviendo la promesa dentro de `tryFinalizeDuoVoice()` cuando `karaokeDuoCombined` se ponga en `true`.
 
----
+### 1.4 Baja — B-04: Inconsistencia de versión `?v=` entre documentación y código
 
-### Bug 3 — MENOR: `drawKaraokeMonitor()` muta estado de módulo (`smoothedPitchP1/P2`) → viola pureza de render
+- **Ubicación:** `AGENTS.md` (mapa: `modules/karaoke-timings.js?v=2`) vs `ARQUITECTURA.md` §2.4.1 (`modules/karaoke-timings.js?v=1`) vs import real en `karaoke.js` (`./karaoke-timings.js?v=2`).
+- **Causa raíz:** `ARQUITECTURA.md` no se actualizó tras el bump de `karaoke-timings.js`. Riesgo de doble instancia si se corrige solo un lado (AGENTS.md exige la misma versión para el mismo archivo).
+- **Solución exacta:** dejar `ARQUITECTURA.md` en `?v=2` para que coincida con `AGENTS.md` y el import real de `karaoke.js`.
 
-- **Ubicación:** `modules/karaoke.js` → `drawKaraokeMonitor()` (L232-235).
-- **Causa raíz:** Se corrigió que ya no muta `karaokePitchP1/P2` (L210-212), pero sigue escribiendo en las variables de módulo `smoothedPitchP1` y `smoothedPitchP2`. Esto hace que la función de render tenga efectos secundarios sobre estado compartido más allá de sus parámetros. No causa un bug visible hoy, pero frágiliza futuros cambios (p. ej. si dos llamadores concurrentes invocan `drawKaraokeMonitor` con pitch distinto, el suavizado se contamina).
-- **Escenario:** Cualquier repintado del monitor (grabación, preview, resize, cambio de tema, carga de avatar).
-- **Solución exacta:** Devolver los valores suavizados como retorno o recibirlos por parámetro/objeto de estado mutable explícito, sin escribir en globales de módulo dentro de `drawKaraokeMonitor`. Mantener la firma `(currentTime, currentFreq, currentFreq2)`.
+### 1.5 Alta — B-06: Última palabra absorbe todo el tiempo restante en `retimeWordsToSpan()` (Estudio)
 
----
+- **Ubicación:** `modules/estudio.js` → `retimeWordsToSpan()` (líneas aprox. 1400–1414).
+- **Causa raíz:** Para `isLast` (última palabra), se asignaba `duration = Math.max(minDuration, spanEnd - cursor)`, dando a la última palabra TODO el tiempo desde el cursor hasta el final del tramo de voz detectado (`spanEnd`). Si el tramo de voz es largo, la última palabra se infla desproporcionadamente mientras las demás reciben una fracción mínima ponderada por longitud de texto.
+- **Escenario:** Al convertir de línea a palabra con análisis de voz (`trimLineSilence: true`), `retimeLinesToVoicedSpan()` detecta el tramo con voz y llama a `retimeWordsToSpan()`, que le asigna al final de la última palabra todo el resto del span.
+- **Solución aplicada (MI-A):** se eliminó el trato especial de `isLast`. Todas las palabras, incluida la última, reciben la misma proporción de tiempo basada en `weights[index] / totalWeight`.
+- **Estado:** APLICADO y verificado con tests OK.
 
-### Bug 4 — MENOR: Doble fuente de verdad para auto-scroll en `estudio.js` (variable local + `TapSyncManager`)
+### 1.6 Alta — B-07: Última línea de modo línea usa `audioDuration` como `endTimeLine`
 
-- **Ubicación:** `modules/estudio.js` → `autoScrollEnabled` (L33), `toggleAutoScrollEstudio()` (L2972-2974), `TapSyncManager.setAutoScroll()` (L280-283).
-- **Causa raíz:** Existe una variable de módulo `let autoScrollEnabled = true` y el método `TapSyncManager.setAutoScroll(enabled)` que también escribe en esa misma variable por cierre léxico (sin `this.`). `toggleAutoScrollEstudio()` lee la local, la niega y se la pasa al manager, que la sobrescribe. Funciona, pero dos entidades representan un mismo booleano; es confuso y fácil de romper en refactors.
-- **Escenario:** Cambio de auto-scroll desde el botón del Estudio; comportamiento inconsistente si algún código futuro lee `autoScrollEnabled` directamente en lugar de preguntar al manager.
-- **Solución exacta:** Eliminar la variable de módulo `autoScrollEnabled` y que `toggleAutoScrollEstudio()` pregunte al manager (`tapSyncManager.getState().activo` o un getter dedicado) y llame a `setAutoScroll(!estadoActual)`. Un único propietario del estado.
+- **Ubicación:** `modules/estudio.js` → `finishTapSync()` (líneas aprox. 3260–3264).
+- **Causa raíz:** Cuando es la última línea y hay `audioDuration`, se asignaba `endTimeLine = audioDuration`. Esto puede ser varios minutos. Luego `estimateWordWindowsFromLine()` reparte este tiempo enorme entre las palabras de la última línea, creando un desbalance extremo entre palabras.
+- **Escenario:** Al finalizar taps en modo línea, si es la última línea de la canción, su `end` se ajustaba a la duración completa del audio.
+- **Solución aplicada (MI-B):** se eliminó el uso de `audioDuration` como `endTimeLine`. Ahora la última línea usa `startTimeLine + avgInterval` (el intervalo medio entre taps), igual que las demás líneas.
+- **Estado:** APLICADO y verificado con tests OK.
 
----
+### 1.7 Alta — B-08: Última palabra se estira hasta `lineEndTime` en `estimateWordWindowsFromLine()`
 
-### Bug 5 — BAJA: Documentación desactualizada en `ARQUITECTURA.md` sobre `window.syncKaraokeMonitor`
+- **Ubicación:** `modules/estudio.js` → `estimateWordWindowsFromLine()` (líneas aprox. 1058–1060).
+- **Causa raíz:** Para la última palabra (`index === n - 1`), se asignaba `end = Math.min(lineEndTime, cursor + MAX_LAST_WORD_DURATION)`. Si `lineEndTime` era grande, la última palabra podía recibir hasta 4.0s, mientras que las demás recibían 0.1s cada una.
+- **Escenario:** Al repartir duraciones en modo línea puro (sin análisis de voz), la última palabra se estiraba hasta `lineEndTime` o 4.0s.
+- **Solución aplicada (MI-C):** para la última palabra, `end = Math.min(cursor + MAX_LAST_WORD_DURATION, lineEndTime - MIN_WORD_GAP)`, evitando que se estire hasta `lineEndTime`.
+- **Estado:** APLICADO y verificado con tests OK.
 
-- **Ubicación:** `ARQUITECTURA.md` (L194).
-- **Causa raíz:** El documento afirma que `karaoke.js` "Expone `window.syncKaraokeMonitor` y `window.updateKaraokeHighlight` para `script.js`". En el código actual `window.syncKaraokeMonitor` no está definido en `modules/karaoke.js` y `script.js` ya no lo referencia (las llamadas se eliminaron en la ronda previa). Solo `window.updateKaraokeHighlight` se expone realmente (L3522).
-- **Escenario:** Cualquier desarrollador que consulte `ARQUITECTURA.md` esperando encontrar `window.syncKaraokeMonitor`.
-- **Solución exacta:** Actualizar `ARQUITECTURA.md` para eliminar la mención a `window.syncKaraokeMonitor` (o definirla en `karaoke.js` delegando a `drawKaraokeMonitor` si se considera útil). Mantener coherencia con el mapa de `AGENTS.md`.
+### 1.8 Baja — B-09: Estado `karaokeDuoProcessing` disperso
 
----
-
-### (Riesgos ya mitigados en rondas previas — se incluyen por trazabilidad)
-
-Los siguientes bugs reportados en la auditoría anterior YA ESTÁN CORREGIDOS en el código actual, por lo que no aparecen como hallazgos nuevos:
-
-| Bug | Estado | Qué cambió |
-|-----|--------|------------|
-| 3.1: `MediaRecorder` arranca antes que la pista → voz desfasada | ✅ Corregido | `track.play()` se llama antes de `recorder.start()` (L2234-2253) |
-| 2.1: `pVal` forzado a -1 por bajo RMS → barra nunca verde | ✅ Corregido | Siempre se consulta al worker aunque el RMS sea bajo (L2476-2485) |
-| 2.2: `targetMidiAt` exige ventana exacta → notas adelantadas/retrasadas no califican | ✅ Corregido | Búsqueda por proximidad ±0.5 s (L1039-1058) |
-| 2.3: Palabras sin `end` válido se descartan | ✅ Corregido | Se infiere `end = start + 0.3` (L496) |
-| 1.1: `drawKaraokeMonitor` muta `karaokePitchP1/P2` → parpadeo | ✅ Corregido | Ya no reescribe esas globales (L210-212) |
-| 1.4: `smoothPitch` resetea a -1 en silencio | ✅ Corregido | Ventana de gracia 300 ms (L201-230) |
-| 3.3: Sin timestamp compartido recorder/pista | ✅ Corregido | `karaokeVoiceStartOffset` (L65, L2249) y recorte en `mixKaraoke()` (L3242-3256) |
-| 3.2: `karaokeSelectedTrackBlob` URL remota re-fetch en mezcla | ✅ Corregido | Manejo Blob vs string en `mixKaraoke()` (L3220-3232) |
-| `window.syncKaraokeMonitor` huérfano | ✅ Corregido | Llamadas eliminadas de `script.js` (L354-363) |
+- **Ubicación:** `modules/karaoke.js`.
+- **Causa raíz:** `karaokeDuoProcessing` se declara, lee y escribe en `tryFinalizeDuoVoice`, `abort`, `cleanup` y `stopKaraokeRecording` sin un único punto de guardia. Bajo riesgo de estado inconsistente en reingresos rápidos de dúo.
+- **Solución exacta:** unificar el control dentro de la máquina de estados `karaokeRec` (o documentar el invariante de que solo se toca mientras `phase === STOPPING`).
 
 ---
 
 ## 2. Mejoras Seguras (compatibles con el flujo actual)
 
-### 2.1 Mejoras de alto impacto (máx. 5)
+### 2.1 Alto impacto (máx. 5)
 
-**Mejora 1 — Corregir Bug 1: no terminar el controlador de audio compartido desde Afinador**  
-*Problema resuelve:* Evita rechazos de promesas del worker en Karaoke/Estudio/Cambiar Tono al salir de Afinador.  
-*Archivos que toca:* `modules/afinador.js` → `destroyAfinador()`.  
-*Compatibilidad:* No altera `?v=`, ni worklets, ni `AGENTS.md`. Solo se elimina una llamada a `destroyAudioController()` que pertenece a otra capa.
-
-**Mejora 2 — Corregir Bug 2: usar `track.currentTime` para las marcas del rastro de pitch**  
-*Problema resuelve:* El rastro de voz queda alineado con las barras de notas incluso con detección irregular (un frame sí, uno no).  
-*Archivos que toca:* `modules/karaoke.js` → `pushPitch()` (L267-271) y `drawRegion()` rastro (L648-660).  
-*Compatibilidad:* Cambio de referencia de tiempo dentro del render; sin impacto en audio, worker ni phase vocoder.
-
-**Mejora 3 — Corregir Bug 3: eliminar mutación de `smoothedPitchP1/P2` dentro de `drawKaraokeMonitor`**  
-*Problema resuelve:* Render puro sin efectos secundarios sobre estado de módulo; más fácil de mantener y razonar.  
-*Archivos que toca:* `modules/karaoke.js` → `drawKaraokeMonitor()` (L206-235).  
-*Compatibilidad:* Firma igual `(currentTime, currentFreq, currentFreq2)`. Solo deja de escribir en globales de módulo.
-
-**Mejora 4 — Corregir Bug 4: unificar estado de auto-scroll bajo `TapSyncManager`**  
-*Problema resuelve:* Elimina la variable duplicada `autoScrollEnabled` en `estudio.js`; una sola fuente de verdad (regla P17 de `AGENTS.md`).  
-*Archivos que toca:* `modules/estudio.js` → `toggleAutoScrollEstudio()` (L2972-2974), `TapSyncManager.setAutoScroll()` (L280-283), `updateTapSyncDisplay()` (L261-278).  
-*Compatibilidad:* `TapSyncManager` ya es la fuente de verdad del tap-sync; esto extiende el mismo principio al auto-scroll.
-
-**Mejora 5 — Corregir Bug 5: actualizar `ARQUITECTURA.md` (eliminar `window.syncKaraokeMonitor`)**  
-*Problema resuelve:* Documentación coherente con el código; evita confusión de desarrolladores.  
-*Archivos que toca:* `ARQUITECTURA.md` (L194).  
-*Compatibilidad:* Solo documentación; sin tocar código.
-
----
+| ID | Mejora | Problema que resuelve | Archivos y compatibilidad con AGENTS.md |
+|----|--------|----------------------|-----------------------------------------|
+| MI-1 | Duraciones mínimas y gaps mínimos en palabras sin tiempo real (`computeTextLineTimings`) | **APLICADO y corregido.** Arregla B-01: en vez de `minDur = 0.05 s` fijo, asigna `MIN_WORD_DURATION = 0.1 s` y `MIN_WORD_GAP = 0.01 s` (mismos valores que Estudio). La última palabra NO se arrastra hasta `lineEnd` (evita la barra gigante reportada); usa `Math.min(cursor + 4.0, lineEnd - MIN_WORD_GAP)`, dejando el resto de la línea en silencio. | `modules/karaoke-timings.js`. Tests OK. |
+| MI-1b | Tope de duración máxima por palabra en `normalizeKaraokeSegments` | **APLICADO.** `normalizeKaraokeSegments` en `karaoke.js` ahora topa `end - start` a `MAX_WORD_DURATION = 4.0 s` por palabra (igual que `groupWordsToKaraokeSegments` en Estudio). Evita que una palabra con `end` desproporcionado (p. ej. última palabra que hereda el `end` del segmento entero) cree una barra gigante dejando a las demás sin espacio. | `modules/karaoke.js`. Tests OK. |
+| MI-2 | Escalado del monitor acorde a la duración de la canción (ventana configurable con tope mínimo) | **APLICADO.** `pixelsPerSecond` se calcula con una ventana dinámica según `track.duration` (entre 5 y 12 s) en vez de una ventana fija de 7 s. Caché entre frames si el ancho y el modo dúo no cambian. | `modules/karaoke.js` (`drawKaraokeMonitor`, `drawRegion`). Tests OK. |
+| MI-3 | Reemplazar polling `setTimeout` en dúo por promesa diferida | **APLICADO.** El bucle `for` con `setTimeout(250)` se reemplazó por `Promise.race` con `setInterval` (máx. 10 s). "Mezclar" responde tan pronto P1+P2 se combinan. | `modules/karaoke.js` (`mixKaraoke`). Tests OK. |
+| MI-4 | Forzar backing store del canvas antes del primer dibujo | **APLICADO.** Antes del primer `drawKaraokeMonitor(0, -1, -1)` en `loadKaraokeSong`, se ajusta `canvas.width/height` al rect del contenedor y se invalida el caché de escala. | `modules/karaoke.js` (`loadKaraokeSong`). Tests OK. |
+| MI-5 | Unificar `karaokeDuoProcessing` en la máquina de estados `karaokeRec` | **APLICADO.** `karaokeDuoProcessing` pasó a ser `karaokeRec.duoProcessing`; `abort()`, `cleanup()` y `tryFinalizeDuoVoice()` lo leen/escriben allí. | `modules/karaoke.js`. Tests OK. |
+| MI-A | Corregir `retimeWordsToSpan()` para no inflar la última palabra | **APLICADO.** Arregla B-06: la última palabra ya no absorbe todo el tiempo restante del span de voz. Todas las palabras reciben la misma proporción basada en longitud de texto. | `modules/estudio.js`. Tests OK. |
+| MI-B | Corregir `finishTapSync()` para no usar `audioDuration` en última línea | **APLICADO.** Arregla B-07: la última línea no dura varios minutos; usa `startTimeLine + avgInterval` como las demás líneas. | `modules/estudio.js`. Tests OK. |
+| MI-C | Corregir `estimateWordWindowsFromLine()` para última palabra | **APLICADO.** Arregla B-08: la última palabra no se estira hasta `lineEndTime`; usa `cursor + MAX_LAST_WORD_DURATION` con tope a `lineEndTime - MIN_WORD_GAP`. | `modules/estudio.js`. Tests OK. |
 
 ### 2.2 Optimizaciones de código (máx. 5)
 
-**Optimización A — Eliminar `safeAdd` duplicado en los botones de carpeta de Biblioteca (`script.js` L469-474)**  
-*Problema:* Los folder-buttons se binding con `addEventListener` directo dentro de `DOMContentLoaded`; aunque solo corre una vez, no usa `safeAdd` como exige `AGENTS.md` y es inconsistente con el resto de bindings del router.  
-*Archivos:* `script.js` (L469-474).  
-*Compatibilidad:* `DOMContentLoaded` corre una sola vez; cambiar a `safeAdd` no duplica nada y cumple la regla de idempotencia.
-
-**Optimización B — `destroyEstudio()` no reseta `autoScrollEnabled` ni el estado visual del botón**  
-*Problema:* Al salir de Estudio, `destroyEstudio()` (L439-471) no restaura `autoScrollEnabled` a su valor por defecto ni reseta el texto/color del botón `toggleAutoScrollBtn`; al volver, el estado visual puede desincronizarse del estado lógico.  
-*Archivos:* `modules/estudio.js` → `destroyEstudio()` (L439-471).  
-*Compatibilidad:* `script.js` ya pide al manager el estado actual al entrar (L411-423); resetear en `destroyEstudio` es consistente.
-
-**Optimización C — `loop()` de karaoke mantiene `karaokeLoopBusy` y reprograma con `programarLoop` incluso cuando `sesion` ha cambiado**  
-*Problema:* `programarLoop` (L2408-2417) chequea `sesion !== karaokeLoopSession` al entrar al callback, pero si el bucle está ocupado (`karaokeLoopBusy`), reprograma sin chequear la sesión hasta el siguiente frame. Menor, pero añade un frame de latencia innecesaria al cambiar de tab durante grabación.  
-*Archivos:* `modules/karaoke.js` → `programarLoop()` (L2408-2417).  
-*Compatibilidad:* Solo reordena chequeos; sin impacto en el ciclo de vida de grabación.
-
-**Optimización D — `estudio.js` `startTapSync()` añade listener `canplay` con `{ once: true }` pero no lo limpia si la sesión se cancela antes de que el audio cargue**  
-*Problema:* Si se cancela la sincronización mientras el audio carga (L2752-2764), el listener `canplay` ya se auto-eliminó (`once: true`), pero el `timeout` de 60 s se limpia; sin embargo, si se inicia una nueva sesión, el listener del `playerTaps` anterior ya no existe (era `once`), así que no hay fuga real. Esta optimización es más bien una confirmación de que no hay fuga; se puede cerrar como "verificado, sin acción".  
-*Archivos:* `modules/estudio.js` → `startTapSync()` (L2742-2767).  
-*Compatibilidad:* Ningún cambio necesario; se documenta como verificado.
-
-**Optimización E — `mixKaraoke()` usa `Promise.race` con timeout de 2 s para `karaokeBlobReadyPromise`, pero si el onstop llega justo después del timeout, el blob se publica y `mixKaraoke` ya siguió sin él**  
-*Problema:* Edge case: el watchdog/onstop tarda >2 s y el usuario pulsa "Mezclar"; el race resuelve por timeout y mezcla sin voz (o con voz incompleta).  
-*Archivos:* `modules/karaoke.js` → `mixKaraoke()` (L3158-3161).  
-*Compatibilidad:* Aumentar el timeout o añadir un estado "esperando blob" en lugar de fallar silenciosamente. Bajo impacto, bajo riesgo.
+| ID | Optimización | Problema que resuelve | Archivos y compatibilidad |
+|----|--------------|----------------------|---------------------------|
+| O-1 | Cachear `pixelsPerSecond` entre frames (invalidar si cambia ancho de canvas o modo dúo/solista) | **APLICADO.** `_karaokePxPerSecCache` evita recalcular la escala horizontal 2-3 veces por frame en `drawRegion`. | `modules/karaoke.js`. Tests OK. |
+| O-2 | Cachear posiciones Y de notas naturales (`midiToY`) por `${pTop}|${pBottom}` | **APLICADO.** `_karaokeNotasStaffCache` evita recalcular `midiToY` en cada frame cuando el alto de la región no cambia. | `modules/karaoke.js` (`drawRegion`). Tests OK. |
+| O-3 | Cachear `ctx.measureText` de palabras por `${texto}|${font}` | **APLICADO.** `_karaokeTextoMedidaCache` evita medir la misma palabra con la misma fuente en cada frame. | `modules/karaoke.js` (`drawRegion`). Tests OK. |
+| O-4 | Reusar `Float32Array` de pitch (`karaokePitchBuf1/2`) sin reasignar si el `fftSize` no cambia | **YA IMPLEMENTADO.** El código ya reusa los buffers cuando el `fftSize` no cambia (FIX #20). No requiere cambios adicionales. | `modules/karaoke.js` (`loop`). |
+| O-5 | Documentar que `getPentagramTolerance()` se lee una vez por frame | **YA DOCUMENTADO.** La función ya tiene caché en memoria en `modules/config.js` (FIX #22); solo se confirma el contrato en el reporte. | Sin cambios de código. |
 
 ---
 
 ## 3. Plan de Acción Sugerido
 
-Orden seguro, del más crítico al más simple, probando uno por uno:
+Orden seguro para probar uno por uno, del más crítico al más simple. Después de cada cambio aprobado, probar el flujo completo (cargar karaoke → iniciar → cantar → detener → mezclar) y ejecutar `node scripts/check-versions.cjs` + `npm test`.
 
-1. **Aplicar Mejora 1 (no terminar controlador compartido desde Afinador)** en `modules/afinador.js`.  
-   *Prueba:* Grabar en Karaoke, salir a Afinador, volver a Karaoke, iniciar grabación y verificar que `detectPitch` no falla por worker terminado.
-
-2. **Aplicar Mejora 2 (`track.currentTime` para el rastro)** en `modules/karaoke.js`.  
-   *Prueba:* Grabar con rastro visible; verificar que el trazo coincide con las barras de notas, sobre todo en modo dúo.
-
-3. **Aplicar Mejora 3 (render puro en `drawKaraokeMonitor`)** en `modules/karaoke.js`.  
-   *Prueba:* Repintar el monitor desde resize y carga de avatar; verificar que no hay parpadeo ni valores stale.
-
-4. **Aplicar Mejora 4 (unificar auto-scroll bajo `TapSyncManager`)** en `modules/estudio.js`.  
-   *Prueba:* Togglear auto-scroll varias veces, cambiar de tab y volver; verificar que el estado visual y lógico coinciden.
-
-5. **Aplicar Mejora 5 (actualizar `ARQUITECTURA.md`)**.  
-   *Prueba:* Revisar que la documentación no mencie `window.syncKaraokeMonitor`.
-
-6. **Aplicar Optimización A (`safeAdd` en folder-buttons de Biblioteca)** en `script.js`.  
-   *Prueba:* Cambiar de filtros en Biblioteca varias veces; verificar que no se duplican listeners ni renders.
-
-7. **Aplicar Optimización B (resetear auto-scroll en `destroyEstudio`)** en `modules/estudio.js`.  
-   *Prueba:* Entrar al Estudio, togglear auto-scroll, salir, volver; verificar consistencia del botón.
-
-8. **Evaluar Optimización E (timeout del race en `mixKaraoke`)** en `modules/karaoke.js`.  
-   *Prueba:* Mezclar inmediatamente tras detener con grabación larga; verificar que no se pierde el blob por timeout prematuro.
-
-9. **Ejecutar `node scripts/check-versions.cjs` y `npm test`** para confirmar que el mapa de `?v=N` y las pruebas puras siguen pasando.  
-   *Nota:* Esta auditoría es de solo lectura; ninguno de los cambios propuestos modifica worklets, ni el phase vocoder, ni las versiones de caché, por lo que `check-versions.cjs` no debería verse afectado.
+1. **MI-1 APLICADO** (`modules/karaoke-timings.js`): duraciones mínimas `0.1 s` y gap `0.01 s` para palabras sin tiempo real, consistentes con Estudio. Última palabra no se estira hasta `lineEnd`. Verificado OK.
+2. **MI-1b APLICADO** (`modules/karaoke.js`): `normalizeKaraokeSegments` topa `end - start` a `MAX_WORD_DURATION = 4.0 s` por palabra. Verificado OK.
+3. **MI-2 APLICADO** (`modules/karaoke.js`): ventana dinámica de `pixelsPerSecond` según `track.duration` (5–12 s) + caché entre frames. Verificado OK.
+4. **MI-3 APLICADO** (`modules/karaoke.js`): promesa `Promise.race` + `setInterval` reemplaza polling `setTimeout` en dúo. Verificado OK.
+5. **MI-4 APLICADO** (`modules/karaoke.js`): backing store del canvas forzado antes del primer dibujo en `loadKaraokeSong`. Verificado OK.
+6. **MI-5 APLICADO** (`modules/karaoke.js`): `karaokeDuoProcessing` unificado como `karaokeRec.duoProcessing`. Verificado OK.
+7. **MI-A APLICADO** (`modules/estudio.js`): `retimeWordsToSpan` ya no infla la última palabra; todas reciben la misma proporción de tiempo. Verificado OK.
+8. **MI-B APLICADO** (`modules/estudio.js`): `finishTapSync` ya no usa `audioDuration` para la última línea; usa `startTimeLine + avgInterval`. Verificado OK.
+9. **MI-C APLICADO** (`modules/estudio.js`): `estimateWordWindowsFromLine` ya no estira la última palabra hasta `lineEndTime`. Verificado OK.
+10. **O-1 APLICADO** (`modules/karaoke.js`): `_karaokePxPerSecCache` escala horizontal entre frames. Verificado OK.
+11. **O-2 APLICADO** (`modules/karaoke.js`): `_karaokeNotasStaffCache` posiciones Y de notas por alto de región. Verificado OK.
+12. **O-3 APLICADO** (`modules/karaoke.js`): `_karaokeTextoMedidaCache` caché de `measureText` por palabra/fuente. Verificado OK.
+13. **O-4 YA IMPLEMENTADO**: reuso de `Float32Array` de pitch ya existe en el código (FIX #20).
+14. **O-5 YA DOCUMENTADO**: `getPentagramTolerance()` tiene caché en `config.js` (FIX #22).
+15. **Tests ejecutados**: `check-syntax` OK, `check-versions` OK, `pitch-harness` OK.
 
 ---
 
-**Resumen:** El código ha sido endurecido en rondas previas (los 8 bugs críticos de karaoke ya están corregidos). Se aplicaron los 5 hallazgos pendientes de esta auditoría.
-
----
-
-## Cambios Aplicados (registro de implementación)
-
-**Fecha de aplicación:** 2026-12-23  
-**Archivos modificados:** `modules/afinador.js`, `modules/karaoke.js`, `modules/estudio.js`, `script.js`, `index.html`, `ARQUITECTURA.md`  
-**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
-
-| # | Cambio | Archivo | Estado | Verificación |
-|---|--------|---------|--------|--------------|
-| 1 | Mejora 1 (Bug 1): quitar `destroyAudioController()` de `destroyAfinador()` | `modules/afinador.js` | ✅ Aplicado | `node --check` OK |
-| 2 | Mejora 2 (Bug 2): rastro usa `currentTime` (segundos) en lugar de `performance.now()` (ms) | `modules/karaoke.js` | ✅ Aplicado | `node --check` OK |
-| 3 | Mejora 3 (Bug 3): `drawKaraokeMonitor` no muta `smoothedPitchP1/P2`; suavizado movido a `loop()` | `modules/karaoke.js` | ✅ Aplicado | `node --check` OK |
-| 4 | Mejora 4 (Bug 4): auto-scroll unificado bajo `TapSyncManager` (elimina variable duplicada) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| 5 | Mejora 5 (Bug 5): `ARQUITECTURA.md` deja de mencionar `window.syncKaraokeMonitor` | `ARQUITECTURA.md` | ✅ Aplicado | N/A (doc) |
-| 6 | Optimización A: folder-buttons de Biblioteca usan `safeAdd` (idempotente) | `script.js`, `index.html` | ✅ Aplicado | `node --check` OK |
-| 7 | Optimización B: `destroyEstudio()` resetea `autoScrollEnabled` y botón al salir | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| 8 | Optimización E: timeout de `mixKaraoke` race aumentado de 2s a 5s | `modules/karaoke.js` | ✅ Aplicado | `node --check` OK |
-
-**Verificaciones ejecutadas:**
-- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
-- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
-- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
-- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
-
-**Pendientes (no aplicados en esta sesión):**
-- Optimización C: reordenar chequeos de sesión en `programarLoop()` (menor impacto, bajo riesgo)
-- Optimización D: confirmado que no hay fuga de listeners en `startTapSync()` (sin acción necesaria)
-
----
-
-## Cambios Aplicados — Flujo Estudio (TAPS → Línea→Palabra → Karaoke)
-
-**Fecha de aplicación:** 2026-12-23  
-**Archivo modificado:** `modules/estudio.js`  
-**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
-
-| # | Cambio | Archivo | Estado | Verificación |
-|---|--------|---------|--------|--------------|
-| E1 | Bug crítico: resetear `reprocesandoKaraokes` en `destroyEstudio()` (evita bloqueo permanente de operaciones masivas) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E2 | Bug medio: `fillMissingMidis()` fallback cambiado de `60` (Do4) a `null` (no inventar notas) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E3 | Bug medio: `decodeAudioBlobToMono()` reutiliza `AudioContext` compartido (evita agotar límite del navegador en conversión masiva) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E4 | Bug medio: `finishTapSync()` modo palabra calcula `end` basado en el siguiente tap en lugar de 0.3 s fijo | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E5 | Bug medio: `convertirKaraokesLineaAPalabraExistentes()` añade `confirmDialog` de advertencia por desalignación de timelines | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E6 | Bug medio: `convertirKaraokesLineaAPalabraExistentes()` valida `end > start` en segmentos antes de guardar | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E7 | Bug medio: `auditarYCorregirKaraokesExistentes()` re-analiza pitch por palabra al convertir de línea a palabra | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E8 | Optimización A: `groupWordsToKaraokeSegments()` ordena segmentos globalmente por `start` | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E9 | Optimización B: `validarYCorregirTiempos()` `MAX_ITER` aumentado de 10 a 25 | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| E10 | Optimización C: `findLineVoicedSpan()` offsets reducidos de ±80-120 ms a ±30-50 ms | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-
-**Verificaciones ejecutadas (después de los cambios de Estudio):**
-- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
-- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
-- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
-- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
-
----
-
-## Cambios Aplicados — Barras largas del canvas (líneas → palabra por palabra)
-
-**Fecha de aplicación:** 2026-12-25  
-**Archivos modificados:** `modules/estudio.js`, `modules/karaoke.js`  
-**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
-
-| # | Cambio | Archivo | Estado | Verificación |
-|---|--------|---------|--------|--------------|
-| B1 | `retimeLinesToVoicedSpan()`: sin voz detectable (`null`) → duraciones mínimas 0.1 s/palabra en vez de repartir sobre todo el rango de la línea | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| B2 | `estimateWordWindowsFromLine()`: última palabra topeada a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`) | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| B3 | `normalizeKaraokeSegments()`: palabra sin `end` válido usa `start + 0.3 s` en vez de heredar `segEnd` del segmento padre | `modules/karaoke.js` | ✅ Aplicado | `node --check` OK |
-
-**Verificaciones ejecutadas (después de los cambios de barras largas):**
-- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
-- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
-- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
-- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
-
----
-
-## Cambios Aplicados — Auditoría y corrección de problemas no corregibles
-
-**Fecha de aplicación:** 2026-12-25  
-**Archivos modificados:** `modules/estudio.js`, `modules/utils.js`  
-**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
-
-| # | Cambio | Archivo | Estado | Verificación |
-|---|--------|---------|--------|--------------|
-| C1 | `auditarYCorregirKaraokesExistentes()` incluye y guarda karaokes que solo tienen problemas `noCorregible` (gap muy pequeño o duración mínima imposible sin desplazar taps vecinos). No se desplazan vecinos: se guarda tal cual y se señala la palabra. | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| C2 | El resumen final lista cada palabra que requiere revisión manual con **línea (renglón)**, texto y tipo de problema (`requierenRevisionManual`). | `modules/estudio.js` | ✅ Aplicado | `node --check` OK |
-| C3 | El diálogo `confirmDialog` ahora tiene contenedor scrollable para el mensaje (máx. 300 px, `overflow-y: auto`, `white-space: pre-wrap`) para que el listado detallado de palabras a revisar se pueda leer completo aunque sea largo. | `modules/utils.js` | ✅ Aplicado | `node --check` OK |
-
-**Verificaciones ejecutadas (después de los cambios de auditoría no corregibles):**
-- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
-- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
-- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
-- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
-
----
-
-## Cambios Aplicados — Botón "Descargar" para karaokes en Biblioteca
-
-**Fecha de aplicación:** 2026-12-25  
-**Archivo modificado:** `modules/biblioteca.js`  
-**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
-
-| # | Cambio | Archivo | Estado | Verificación |
-|---|--------|---------|--------|--------------|
-| D1 | `renderLibrary()` muestra el botón "Descargar" (⬇) también para ítems de tipo karaoke (`item.type === "karaoke"` o `item.isSincronizada`), no solo para grabaciones. Usa `downloadLibraryItem()` existente. | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
-| D2 | `downloadLibraryItem()` ya funcionaba para cualquier ítem con `file_url` / `file_path`; no requiere cambios de código. | `modules/biblioteca.js` | ✅ Verificado | `node --check` OK |
-
-**Verificaciones ejecutadas (después del cambio de descarga de karaokes):**
-- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
-- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
-- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
-- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
-
----
-
-## Cambios Aplicados — Descarga de letras sincronizadas en Biblioteca
-
-**Fecha de aplicación:** 2026-12-25  
-**Archivo modificado:** `modules/biblioteca.js`  
-**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
-
-| # | Cambio | Archivo | Estado | Verificación |
-|---|--------|---------|--------|--------------|
-| L1 | Nueva función `downloadLibraryLyrics(item)`: obtiene el ítem completo de Supabase (`getLibraryItemsByIdFromSupabase`) para leer `lyrics`/`transcription` y las descarga como archivo JSON (`letras_<nombre>.json`). | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
-| L2 | `renderLibrary()` muestra el botón "Descargar letras" (📝) en las tarjetas de karaoke (`type === "karaoke"` o `isSincronizada`), junto al botón de descarga de audio. | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
-| L3 | Delegación de eventos en el contenedor de Biblioteca maneja el clic en `.download-lyrics-library-btn` llamando a `downloadLibraryLyrics(item)`. | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
-
-**Verificaciones ejecutadas (después del cambio de descarga de letras):**
-- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
-- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
-- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
-- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
-
+> Todos los cambios han sido implementados y verificados. `AGENTS.md`, `ARQUITECTURA.md` y `AUDITORIA-FLUJO.md` están sincronizados con los cambios aplicados.

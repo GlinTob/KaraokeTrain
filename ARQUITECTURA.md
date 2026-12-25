@@ -139,14 +139,16 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `fillMissingMidis(words, fallbackMidi)` | Rellena MIDI faltante usando mediana por renglón o global. |
 | `detectWordMidi(audioController, slice, sampleRate)` | Detecta MIDI de una palabra usando frames de 2048 muestras, selección por energía (RMS), y mediana. |
 | `findLineVoicedSpan(monoData, sampleRate, lineStart, lineEnd)` | Encuentra el tramo realmente cantado de una línea usando percentil 90 de RMS. |
-| `retimeWordsToSpan(words, spanStart, spanEnd)` | Reparte tiempos de palabras dentro de un tramo cantado con peso por longitud de texto. |
+| `retimeWordsToSpan(words, spanStart, spanEnd)` | Reparte tiempos de palabras dentro de un tramo cantado con peso por longitud de texto. Todas las palabras, incluida la última, reciben la misma proporción de tiempo (la última ya no absorbe el hueco restante hasta `spanEnd`). |
 
 **Conexiones:** `estudio.js` depende de `biblioteca.js` (datos), `afinador.js` (utilidades musicales), `audio-controller.js` (detectPitch para palabras), y `karaoke.js` (renderizado de letras). Es llamado desde `script.js` para todos sus eventos de botón.
 
 **Prevención de barras largas en el pentagrama (líneas → palabra por palabra):**
-- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), se asignan duraciones mínimas de 0.1 s/palabra en vez de repartir sobre todo el rango de la línea (evita barras de 10-15 s en pasajes sin voz).
+- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), se asignan duraciones mínimas de 0.1 s/palabra en vez de repartir sobre todo el rango de la línea. Llama a `retimeWordsToSpan()` que ahora reparte proporcionalmente sin inflar la última palabra.
+- `retimeWordsToSpan()` → todas las palabras reciben la misma proporción de tiempo basada en longitud de texto; la última palabra ya no absorbe el hueco restante hasta `spanEnd`.
 - `MIN_WORD_GAP = 0.01 s` → separación mínima entre el final de una palabra y el inicio de la siguiente al calcular tiempos (impone 0.01 s de hueco entre palabras; afecta directamente la sincronización, no es solo visual).
-- `estimateWordWindowsFromLine()` → la última palabra de cada línea se topea a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`).
+- `estimateWordWindowsFromLine()` → la última palabra de cada línea se topa a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`).
+- `finishTapSync()` → la última línea no usa `audioDuration` como `endTimeLine`; usa `startTimeLine + avgInterval` (intervalo medio entre taps), igual que las demás líneas.
 - `groupWordsToKaraokeSegments()` → mantiene el tope `MAX_WORD_DURATION = 4.0 s` por palabra y re-valida con `validarYCorregirTiempos()`.
 
 **Auditoría y corrección de problemas no corregibles (`auditarYCorregirKaraokesExistentes()`):**
@@ -176,6 +178,10 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `karaokeRec` — máquina de estados `{ phase: REC_PHASE, token, recorders: {p1, p2} }` con fases `IDLE`, `STARTING`, `RECORDING`, `STOPPING`.
 - `hayTomaActiva()` — retorna `true` si la fase no es `IDLE`.
 - `karaokeSelectedTrackBlob`, `karaokeSelectedTrackName`, `karaokeLoadedItem`, `avatarCache`, `avatarImageCache`, `karaokeStageThemeCache` (caché de tema para no leer localStorage por frame).
+- `_karaokePxPerSecCache` — caché de escala horizontal (px/segundo) entre frames del canvas; se invalida si cambia el ancho o el modo dúo/solista.
+- `_karaokeNotasStaffCache` — caché de posiciones Y de notas naturales del staff por `${pTop}|${pBottom}`.
+- `_karaokeTextoMedidaCache` — caché de `ctx.measureText` por `${texto}|${font}`.
+- `karaokeRec.duoProcessing` — estado de combinación de voces de dúo, unificado en la máquina de estados (antes era variable suelta `karaokeDuoProcessing`).
 - `window.karaokeMediaRecorder` (expuesto globalmente).
 
 **Funciones clave:**
@@ -184,8 +190,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 |---|---|
 | `toggleKaraokeDuoSplitMode()` | Alterna modo dúo split, actualiza botón y hint, reseta historiales de pitch. |
 | `obtenerPaleta(hue)` | Retorna configuración de colores por tema (clasico, moderno, disco, acustico, fiesta, retrowave). Usa `karaokeStageThemeCache`. |
-| `drawKaraokeMonitor(currentTime, currentFreq, currentFreq2)` | Renderiza el canvas del monitor karaoke: pentagrama (notas naturales C2-C6), barras de palabras, rastro de pitch, punto de voz, línea de disparo, letras activas. Salta repintado si `document.hidden` o canvas no visible (P15). Usa `getPentagramTolerance()` una vez por frame. |
-| `drawRegion(...)` | Dibuja una región del pentagrama (solo o dúo): clave de sol, etiquetas de notas, barras de palabras con banda de tolerancia, rastro de pitch, punto actual, línea de disparo. |
+| `calcularVentanaSegundos(trackDuration)` | Devuelve la ventana futura (segundos) mostrada en el pentagrama según la duración de la canción, entre 5 y 12 s (MI-2). |
+| `drawKaraokeMonitor(currentTime, currentFreq, currentFreq2)` | Renderiza el canvas del monitor karaoke: pentagrama, barras de palabras, rastro de pitch, punto de voz, línea de disparo, letras activas. Calcula `pixelsPerSecond` una vez por frame con ventana dinámica y caché entre frames (MI-2, O-1). Salta repintado si `document.hidden` o canvas no visible (P15). Usa `getPentagramTolerance()` una vez por frame. |
+| `drawRegion(..., pixelsPerSecond)` | Dibuja una región del pentagrama (solo o dúo): clave de sol, etiquetas de notas, barras de palabras con banda de tolerancia, rastro de pitch, punto actual, línea de disparo. Recibe `pixelsPerSecond` por parámetro (no lo recalcula). Usa cachés de notas Y y medida de texto (O-2, O-3). |
 | `drawLyricsBar(canvas, ctx, currentTime)` | Dibuja la barra de letra actual y la siguiente en la parte inferior del canvas. |
 | `startKaraokePreviewLoop()` / `stopKaraokePreviewLoop()` | Loop de rAF para repintar el monitor mientras la pista suena (fuera de grabación). |
 | `buildMicConstraints(micId)` | Constraints agnósticos: sin eco, sin supresión de ruido, sin AGC. |
@@ -205,7 +212,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Conexiones:** `karaoke.js` es consumido por `cambiar-tono.js` (`loadKaraokeSong`, `renderKaraokeLyrics`) y por `estudio.js` (render de letras). Expone `window.updateKaraokeHighlight` para `script.js`.
 
 **Prevención de barras largas en el canvas:**
-- `normalizeKaraokeSegments()` → una palabra sin `end` válido usa `start + 0.3 s` en vez de heredar el `segEnd` del segmento padre (evita que una última palabra larga infle las barras de palabras previas del mismo segmento).
+- `normalizeKaraokeSegments()` → una palabra sin `end` válido usa `start + 0.3 s`. Además, toda palabra con `end` válido tiene su duración topeada a `MAX_WORD_DURATION = 4.0 s` (igual que `groupWordsToKaraokeSegments` en Estudio), evitando que una última palabra con `end` desproporcionado cree una barra gigante dejando a las demás sin espacio.
+- `computeTextLineTimings()` (en `karaoke-timings.js`) → para palabras sin tiempo real asigna `MIN_WORD_DURATION = 0.1 s` y `MIN_WORD_GAP = 0.01 s` (mismos valores que Estudio). La última palabra NO se arrastra hasta `lineEnd`; usa `Math.min(cursor + 4.0, lineEnd - MIN_WORD_GAP)`, dejando el resto de la línea en silencio.
+- `drawKaraokeMonitor()` → `pixelsPerSecond` se calcula con `calcularVentanaSegundos(track.duration)` (ventana dinámica 5–12 s en vez de 7 s fija) y se cachea entre frames si el ancho y el modo dúo no cambian (MI-2, O-1).
+- `loadKaraokeSong()` → antes del primer `drawKaraokeMonitor(0, -1, -1)`, ajusta `canvas.width/height` al rect del contenedor para que el primer dibujo no quede aplastado por CSS (MI-4).
+- `mixKaraoke()` → en dúo, espera la combinación P1+P2 mediante `Promise.race` con `setInterval` (máx. 10 s) en vez de polling con `setTimeout` (MI-3).
 
 ---
 
@@ -484,12 +495,12 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.4.1 `modules/karaoke-timings.js` (v=1)
+### 2.4.1 `modules/karaoke-timings.js` (v=2)
 
 **Propósito:** Funciones puras para recalcular tiempos de palabras/líneas de letras sincronizadas (`computeTextLineTimings`).
 
 **Funciones clave:**
-- `computeTextLineTimings(segments, totalDuration)` — reparte duraciones proporcionalmente cuando faltan tiempos reales, preserva `midi` real o `null` (sin inventar Do4), respeta `words[]` con tiempos reales, reparte palabras sin tiempos dentro del renglón, retorna misma referencia si no hay duración válida.
+- `computeTextLineTimings(segments, totalDuration)` — cuando faltan tiempos reales de tap, asigna `MIN_WORD_DURATION = 0.1 s` y `MIN_WORD_GAP = 0.01 s` (mismos valores que Estudio usa en `estimateWordWindowsFromLine` y `validarYCorregirTiempos`) dentro del rango `[lineStart, lineEnd]` de la línea, para evitar barras diminutas en el pentagrama. La última palabra se topa a `cursor + 4.0 s`. Preserva `midi` real o `null` (sin inventar Do4), respeta `words[]` con tiempos reales, reparte palabras sin tiempos dentro del renglón, retorna misma referencia si no hay duración válida.
 
 **Conexiones:** Importado por `karaoke.js` y probado por `scripts/test-audio.mjs`.
 
