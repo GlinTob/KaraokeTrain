@@ -1809,7 +1809,7 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
           problemas.push({
             palabra: w.text || w.word || `(${i + 1})`,
             problema: "duraciín muy corta (no corregible automáticamente)",
-            sugerencia: "Re-sincronizar este tap desde el Estudio (espacio insuficiente para 0.2 s)",
+            sugerencia: "Re-sincronizar este tap desde el Estudio (espacio insuficiente para 0.1 s)",
             noCorregible: true
           });
         }
