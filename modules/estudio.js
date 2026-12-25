@@ -13,19 +13,19 @@ import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName }
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín del navegador (no se destruye en
 // flujos normales de karaoke/estudio) para evitar romper las promesas en
-// vuelo del afinador y otros consumidores. Si en el futuro alg�n m�dulo
+// vuelo del afinador y otros consumidores. Si en el futuro algún módulo
 // necesita workers dedicados, refactorizar a un pool.
 import { getAudioController } from "./audio-controller.js?v=1";
-// FIX #12: import EST�TICO de karaoke.js (misma ruta ?v= que usan script.js,
-// biblioteca y cambiar-tono ⚠️†’ sin doble instancia). Antes se llamaba a
+// FIX #12: import ESTÁTICO de karaoke.js (misma ruta ?v= que usan script.js,
+// biblioteca y cambiar-tono → sin doble instancia). Antes se llamaba a
 // window.renderKaraokeLyrics / window.cargarLetrasEnMonitor con guard
-// "typeof === function": si la pestaña Karaoke nunca se hab�a abierto,
-// karaoke.js no exist�a y la letra "se cargaba" en silencio sin pintarse.
-// O5/T6: se retir� cargarLetrasEnMonitor() (era un no-op).
+// "typeof === function": si la pestaña Karaoke nunca se había abierto,
+// karaoke.js no existía y la letra "se cargaba" en silencio sin pintarse.
+// O5/T6: se retiró cargarLetrasEnMonitor() (era un no-op).
 import { renderKaraokeLyrics } from "./karaoke.js?v=33";
 
 /** 
- * M⚠️“DULO ESTUDIO ✅” Sincronizador de Letras (Tap-Sync), Segmentaciín de Renglones e Inyecciín a Supabase
+ * MÓDULO ESTUDIO ✅” Sincronizador de Letras (Tap-Sync), Segmentaciín de Renglones e Inyecciín a Supabase
  */
 
 // Variables de Control de Estado
@@ -43,9 +43,9 @@ let textLoadSeq = 0;
 const TAP_STORAGE_KEY = "karaokeTrain_tapSync";
 
 // ====================================================================
-// 📝Ÿ—‚️ TAPSYNCMANAGER 📝€” 🎤šnica fuente de verdad y persistencia del tap-sync
-// P17: todo el estado (modo, l�neas, timestamps, �ndice, partes, modo tipo,
-// fuente, texto y token de sesiín) vive SOLO aqu�; se eliminñ el espejo de
+// 🗂️ TAPSYNCMANAGER 📝€” 🎤šnica fuente de verdad y persistencia del tap-sync
+// P17: todo el estado (modo, líneas, timestamps, índice, partes, modo tipo,
+// fuente, texto y token de sesiín) vive SOLO aquí; se eliminñ el espejo de
 // variables globales legacy. Cada mutaciín persiste en localStorage.
 // ====================================================================
 class TapSyncManager {
@@ -80,7 +80,7 @@ class TapSyncManager {
       localStorage.setItem(this.storageKey, JSON.stringify(payload));
       return true;
     } catch (e) {
-      console.warn("�š❌ TapSyncManager: no se pudo guardar en localStorage:", e);
+      console.warn("⚠️ TapSyncManager: no se pudo guardar en localStorage:", e);
       return false;
     }
   }
@@ -103,10 +103,10 @@ class TapSyncManager {
       this.tapSyncSession = Number.isFinite(payload.tapSyncSession) ? payload.tapSyncSession : 0;
       // Restaurar tambiín sesiones ya finalizadas (tapSyncMode=false): tras un
       // fallo al aplicar, los taps deben sobrevivir a una recarga. Antes se
-      // exig�a tapSyncMode && timestamps>0 y la sesiín "conservada" se perd�a.
+      // exigía tapSyncMode && timestamps>0 y la sesiín "conservada" se perdía.
       return this.tapSyncTimestamps.length > 0;
     } catch (e) {
-      console.warn("📝š❌ TapSyncManager: no se pudo cargar desde localStorage:", e);
+      console.warn("⚠️ TapSyncManager: no se pudo cargar desde localStorage:", e);
       return null;
     }
   }
@@ -122,8 +122,8 @@ class TapSyncManager {
     this.tapSyncModeType = "linea";
     this.tapSyncSource = "auto";
     this.tapSyncText = "";
-    // Token MONOT⚠️“NICO: nunca vuelve a 0. Si se reiniciara, una continuaciín
-    // obsoleta de una sesiín anterior (con el mismo nñmero) superar�a el guard
+    // Token MONOTÓNICO: nunca vuelve a 0. Si se reiniciara, una continuaciín
+    // obsoleta de una sesión anterior (con el mismo número) superaría el guard
     // `session !== tapSyncSession` de startTapSync().
     this.tapSyncSession = Number.isFinite(this.tapSyncSession) && this.tapSyncSession > 0
       ? this.tapSyncSession + 1
@@ -133,7 +133,7 @@ class TapSyncManager {
 
   undo() {
     // Se permite deshacer aunque la sesiín ya se haya "finalizado" (mode=false):
-    // el panel de resultado sigue visible y el �ltimo tap debe poder corregirse.
+    // el panel de resultado sigue visible y el último tap debe poder corregirse.
     if (this.tapSyncTimestamps.length === 0) return;
     this.tapSyncTimestamps.pop();
     this.tapSyncParts.pop();
@@ -148,9 +148,9 @@ class TapSyncManager {
   }
 
   validateState() {
-    // No requerimos tapSyncMode === true porque finish() (llamado autom�ticamente
-    // al completar el �ltimo tap en recordTap) lo pone en false. S� exigimos
-    // COBERTURA COMPLETA: aplicar taps a medias dejaba las l�neas sin marcar en
+    // No requerimos tapSyncMode === true porque finish() (llamado automáticamente
+    // al completar el último tap en recordTap) lo pone en false. Sí exigimos
+    // COBERTURA COMPLETA: aplicar taps a medias dejaba las líneas sin marcar en
     // start=0 y se guardaba como karaoke "sincronizado".
     const total = this.tapSyncLines.length;
     const hechos = this.tapSyncTimestamps.length;
@@ -160,7 +160,7 @@ class TapSyncManager {
 
   cancel() {
     this.tapSyncMode = false;
-    // El incremento del token lo hace clearStorage() (monot�nico).
+    // El incremento del token lo hace clearStorage() (monotónico).
     const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
     if (player) {
       try { player.pause(); player.currentTime = 0; } catch (e) {}
@@ -179,7 +179,7 @@ class TapSyncManager {
     this.tapSyncMode = true;
     this.tapSyncSession++;
     // Persistir el nuevo token/estado: sin esto, recargar la página tras
-    // "reanudar" recuperaba el token viejo (o nada) y pod�a colisionar.
+    // "reanudar" recuperaba el token viejo (o nada) y podía colisionar.
     this.saveToStorage();
     updateTapSyncDisplay();
     updateTapSyncEditPanel();
@@ -213,23 +213,23 @@ class TapSyncManager {
 
   recordTap() {
     if (!this.tapSyncMode) return;
-    // Si ya se completaron todas las l�neas, detener la grabación
+    // Si ya se completaron todas las líneas, detener la grabación
     if (this.tapSyncCurrentIndex >= this.tapSyncLines.length) {
       this.finish();
       return;
     }
     const player = getTapPlayer();
-    // B10: sin player o sin src no hay tiempo fiable ⚠️€” registrar un tap con
-    // now = 0 durante la carga de la sesiín met�a taps fantasma al inicio.
+    // B10: sin player o sin src no hay tiempo fiable - registrar un tap con
+    // now = 0 durante la carga de la sesiín metía taps fantasma al inicio.
     if (!player || !player.src) return;
     // M-T4: no aceptar taps con el audio pausado (p. ej. autoplay bloqueado o
-    // pausa manual); el tiempo se congelar�a y los taps siguientes se perder�an
+    // pausa manual); el tiempo se congelaría y los taps siguientes se perderían
     // por el guardia de 50 ms.
     if (player.paused) return;
     const now = player.currentTime;
     if (!Number.isFinite(now) || now < 0) return;
 
-    // Taps monñtonos con intervalo m�nimo: los dobles taps accidentales
+    // Taps monótonos con intervalo mínimo: los dobles taps accidentales
     // generaban palabras de duraciín 0 o solapadas.
     const last = this.tapSyncTimestamps.length ? this.tapSyncTimestamps[this.tapSyncTimestamps.length - 1] : -1;
     const dur = Number(player.duration);
@@ -241,12 +241,12 @@ class TapSyncManager {
     this.tapSyncCurrentIndex = this.tapSyncTimestamps.length;
 
     console.log(
-      "📝ŸŽ📝 [estudio.js] TAP REGISTRADO -> L�nea " + (this.tapSyncCurrentIndex) + ": \"" + (this.tapSyncLines[this.tapSyncCurrentIndex - 1] || "") + "\" a los " + now.toFixed(2) + "s [" + this.currentTapPart + "]"
+      "🎵 [estudio.js] TAP REGISTRADO -> Línea " + (this.tapSyncCurrentIndex) + ": \"" + (this.tapSyncLines[this.tapSyncCurrentIndex - 1] || "") + "\" a los " + now.toFixed(2) + "s [" + this.currentTapPart + "]"
     );
 
     updateTapSyncEditPanel();
 
-    // Si se completaron todas las l�neas, detener autom�ticamente
+    // Si se completaron todas las líneas, detener automáticamente
     // (finish() persiste el estado con tapSyncMode=false).
     if (this.tapSyncCurrentIndex >= this.tapSyncLines.length) {
       this.finish();
@@ -264,7 +264,7 @@ class TapSyncManager {
       currentLineEl.textContent = this.tapSyncLines[this.tapSyncCurrentIndex];
     }
     if (progressEl) {
-      const tipoUnidad = (this.tapSyncModeType === "palabra") ? "palabras" : "l�neas";
+      const tipoUnidad = (this.tapSyncModeType === "palabra") ? "palabras" : "líneas";
       progressEl.textContent = this.tapSyncCurrentIndex + " / " + this.tapSyncLines.length + " " + tipoUnidad;
     }
     if (this.autoScrollEnabled) {
@@ -285,7 +285,7 @@ class TapSyncManager {
     this.tapSyncMode = false;
     this.saveToStorage();
 
-    // Limpiar UI y detener audio cuando se terminan las l�neas
+    // Limpiar UI y detener audio cuando se terminan las líneas
     const player = window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
     if (player) {
       try { player.pause(); } catch (e) {}
@@ -318,7 +318,7 @@ class TapSyncManager {
 
 const tapSyncManager = new TapSyncManager();
 
-// P17: sincronización entre pestañas v�a evento `storage`. Solo se aplica si
+// P17: sincronización entre pestañas vía evento `storage`. Solo se aplica si
 // esta pestaña no tiene taps en curso ni un aplicado en marcha, para no pisar
 // una sesiín activa.
 function handleTapSyncStorageChange(e) {
@@ -327,7 +327,7 @@ function handleTapSyncStorageChange(e) {
   if (e.newValue) {
     tapSyncManager.loadFromStorage();
   } else {
-    // Otra pestaña borr� la clave: resetear en memoria sin tocar el audio.
+    // Otra pestaña borró la clave: resetear en memoria sin tocar el audio.
     tapSyncManager.clearStorage();
   }
   updateTapSyncDisplay();
@@ -361,19 +361,19 @@ function limpiarTapSyncSessionStorage() {
     window.activeTapPlayer = null;
     updateTapSyncEditPanel();
   } catch (e) {
-    console.warn("📝š❌ No se pudo limpiar tap-sync:", e);
+    console.warn("⚠️ No se pudo limpiar tap-sync:", e);
   }
 }
 
-// Deshace el �ltimo tap registrado (Backspace o flecha izquierda).
+// Deshace el último tap registrado (Backspace o flecha izquierda).
 // undo() actualiza la UI y persiste el cambio en localStorage.
 export function deshacerUltimoTap() {
   tapSyncManager.undo();
 }
 
 // Muestra el panel de ediciín manual cuando hay taps registrados, tambiín con
-// la sesiín ya finalizada (antes el input viv�a dentro de #tapSyncActive, que
-// se oculta al completar los taps, y era imposible corregir el �ltimo).
+// la sesiín ya finalizada (antes el input vivía dentro de #tapSyncActive, que
+// se oculta al completar los taps, y era imposible corregir el último).
 function getTapPlayer() {
   return window.activeTapPlayer || $("selectedVoicePlayer") || $("player");
 }
@@ -389,7 +389,7 @@ function updateTapSyncEditPanel() {
 export function refreshStudioChecklist() {
   const set = (id, ok, label) => {
     const el = $(id);
-    if (el) el.textContent = `${ok ? "✅" : "⏳"} ${label}`;
+    if (el) el.textContent = `${ok ? "✅" : "⬜"} ${label}`;
   };
   set("checkPista", !!studioTrackId, "Pista cargada");
   set("checkVoz", !!selectedVoiceId, "Voz cargada");
@@ -397,8 +397,8 @@ export function refreshStudioChecklist() {
 }
 
 // E4: repoblar TODOS los selects de la pestaña Estudio (pistas / voces /
-// letras) tras borrar o convertir un �tem. Cada entrada a la tab ya llama a esta
-// funciín (script.js), as� que aquú NO se repueblan en initEstudio (evita fetches
+// letras) tras borrar o convertir un ítem. Cada entrada a la tab ya llama a esta
+// funciín (script.js), así que aquú NO se repueblan en initEstudio (evita fetches
 // dobles). Se hace en paralelo con Promise.allSettled: un fallo de un tipo no debe
 // bloquear los otros dos.
 export async function refreshStudioSelectors() {
@@ -411,17 +411,17 @@ export async function refreshStudioSelectors() {
     .map((r, i) => (r.status === "rejected" ? { i, err: r.reason } : null))
     .filter(Boolean);
   if (fallos.length) {
-    console.warn("❌❌ No se pudieron refrescar algunos selectores de Estudio:", fallos.map(f => f.err));
+    console.warn("⚠️ No se pudieron refrescar algunos selectores de Estudio:", fallos.map(f => f.err));
   }
 }
 
 export function initEstudio() {
-  console.log("✅Žš️ [estudio.js] Inicializado con �xito");
+  console.log("🎚️ [estudio.js] Inicializado con éxito");
   attachTapSyncStorageListener();
   refreshStudioChecklist();
 
   // FIX: los clics de loadStudioTrackBtn / loadSelectedVoiceBtn /
-  // loadSelectedTextBtn los registra ⚠️šNICAMENTE script.js en DOMContentLoaded.
+  // loadSelectedTextBtn los registra ÚNICAMENTE script.js en DOMContentLoaded.
   // Aquú se duplicaban (safeAdd no deduplica) y cada clic ejecutaba la carga
   // DOS veces en paralelo: doble descarga y revokeObjectURL prematuro.
   //safeAdd("studioTrackFile", "change", cargarAudioEstudio); 
@@ -432,7 +432,7 @@ export function initEstudio() {
 }
 
 // P11: limpieza al salir de la pestaña Estudio sin cancelar la sesiín de taps
-// (cancelTapSync borrar�a el progreso). Invalida cargas en vuelo, pausa los
+// (cancelTapSync borraría el progreso). Invalida cargas en vuelo, pausa los
 // reproductores del Estudio y suelta el listener de teclado; el estado de
 // TapSyncManager se conserva para reattachTapKeys() al volver.
 export function destroyEstudio() {
@@ -492,7 +492,7 @@ function getMediaErrorDesc(code) {
 } 
 
 // ==========================================
-// 🔊ŸŽ⏳PROCESAMIENTO Y CARGA DE PISTAS BASE
+// 🎵 PROCESAMIENTO Y CARGA DE PISTAS BASE
 // ========================================== 
 
 export async function loadTrackOptionsInStudio() {
@@ -541,28 +541,28 @@ export async function loadSelectedTrackFromLibraryStudio() {
     return;
   }
 
-  // FIX #13: token de secuencia (mismo patr�n que karaokeLoadSeq en
-  // karaoke.js). Sin �l, doble clic o red lenta hac�a que la respuesta M�S
-  // VIEJA pisara el estado al final (gana el �ltimo fetch, no el �ltimo clic).
+  // FIX #13: token de secuencia (mismo patrón que karaokeLoadSeq en
+  // karaoke.js). Sin él, doble clic o red lenta hacía que la respuesta MáS
+  // VIEJA pisara el estado al final (gana el último fetch, no el último clic).
   const mySeq = ++trackLoadSeq;
 
   try {
     const item = await getLibraryItemsByIdFromSupabase(selectedId);
     if (mySeq !== trackLoadSeq) return;
     if (!item) {
-      toast("📁⚠️ No se encontró la pista", "warn");
+      toast("⚠️ No se encontró la pista", "warn");
       return;
     }
 
-    // B12: se eliminñ studioTrackFileName (se escrib�a y nunca se leéa).
+    // B12: se eliminñ studioTrackFileName (se escribía y nunca se leéa).
     // P4: studioTrackId NO se asigna aquú. Si otra carga invalida esta
-    // (trackLoadSeq), estos returns tempranos dejar�an la identidad apuntando
-    // a una pista que nunca lleg� a cargarse. Se confirma junto al blob en el
+    // (trackLoadSeq), estos returns tempranos dejarían la identidad apuntando
+    // a una pista que nunca llegó a cargarse. Se confirma junto al blob en el
     // punto de commit, cuando la carga ya es definitivamente la vigente.
     const urlOrBlob = item.file_url || item.audioBlob;
 
     if (typeof urlOrBlob === 'string') {
-      // Descarga ✅NICA: el blob alimenta al reproductor (object URL) y queda
+      // Descarga ÚNICA: el blob alimenta al reproductor (object URL) y queda
       // guardado para el anñlisis de pitch. Antes se descargaba dos veces
       // (stream del player + fetch del blob).
       let urlConCacheBuster = urlOrBlob;
@@ -576,7 +576,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
           : `${urlOrBlob}?_cb=${Date.now()}`;
       }
 
-      console.log("⚠️Ÿ“✅Descargando binario con bypass de cach�:", urlConCacheBuster);
+      console.log("📡 Descargando binario con bypass de caché:", urlConCacheBuster);
 
       const response = await fetch(urlConCacheBuster);
       if (mySeq !== trackLoadSeq) return;
@@ -588,7 +588,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
       studioTrackBlob = blobDescargado;
       studioTrackId = item.id;
       // FIX #26: revocar SIEMPRE la URL anterior antes de crear la nueva
-      // (antes la rama Blob pisaba dataset.blobUrl sin revocar 🔊†’ fuga).
+      // (antes la rama Blob pisaba dataset.blobUrl sin revocar → fuga).
       if (player.dataset.blobUrl) {
         try { URL.revokeObjectURL(player.dataset.blobUrl); } catch (e) {}
       }
@@ -607,7 +607,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
       throw new Error("Formato de archivo no válido");
     }
 
-    status.innerHTML = `❌Ž⏳<strong>Estado:</strong> pista cargada desde Biblioteca (<span style="color:#22c55e;">${escapeHTML(item.name)}</span>)`;
+    status.innerHTML = `🎵 <strong>Estado:</strong> pista cargada desde Biblioteca (<span style="color:#22c55e;">${escapeHTML(item.name)}</span>)`;
     // Checklist solo con blob verificado (antes marcaba con solo el id).
     refreshStudioChecklist();
 
@@ -618,7 +618,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
     studioTrackId = null;
     studioTrackBlob = null;
     // B7: sin limpiar el <audio>, seguúa reproduciendo el archivo ANTERIOR y
-    // el status dec�a "cargada" mientras el estado real era null (el anñlisis
+    // el status decía "cargada" mientras el estado real era null (el anñlisis
     // de pitch terminaba usando un audio distinto del que mostraba la UI).
     if (player.dataset.blobUrl) {
       try { URL.revokeObjectURL(player.dataset.blobUrl); } catch (e) {}
@@ -626,14 +626,14 @@ export async function loadSelectedTrackFromLibraryStudio() {
     }
     player.removeAttribute("src");
     try { player.load(); } catch (e) {}
-    if (status) status.textContent = "Estado: 🔊š❌ error al cargar la pista";
+    if (status) status.textContent = "Estado: ❌ error al cargar la pista";
     refreshStudioChecklist();
     toast("❌ No se pudo cargar la pista seleccionada: " + error.message, "error");
   }
 }
 
 // ==========================================
-// ❌Ž™️ GESTI📝“N Y DESPLIEGUE DE VOCES / LETRAS
+// 🎙️ GESTIÓN Y DESPLIEGUE DE VOCES / LETRAS
 // ==========================================
 export async function loadVoiceOptionsInStudio() {
   const select = $("voiceLibrarySelect");
@@ -645,8 +645,8 @@ export async function loadVoiceOptionsInStudio() {
     //const grabaciones = await getLibraryItemsByTypeFromSupabase("grabacion");
     const merged = [...voces];
 
-    console.log(`🎤Ÿ”🎤 Buscando 'voz': se encontraron ${voces.length} coincidencias.`);
-    //console.log(`🎤Ÿ”🎤 Buscando 'grabacion': se encontraron ${grabaciones.length} coincidencias.`);
+    console.log(`🔍 Buscando 'voz': se encontraron ${voces.length} coincidencias.`);
+    //console.log(`🔍 Buscando 'grabacion': se encontraron ${grabaciones.length} coincidencias.`);
 
     if (!merged.length) {
       const option = document.createElement("option");
@@ -680,7 +680,7 @@ export async function loadSelectedVoiceFromLibrary() {
 
   const selectedId = select.value;
   if (!selectedId) {
-    toast("🎤👤 Selecciona un archivo de voz", "warn");
+    toast("⚠️ Selecciona un archivo de voz", "warn");
     return;
   }
 
@@ -690,7 +690,7 @@ export async function loadSelectedVoiceFromLibrary() {
     const item = await getLibraryItemsByIdFromSupabase(selectedId);
     if (mySeq !== voiceLoadSeq) return;
     if (!item) {
-      toast("📁⚠️ No se encontró el archivo de voz", "warn");
+      toast("⚠️ No se encontró el archivo de voz", "warn");
       return;
     }
 
@@ -699,7 +699,7 @@ export async function loadSelectedVoiceFromLibrary() {
     selectedVoiceId = item.id;
 
     if (typeof urlOrBlob === 'string') {
-      // E6: si antes hab�a un blob: URL activo, revocarla antes de cambiar a string.
+      // E6: si antes había un blob: URL activo, revocarla antes de cambiar a string.
       if (player.dataset.blobUrl) {
         try { URL.revokeObjectURL(player.dataset.blobUrl); } catch (e) {}
         player.dataset.blobUrl = "";
@@ -713,7 +713,7 @@ export async function loadSelectedVoiceFromLibrary() {
       player.src = urlConCacheBuster;
     } else if (urlOrBlob instanceof Blob) {
       selectedVoiceBlob = urlOrBlob;
-      // FIX #26: revocar la URL de blob anterior si exist�a (evita fuga).
+      // FIX #26: revocar la URL de blob anterior si existía (evita fuga).
       if (player.dataset.blobUrl) {
         try { URL.revokeObjectURL(player.dataset.blobUrl); } catch (e) {}
       }
@@ -739,15 +739,15 @@ export async function loadSelectedVoiceFromLibrary() {
     selectedVoiceId = null;
     selectedVoiceBlob = null;
     // B7: el <audio> y el status quedaban apuntando a la voz ANTERIOR
-    // ("voz seleccionada -> X") mientras el estado real era null 🎤†’ el usuario
-    // tapeaba sobre un audio distinto del que la UI dec�a.
+    // ("voz seleccionada -> X") mientras el estado real era null [] el usuario
+    // tapeaba sobre un audio distinto del que la UI decía.
     if (player.dataset.blobUrl) {
       try { URL.revokeObjectURL(player.dataset.blobUrl); } catch (e) {}
       delete player.dataset.blobUrl;
     }
     player.removeAttribute("src");
     try { player.load(); } catch (e) {}
-    if (status) status.textContent = "Estado: 🔊š❌ error al cargar la voz";
+    if (status) status.textContent = "Estado: ❌ error al cargar la voz";
     refreshStudioChecklist();
     toast("❌ No se pudo cargar el archivo de voz seleccionado", "error");
   }
@@ -759,7 +759,7 @@ export async function loadTextOptionsInStudio() {
     $("textLibrarySelect");
 
   if (!select) {
-    console.warn("�š⚠️️ No se encontr� el selector de letras en Estudio.");
+    console.warn("⚠️️ No se encontró el selector de letras en Estudio.");
     return;
   }
 
@@ -775,7 +775,7 @@ export async function loadTextOptionsInStudio() {
     // Con el cache completo ya cargado, esta llamada se resuelve en memoria.
     const textItems = await getLibraryItemsByTypeFromSupabase("texto");
 
-    console.log(`📁Ÿ”📁 Buscando letras en Estudio: se encontraron ${textItems.length} coincidencias.`);
+    console.log(`🔍 Buscando letras en Estudio: se encontraron ${textItems.length} coincidencias.`);
 
     if (!textItems.length) {
       const option = document.createElement("option");
@@ -792,14 +792,14 @@ export async function loadTextOptionsInStudio() {
       select.appendChild(option);
     });
 
-    console.log("�ŸŽ⏳Opciones de letras cargadas correctamente en Estudio.");
+    console.log("🎨 Opciones de letras cargadas correctamente en Estudio.");
   } catch (e) {
     console.error("❌ Error al rellenar el menñ de letras:", e);
   }
 }
 
 /**
- * 2. CARGAR LA LETRA SELECCIONADA EN EL MONITOR (Se ejecuta al pulsar el bot�n rosa)
+ * 2. CARGAR LA LETRA SELECCIONADA EN EL MONITOR (Se ejecuta al pulsar el botón rosa)
  */
 export async function loadSelectedTextFromLibrary() {
   const select = $("textLibrarySelect");
@@ -810,7 +810,7 @@ export async function loadSelectedTextFromLibrary() {
 
   const selectedId = select.value;
   if (!selectedId) {
-    toast("✅ Selecciona una letra de la lista primero.", "warn");
+    toast("⚠️ Selecciona una letra de la lista primero.", "warn");
     return;
   }
 
@@ -820,7 +820,7 @@ export async function loadSelectedTextFromLibrary() {
     const item = await getLibraryItemsByIdFromSupabase(selectedId);
     if (mySeq !== textLoadSeq) return;
     if (!item) {
-      toast("📁⚠️ No se encontró la letra en la base de datos.", "warn");
+      toast("⚠️ No se encontró la letra en la base de datos.", "warn");
       return;
     }
 
@@ -833,10 +833,10 @@ export async function loadSelectedTextFromLibrary() {
       renderKaraokeLyrics(textSegments);
 
       if (savedText.trim()) {
-        // Preferir el texto original: conserva exactamente los saltos de l�nea
-        // con los que el usuario har� los taps. Reconstruir desde item.lyrics
-        // perd�a las l�neas en blanco y, si faltaba `renglon`, unña toda la
-        // letra en un solo rengl�n.
+        // Preferir el texto original: conserva exactamente los saltos de línea
+        // con los que el usuario hará los taps. Reconstruir desde item.lyrics
+        // perdía las líneas en blanco y, si faltaba `renglon`, unña toda la
+        // letra en un solo renglón.
         textInput.value = savedText;
       } else {
         // Compatibilidad con letras antiguas: aceptar tanto lista plana de
@@ -875,7 +875,7 @@ export async function loadSelectedTextFromLibrary() {
         textInput.value = textoFormateadoParaPantalla;
       }
 
-      status.innerHTML = `⏳“„ <strong>Estado:</strong> Letra cargada respetando tus l�neas de estrofa original ⏳💾`;
+      status.innerHTML = `📄 <strong>Estado:</strong> Letra cargada respetando tus líneas de estrofa original ⚡`;
     } else if (savedText) {
       textInput.value = savedText;
       // Actualizar textSegments para que el monitor refleje el texto plano.
@@ -884,7 +884,7 @@ export async function loadSelectedTextFromLibrary() {
       if (flatSegments.length > 0) {
         renderKaraokeLyrics(flatSegments);
       }
-      status.innerHTML = `⏳“„ <strong>Estado:</strong> Letra plana cargada en el monitor ⏳`;
+      status.innerHTML = `📄 <strong>Estado:</strong> Letra plana cargada en el monitor ⚡`;
     } else {
       textSegments = [];
       textInput.value = "";
@@ -901,7 +901,7 @@ export async function loadSelectedTextFromLibrary() {
 }
 
 // ==========================================
-// ❌“🎤 MONITOR Y EDICI🎤“N MANUAL DE LETRAS
+// 📝 MONITOR Y EDICIÓN MANUAL DE LETRAS
 // ==========================================
 
 export async function applyCorrectedLyrics() {
@@ -929,7 +929,7 @@ export async function applyCorrectedLyrics() {
 
   try {
     const item = await getLibraryItemsByIdFromSupabase(currentId);
-    if (!item) throw new Error("No se encontr� el �tem en la base de datos");
+    if (!item) throw new Error("No se encontró el ítem en la base de datos");
 
     // Procesamos siempre como segmentaciín manual de texto plano para crear los renglones limpios
     const finalSegments = segmentarTextoPlano(correctedText);
@@ -949,7 +949,7 @@ export async function applyCorrectedLyrics() {
     if (text) text.value = textoFormateado;
     if (lyricsText) lyricsText.value = textoFormateado;
 
-    // Guardar �nicamente la estructura limpia en Supabase
+    // Guardar únicamente la estructura limpia en Supabase
     await updateLibraryItemsFromSupabase(currentId, {
       name: item.name,
       textoPlano: correctedText,
@@ -957,8 +957,8 @@ export async function applyCorrectedLyrics() {
       isSincronizada: false
     });
 
-    if (status) status.textContent = "Estado: letra corregida aplicada y guardada ✅…";
-    toast("❌… Cambios aplicados y guardados correctamente.", "ok");
+    if (status) status.textContent = "Estado: letra corregida aplicada y guardada ✅";
+    toast("✅ Cambios aplicados y guardados correctamente.", "ok");
   } catch (error) {
     console.error("Error al aplicar la letra corregida:", error);
     if (status) status.textContent = "Estado: Error al guardar las correcciones";
@@ -970,7 +970,7 @@ export function segmentarTextoPlano(texto) {
   if (!texto || texto.trim() === "") return [];
 
   // Normalizar SOLO los espacios horizontales (incluye NBSP y tabulaciones),
-  // sin tocar los saltos de l�nea. Antes se usaba split(" "), as� que una
+  // sin tocar los saltos de línea. Antes se usaba split(" "), así que una
   // palabra separada por NBSP quedaba pegada a la anterior (dos palabras en
   // una sola barra).
   const textoLimpio = texto.replace(/[^\S\r\n]+/g, ' ').trim();
