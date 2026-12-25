@@ -1014,7 +1014,7 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
 
   if (!safeWords.length) return [];
 
-  const MIN_WORD_DURATION = 0.2;
+  const MIN_WORD_DURATION = 0.1;
   const MIN_WORD_GAP = 0.05;
 
   // Si las palabras ya tienen start/end válidos (p. ej. al convertir karaokes
@@ -1729,7 +1729,7 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
   // porque el paso 8 (gap) puede crear solapamientos nuevos (paso 5/6), y el
   // paso 7 (duraciín mínima) puede dejar duraciones cortas si está limitado
   // por el start de la palabra siguiente.
-  const MIN_WORD_DURATION = 0.2;
+  const MIN_WORD_DURATION = 0.1;
   const MIN_WORD_GAP = 0.05;
   let cambios = true;
   let iteraciones = 0;
