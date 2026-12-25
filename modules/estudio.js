@@ -1053,14 +1053,12 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
     // Cada palabra: duración mínima. La última no se arrastra hasta
     // lineEndTime (evita barras enormes cuando el último tap está al
     // principio y el audio es largo).
-    const MAX_LAST_WORD_DURATION = 4.0;
+    // Todas las palabras de la línea reciben la misma duración mínima.
+    // La última palabra NO recibe un trato especial que le asigne todo el
+    // tiempo restante de la línea (eso crearía barras desproporcionadas en
+    // cada última palabra de cada línea). El resto de la línea queda en
+    // silencio si sobra tiempo.
     let end = cursor + MIN_WORD_DURATION;
-    if (index === n - 1) {
-      // La última palabra no se estira hasta lineEndTime: eso crearía una
-      // barra desproporcionada en el pentagrama. Se topa a cursor + 4.0 s y,
-      // si no cabe, se recorta al hueco disponible antes de lineEndTime.
-      end = Math.min(cursor + MAX_LAST_WORD_DURATION, lineEndTime - MIN_WORD_GAP);
-    }
 
     // Si no cabe la duraciín mínima + gap con la siguiente, recortar
     if (index < n - 1 && end > lineEndTime - MIN_WORD_GAP) {
@@ -1566,12 +1564,6 @@ function groupWordsToKaraokeSegments(words) {
       return sa - sb;
     });
 
-    // Tope de duraciín máxima por palabra: evita que una palabra mal analizada
-    // (p. ej. límites RMS fallidos al convertir karaoke viejo) cree una barra
-    // gigante en el pentagrama. 4 s deja pasar notas sostenidas legítimas
-    // (antes 2 s las recortaba y se guardaban mal).
-    const MAX_WORD_DURATION = 4.0;
-
     const normalizedWords = ordered.map((w, idx) => {
       const start = Number(w.start ?? w.startTime ?? 0);
       // Respeta el end original si existe. Si no existe, usa una duraciín fija
@@ -1581,13 +1573,10 @@ function groupWordsToKaraokeSegments(words) {
         w.end ?? (start + 0.3)
       );
       // Saneamiento: asegurar end > start para evitar barras con duraciín negativa
+      // o cero. No hay tope máximo: si los tiempos vienen de taps reales,
+      // una nota sostenida de 3 s debe pintar una barra de 3 s.
       if (!Number.isFinite(end) || end <= start) {
         end = start + 0.3;
-      }
-      // Tope de duraciín máxima: si el end está muy lejos del start (más de 2 s),
-      // recortar para no crear barras gigantes en el pentagrama.
-      if (end - start > MAX_WORD_DURATION) {
-        end = start + MAX_WORD_DURATION;
       }
 
       return {
