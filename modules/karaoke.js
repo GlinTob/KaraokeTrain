@@ -2786,6 +2786,7 @@ function normalizeKaraokeSegments(rawSegments = []) {
     // palabras para que se dibujen barras palabra por palabra en el pentagrama.
     let words;
     if (rawWords.length > 0) {
+      const MAX_WORD_DURATION = 4.0; // tope igual al de Estudio (groupWordsToKaraokeSegments)
       words = rawWords.map((w, wordIndex) => {
         // PRIORIDAD: usar start/end reales de la palabra si existen. Si no hay
         // tiempo real, heredar el rango del segmento padre para que la palabra
@@ -2796,9 +2797,15 @@ function normalizeKaraokeSegments(rawSegments = []) {
         const start = Number.isFinite(w.start)
           ? w.start
           : (Number.isFinite(w.startTime) ? w.startTime : (segStart !== null ? segStart : null));
-        const end = Number.isFinite(w.end) && w.end > (start ?? 0)
+        let end = Number.isFinite(w.end) && w.end > (start ?? 0)
           ? w.end
           : (start !== null ? start + 0.3 : null);
+        // Tope de duración máxima: evita que una palabra mal analizada (p. ej.
+        // la última de una línea que hereda el end del segmento entero) cree
+        // una barra gigante en el pentagrama dejando a las demás sin espacio.
+        if (Number.isFinite(start) && Number.isFinite(end) && end - start > MAX_WORD_DURATION) {
+          end = start + MAX_WORD_DURATION;
+        }
 
         return {
           word: w.word || w.text || "",
