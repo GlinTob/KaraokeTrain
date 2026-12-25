@@ -42,7 +42,9 @@ export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cance
     overlay.className = "confirm-overlay";
     overlay.innerHTML = `
       <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="${msgId}">
-        <p class="confirm-msg" id="${msgId}"></p>
+        <div class="confirm-msg-wrap" style="max-height: 300px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 10px; background: rgba(0,0,0,0.25); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; line-height: 1.45;">
+          <p class="confirm-msg" id="${msgId}" style="margin: 0;"></p>
+        </div>
         <div class="confirm-actions">
           <button type="button" class="confirm-cancel"></button>
           <button type="button" class="confirm-ok"></button>
