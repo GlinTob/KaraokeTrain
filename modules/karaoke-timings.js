@@ -90,11 +90,12 @@ export function computeTextLineTimings(segments, totalDuration) {
         }
 
         // Sin tiempo real: asignar duraciín mínima dentro del segmento.
-        // La última palabra no se arrastra hasta lineEnd: se topea a
-        // MAX_LAST_WORD_DURATION para evitar barras gigantes.
+        // La última palabra NO se arrastra hasta lineEnd: usaría una barra
+        // desproporcionada. En su lugar, usa duraciín mínima con tope 4.0 s,
+        // dejando el resto de la línea en silencio.
         let end = cursor + MIN_WORD_DURATION;
         if (index === n - 1) {
-          end = Math.min(lineEnd, cursor + 4.0);
+          end = Math.min(cursor + 4.0, lineEnd - MIN_WORD_GAP);
         } else if (end > lineEnd - MIN_WORD_GAP) {
           end = lineEnd - MIN_WORD_GAP;
         }
