@@ -265,3 +265,22 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 - `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
 - `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
 
+---
+
+## Cambios Aplicados — Botón "Descargar" para karaokes en Biblioteca
+
+**Fecha de aplicación:** 2026-12-25  
+**Archivo modificado:** `modules/biblioteca.js`  
+**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
+
+| # | Cambio | Archivo | Estado | Verificación |
+|---|--------|---------|--------|--------------|
+| D1 | `renderLibrary()` muestra el botón "Descargar" (⬇) también para ítems de tipo karaoke (`item.type === "karaoke"` o `item.isSincronizada`), no solo para grabaciones. Usa `downloadLibraryItem()` existente. | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
+| D2 | `downloadLibraryItem()` ya funcionaba para cualquier ítem con `file_url` / `file_path`; no requiere cambios de código. | `modules/biblioteca.js` | ✅ Verificado | `node --check` OK |
+
+**Verificaciones ejecutadas (después del cambio de descarga de karaokes):**
+- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
+- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
+- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
+- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
+
