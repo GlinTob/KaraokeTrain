@@ -1050,8 +1050,14 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
   return safeWords.map((w, index) => {
     const txt = (w.text || w.word || "").trim();
 
-    // 📝šltima palabra: se lleva todo lo que resta hasta lineEndTime
-    let end = index === n - 1 ? lineEndTime : cursor + MIN_WORD_DURATION;
+    // Cada palabra: duración mínima. La última no se arrastra hasta
+    // lineEndTime (evita barras enormes cuando el último tap está al
+    // principio y el audio es largo).
+    const MAX_LAST_WORD_DURATION = 4.0;
+    let end = cursor + MIN_WORD_DURATION;
+    if (index === n - 1) {
+      end = Math.min(lineEndTime, cursor + MAX_LAST_WORD_DURATION);
+    }
 
     // Si no cabe la duraciín m�nima + gap con la siguiente, recortar
     if (index < n - 1 && end > lineEndTime - MIN_WORD_GAP) {
@@ -1439,7 +1445,19 @@ function retimeLinesToVoicedSpan(timedWords, monoData, sampleRate) {
     // del tramo original en vez de saltarse el rengl�n (evitar barras
     // amontonadas en t=0 o sin sincronña real).
     if (!span) {
-      retimeWordsToSpan(words, lineStart, lineEnd);
+      // Sin voz detectable: no repartir sobre todo el rango de la línea
+      // (crearía barras gigantes en pasajes de instrumental/silencio).
+      // Usar duraciones mínimas en su lugar.
+      const minDuration = 0.2;
+      const minGap = 0.05;
+      let cursor = lineStart;
+      words.forEach((w) => {
+        const end = Math.min(lineEnd, cursor + minDuration);
+        w.start = cursor;
+        w.startTime = cursor;
+        w.end = end > cursor ? end : cursor + minDuration;
+        cursor = end + minGap;
+      });
       continue;
     }
 

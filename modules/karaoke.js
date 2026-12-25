@@ -2740,7 +2740,7 @@ function normalizeKaraokeSegments(rawSegments = []) {
           : (Number.isFinite(w.startTime) ? w.startTime : (segStart !== null ? segStart : null));
         const end = Number.isFinite(w.end) && w.end > (start ?? 0)
           ? w.end
-          : (segEnd !== null && segEnd > (start ?? 0) ? segEnd : (start !== null ? start + 0.3 : null));
+          : (start !== null ? start + 0.3 : null);
 
         return {
           word: w.word || w.text || "",
