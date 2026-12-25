@@ -284,3 +284,23 @@ Orden seguro, del más crítico al más simple, probando uno por uno:
 - `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
 - `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
 
+---
+
+## Cambios Aplicados — Descarga de letras sincronizadas en Biblioteca
+
+**Fecha de aplicación:** 2026-12-25  
+**Archivo modificado:** `modules/biblioteca.js`  
+**Ningún archivo de worklet, phase vocoder o mapa `?v=` fue alterado.**
+
+| # | Cambio | Archivo | Estado | Verificación |
+|---|--------|---------|--------|--------------|
+| L1 | Nueva función `downloadLibraryLyrics(item)`: obtiene el ítem completo de Supabase (`getLibraryItemsByIdFromSupabase`) para leer `lyrics`/`transcription` y las descarga como archivo JSON (`letras_<nombre>.json`). | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
+| L2 | `renderLibrary()` muestra el botón "Descargar letras" (📝) en las tarjetas de karaoke (`type === "karaoke"` o `isSincronizada`), junto al botón de descarga de audio. | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
+| L3 | Delegación de eventos en el contenedor de Biblioteca maneja el clic en `.download-lyrics-library-btn` llamando a `downloadLibraryLyrics(item)`. | `modules/biblioteca.js` | ✅ Aplicado | `node --check` OK |
+
+**Verificaciones ejecutadas (después del cambio de descarga de letras):**
+- `node scripts/check-syntax.cjs` → ✅ 19 archivos JS, sin errores de sintaxis
+- `node scripts/check-versions.cjs` → ✅ 96 referencias, 20 módulos versionados, mapas coherentes
+- `node scripts/pitch-harness.cjs` → ✅ pitch-shifter y vocal-gate DSP OK
+- `node scripts/test-audio.mjs` → ✅ 24 pasados, 0 fallidos
+

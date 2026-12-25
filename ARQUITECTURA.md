@@ -239,7 +239,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `deleteLibraryItemsFromSupabase(id)` | Borra registro en Supabase primero, luego binario en R2 (si no hay compartido). Si falla R2, el registro ya se fue. |
 | `saveLibraryItemToSupabase({name, type, blob, ...})` | Sube a R2 vía `CloudflareStorage`, inserta en Supabase, compensa borrando R2 si falla el insert. |
 | `saveToLibrary(blob, options)` | Contrato explícito `{ok, item, error}`, usado por mezcla de karaoke. |
-| `renderLibrary(filter)` | Renderiza tarjetas con delegación de eventos (único listener en el contenedor), filtro por carpeta, buscador local, contador, botones "Cantar" para karaokes sincronizados y botón "Descargar" (⬇) para ítems con audio: grabaciones y karaokes (`type === "karaoke"` o `isSincronizada`). |
+| `renderLibrary(filter)` | Renderiza tarjetas con delegación de eventos (único listener en el contenedor), filtro por carpeta, buscador local, contador, botones "Cantar" para karaokes sincronizados, botón "Descargar" (⬇) para ítems con audio (grabaciones y karaokes) y botón "Descargar letras" (📝) para karaokes con letras sincronizadas. |
 | `asignarEventosBiblioteca(filter)` | Asigna handlers de eliminación con `confirmDialog` (no bloqueante). |
 | `deleteLibraryItem(id, filter)` | Borra un ítem y re-renderiza. |
 | `playLibraryItem(item)` | Reproduce audio de un ítem (uno a la vez), maneja errores por identidad. |
@@ -247,6 +247,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `cancelPendingSearch()` | Cancela debounce del buscador al cambiar de pestaña. |
 | `pauseLibraryAudio()` / `stopLibraryAudio()` | Pausa/detiene el audio de Biblioteca. |
 | `downloadLibraryItem(item)` | Descarga audio de un ítem (grabaciones y karaokes: `type === "karaoke"` o `isSincronizada`). Usa `file_url` / `file_path` para construir el enlace de descarga. |
+| `downloadLibraryLyrics(item)` | Descarga las letras sincronizadas (segmentos con palabras y tiempos) de un karaoke como archivo JSON. Obtiene el ítem completo de Supabase porque el listado ligero no trae `lyrics`/`transcription`. |
 | `saveManualFileToLibrary()` | Subida manual de archivos con validación, progreso, temporizador visible, auto-carga en Estudio, bloqueo `subidaManualEnCurso`. |
 | `enviarAlMonitorKaraoke(karaokeItem)` | Envía un karaoke al monitor de karaoke (requiere `file_url`). |
 
