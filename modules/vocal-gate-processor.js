@@ -119,7 +119,15 @@ class VocalGateProcessor extends AudioWorkletProcessor {
     // 4. Aplico la ganancia con suavizado por muestra (sin clicks). Se itera
     // sobre el m🔧nimo de longitudes y se rellena con 0: longitudes dispares
     // daban undefined*gain = NaN en la salida.
-    if (!Number.isFinite(this._gain)) this._gain = 1;
+    // B/DSP: antes se reseteaba a 1 (puerta COMPLETAMENTE abierta): cualquier
+    // NaN en la ganancia abría el gate de golpe en ~20 ms (G_ATTACK_S) y
+    // dejaba pasar un destello de ruido ambiente. Se resincroniza con el
+    // objetivo actual (ya calculado arriba y garantizado finito), as que no
+    // hay salto ni destello.
+    if (!Number.isFinite(this._gain)) this._gain = targetG;
+    // Idem para la envolvente: un valor no finito se lleva al umbral (estado
+    // coherente) en vez de dejarlo envenenando los c{lculos siguientes.
+    if (!Number.isFinite(this._envDb)) this._envDb = UMBRAL_DB;
     const gCoef = targetG > this._gain ? this._gAttackCoef : this._gReleaseCoef;
     const outCount = output.length;
     const firstIn = input[0] === undefined ? output[0] : input[0];

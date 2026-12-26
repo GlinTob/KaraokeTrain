@@ -1,4 +1,4 @@
-import { $, toast, confirmDialog } from "./utils.js?v=1";
+import { $, toast, confirmDialog } from "./utils.js?v=2";
 import {
   getLibraryItemsByTypeFromSupabase,
   getLibraryItemsByIdFromSupabase,
@@ -8,21 +8,21 @@ import {
   insertLibraryItemInSupabase,
   renderLibrary,
   escapeHTML
-} from './biblioteca.js?v=6';
-import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=2";
+} from './biblioteca.js?v=10';
+import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=3";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín del navegador (no se destruye en
 // flujos normales de karaoke/estudio) para evitar romper las promesas en
 // vuelo del afinador y otros consumidores. Si en el futuro alg�n m�dulo
 // necesita workers dedicados, refactorizar a un pool.
-import { getAudioController } from "./audio-controller.js?v=1";
+import { getAudioController } from "./audio-controller.js?v=3";
 // FIX #12: import EST�TICO de karaoke.js (misma ruta ?v= que usan script.js,
 // biblioteca y cambiar-tono ⚠️†’ sin doble instancia). Antes se llamaba a
 // window.renderKaraokeLyrics / window.cargarLetrasEnMonitor con guard
 // "typeof === function": si la pestaña Karaoke nunca se hab�a abierto,
 // karaoke.js no exist�a y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retir� cargarLetrasEnMonitor() (era un no-op).
-import { renderKaraokeLyrics } from "./karaoke.js?v=33";
+import { renderKaraokeLyrics } from "./karaoke.js?v=36";
 
 /** 
  * M⚠️“DULO ESTUDIO ✅” Sincronizador de Letras (Tap-Sync), Segmentaciín de Renglones e Inyecciín a Supabase
@@ -324,6 +324,24 @@ const tapSyncManager = new TapSyncManager();
 function handleTapSyncStorageChange(e) {
   if (e.key !== TAP_STORAGE_KEY && e.key !== null) return;
   if (tapSyncManager.tapSyncMode || finishTapEnCurso) return;
+  // A8: el evento `storage` llega en TODAS las demas pestanas, y
+  // loadFromStorage() reemplaza tapSyncTimestamps/tapSyncLines en memoria.
+  // Si esta pestana tiene taps de SU sesion y la otra escribio una sesion
+  // DISTINTA (o borro la clave), los taps locales se perdia sin aviso. Solo
+  // se adopta el estado ajeno si esta pestana no tiene taps propios, o si es
+  // exactamente la misma sesion.
+  if (tapSyncManager.tapSyncTimestamps.length > 0) {
+    if (e.key === null) return; // localStorage.clear() de otra pestana
+    if (!e.newValue) return;    // otra pestana borro la clave
+    let sesionEntrante = null;
+    try {
+      const payload = JSON.parse(e.newValue);
+      if (payload && Number.isFinite(payload.tapSyncSession)) sesionEntrante = payload.tapSyncSession;
+    } catch (parseErr) {
+      return; // JSON corrupto: no pisar el estado valido local
+    }
+    if (sesionEntrante !== tapSyncManager.tapSyncSession) return;
+  }
   if (e.newValue) {
     tapSyncManager.loadFromStorage();
   } else {
@@ -904,6 +922,10 @@ export async function loadSelectedTextFromLibrary() {
 // ❌“🎤 MONITOR Y EDICI🎤“N MANUAL DE LETRAS
 // ==========================================
 
+// M5: candado de reentrada para applyCorrectedLyrics (dos clics rapidos
+// interleaveaban los awaits y el segundo UPDATE podia pisar al primero).
+let applyLyricsEnCurso = false;
+
 export async function applyCorrectedLyrics() {
   const lyricsText = $("lyricsText");
   const text = $("text");
@@ -927,14 +949,34 @@ export async function applyCorrectedLyrics() {
     return;
   }
 
+  if (applyLyricsEnCurso) return;
+  applyLyricsEnCurso = true;
+
   try {
     const item = await getLibraryItemsByIdFromSupabase(currentId);
     if (!item) throw new Error("No se encontr� el �tem en la base de datos");
 
     // Procesamos siempre como segmentaciín manual de texto plano para crear los renglones limpios
     const finalSegments = segmentarTextoPlano(correctedText);
-    textSegments = finalSegments;
+    if (!finalSegments.length) {
+      toast("⚠️ El texto no contiene palabras válidas: no se guardó nada.", "warn");
+      return;
+    }
 
+    // M5: guardar PRIMERO y pintar DESPUÉS. Antes se hacía
+    // `textSegments = ...` + `renderKaraokeLyrics()` antes del UPDATE: si la
+    // escritura fallaba (red/permisos), la UI mostraba la letra corregida
+    // mientras la base seguía con la antigua, y el usuario creía que había
+    // guardado.
+    await updateLibraryItemsFromSupabase(currentId, {
+      name: item.name,
+      textoPlano: correctedText,
+      lyrics: finalSegments,
+      isSincronizada: false
+    });
+
+    // Escritura confirmada: recién ahora actualizar el estado local y pintar.
+    textSegments = finalSegments;
     renderKaraokeLyrics(textSegments);
 
     let textoFormateado = "";
@@ -949,20 +991,14 @@ export async function applyCorrectedLyrics() {
     if (text) text.value = textoFormateado;
     if (lyricsText) lyricsText.value = textoFormateado;
 
-    // Guardar �nicamente la estructura limpia en Supabase
-    await updateLibraryItemsFromSupabase(currentId, {
-      name: item.name,
-      textoPlano: correctedText,
-      lyrics: finalSegments,
-      isSincronizada: false
-    });
-
     if (status) status.textContent = "Estado: letra corregida aplicada y guardada ✅…";
     toast("❌… Cambios aplicados y guardados correctamente.", "ok");
   } catch (error) {
     console.error("Error al aplicar la letra corregida:", error);
     if (status) status.textContent = "Estado: Error al guardar las correcciones";
     toast("❌ No se pudieron salvar las modificaciones del monitor.", "error");
+  } finally {
+    applyLyricsEnCurso = false;
   }
 }
 
@@ -1737,9 +1773,11 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
   while (cambios && iteraciones < MAX_ITER) {
     cambios = false;
     iteraciones++;
-    // Limpiar problemas de la iteraciín anterior: solo queremos los de esta pasada.
-    // Si no se limpian, los mismos problemas se cuentan N veces (una por iteraciín).
-    problemas.length = 0;
+    // M6: ANTES se hacía `problemas.length = 0` aquí, lo que borraba los
+    // hallazgos de los pasos 1-4 (orden, negativos, duración inválida) y de
+    // las pasadas anteriores: la última pasada estable informaba "0 problemas"
+    // aunque se hubieran corregido cosas. Ahora se acumulan y se deduplican
+    // al final (una entrada por palabra+tipo de problema).
 
     // 5. Solapamiento con la palabra anterior 📝†’ start = previo.end
     for (let i = 1; i < corregidas.length; i++) {
@@ -1875,12 +1913,23 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
     });
   }
 
+  // M6: deduplicar por palabra + tipo de problema (sin limpiar en cada
+  // iteración, para no perder los hallazgos de los pasos 1-4).
+  const problemasUnicos = [];
+  const problemasVistos = new Set();
+  for (const p of problemas) {
+    const clave = `${p.palabra}\u0000${p.problema}`;
+    if (problemasVistos.has(clave)) continue;
+    problemasVistos.add(clave);
+    problemasUnicos.push(p);
+  }
+
   // Clasificar problemas en corregibles (ya aplicados) y no corregibles
   // (requieren re-sincronización manual desde el Estudio).
-  const corregibles = problemas.filter((p) => !p.noCorregible);
-  const noCorregibles = problemas.filter((p) => p.noCorregible);
+  const corregibles = problemasUnicos.filter((p) => !p.noCorregible);
+  const noCorregibles = problemasUnicos.filter((p) => p.noCorregible);
 
-  return { words: corregidas, problemas, corregibles, noCorregibles };
+  return { words: corregidas, problemas: problemasUnicos, corregibles, noCorregibles };
 }
 
 // ==========================================
@@ -2289,6 +2338,14 @@ function setReprocessStatus(text) {
 }
 
 export async function reprocesarKaraokesExistentes() {
+  // A1: esperar a que termine un finishTapSync en vuelo. Ese finish hizo un
+  // snapshot de la biblioteca ANTES de analizar (minutos) y luego escribe con
+  // updateLibraryItemsFromSupabase; si esta operación masiva arranca en medio
+  // y escribe con su propio snapshot, sobrescribe los taps recién aplicados.
+  if (finishTapEnCurso) {
+    toast("⏳Se están aplicando TAPS; espera a que terminen antes de reprocesar.", "warn");
+    return;
+  }
   if (reprocesandoKaraokes) {
     toast("⏳Ya hay un reproceso de karaokes en curso.", "warn");
     return;
@@ -2513,6 +2570,12 @@ export async function reprocesarKaraokesExistentes() {
 export async function restaurarBackupKaraokes(file) {
   if (!file) return;
 
+  // A1: no restaurar un backup encima de un finishTapSync en vuelo (mismo
+  // snapshot desactualizado que en reprocesar/convertir/auditar).
+  if (finishTapEnCurso) {
+    toast("⏳Se están aplicando TAPS; espera a que terminen antes de restaurar.", "warn");
+    return;
+  }
   if (reprocesandoKaraokes) {
     toast("⏳Espera a que termine otra operación masiva antes de restaurar una copia.", "warn");
     return;
@@ -2595,6 +2658,15 @@ export async function restaurarBackupKaraokes(file) {
 
 
 export async function startTapSync() {
+  // A2: no iniciar una sesiín nueva mientras corre un finishTapSync. El
+  // aplicado en vuelo llama limpiarTapSyncSessionStorage() al final (y ahora
+  // tambiím con guard de token): empezar aquú dejaba los taps nuevos listos
+  // para ser borrados por ese finish, o peor, el finish guardaba en Supabase
+  // los taps de DOS sesiones mezcladas.
+  if (finishTapEnCurso) {
+    toast("⏳Ya se están aplicando los TAPS; espera a que termine antes de iniciar otra sesión.", "warn", 6000);
+    return;
+  }
   // P17: TapSyncManager es la �nica fuente de verdad del estado tap-sync.
   const lyricsText = $("lyricsText");
   const text = $("text");
@@ -2777,22 +2849,50 @@ export async function startTapSync() {
         return;
       }
 
-      const timeout = setTimeout(() => reject(new Error('Audio load timeout (60s)')), 60000);
+      const PASO_MS = 60000;
+      const TOPE_MS = 300000; // 5 min
+      let timeout = null;
+      let esperaMs = 0;
 
-      playerTaps.addEventListener('canplay', () => {
-        clearTimeout(timeout);
+      const limpiar = () => {
+        if (timeout) { clearTimeout(timeout); timeout = null; }
+        playerTaps.removeEventListener('canplay', onCanPlay);
+        playerTaps.removeEventListener('error', onError);
+      };
+
+      function onCanPlay() {
+        limpiar();
         // H1: si esta sesiín fue reemplazada mientras cargaba, no tocar el
         // player global (puede pertenecer a la sesiín m�s nueva).
         if (session === tapSyncManager.tapSyncSession) window.activeTapPlayer = playerTaps;
         resolve();
-      }, { once: true });
+      }
 
-      playerTaps.addEventListener('error', () => {
-        clearTimeout(timeout);
+      function onError() {
+        limpiar();
         const mediaError = playerTaps.error;
         reject(new Error('Audio error: ' + (mediaError ? getMediaErrorDesc(mediaError.code) : "Desconocido")));
-      }, { once: true });
+      }
 
+      // B7: avisos escalonados (60 s → aviso, 5 min → aborto) y listeners
+      // retirados al salir (antes quedaban huervanos en cada reintento).
+      const armar = () => {
+        timeout = setTimeout(() => {
+          timeout = null;
+          esperaMs += PASO_MS;
+          if (esperaMs >= TOPE_MS) {
+            limpiar();
+            reject(new Error(`Audio load timeout (${TOPE_MS / 1000} s)`));
+            return;
+          }
+          toast(`⏳El audio tarda mas de ${esperaMs / 1000} s en cargar; sigo esperando...`, "warn", 6000);
+          armar();
+        }, PASO_MS);
+      };
+
+      playerTaps.addEventListener('canplay', onCanPlay, { once: true });
+      playerTaps.addEventListener('error', onError, { once: true });
+      armar();
       playerTaps.load();
     });
 
@@ -3077,6 +3177,13 @@ export async function finishTapSync() {
   finishTapEnCurso = true;
   const myFinishSeq = ++finishTapSeq;
 
+  // C3: congelar modo/fuente de la SESIÓN actual ANTES del primer await.
+  // Tras los awaits (Supabase/confirm), tapSyncManager puede haber cambiado:
+  // grabar tapModeStyle/tapSource con los valores de otra sesión corrompía
+  // los metadatos del karaoke guardado.
+  const modoTapCapturado = tapSyncManager.tapSyncModeType;
+  const fuenteTaps = tapSyncManager.tapSyncSource || "auto";
+
   // B11: no aplicar taps mientras corre una operación masiva (reprocesar /
   // restaurar / convertir / auditor�a). Esas operaciones hacen UPDATE con el
   // snapshot leédo al inicio y sobrescribir�an los taps reciín guardados.
@@ -3299,7 +3406,9 @@ export async function finishTapSync() {
     // nota por defecto (nunca usar silenciosamente la pista como fuente).
     // Si los taps se hicieron sobre la PISTA y hay voz, se pregunta de forma
     // expl�cita: si pista y voz no comparten timeline, las notas se desplazan.
-    const fuenteTaps = tapSyncManager.tapSyncSource || "auto";
+    // (fuenteTaps se capturó al inicio de finishTapSync, antes del primer
+    // await — C3: tras los awaits el estado de tapSyncManager puede haber
+    // cambiado por otra sesión.)
     let audioSourceForPitch = selectedVoiceBlob;
     let analisisSobreVoz = !!selectedVoiceBlob;
 
@@ -3415,13 +3524,17 @@ export async function finishTapSync() {
       transcription: karaokeSegments,
       isSincronizada: true,
       isReadyKaraoke: true,
-      tapModeStyle: tapSyncManager.tapSyncModeType,
+      tapModeStyle: modoTapCapturado,
       file_url: fileUrlFinal,
       file_path: filePathFinal,
       metadata: metadataKaraoke
     };
 
     let idAplicado = null;
+    // C3: el guard estaba DESPUÉS de estas escrituras (antes solo había uno
+    // tras el UPDATE/INSERT): al salir del tab a mitad del análisis, la fila
+    // del karaoke se escribía igual. Invalidar ANTES de tocar Supabase.
+    if (myFinishSeq !== finishTapSeq) return;
     if (karaokeExistente) {
       await updateLibraryItemsFromSupabase(karaokeExistente.id, karaokePayload);
       idAplicado = karaokeExistente.id;
@@ -3447,7 +3560,9 @@ export async function finishTapSync() {
     console.log("🎤œ… Karaoke generado con pitch automático por palabra.", {
       totalWords: finalWords.length,
       totalSegments: karaokeSegments.length,
-      mode: tapSyncManager.tapSyncModeType,
+      // M/C3: el valor congelado al inicio (tras los awaits, tapSyncManager
+      // pudo cambiar de sesión).
+      mode: modoTapCapturado,
       actualizado: !!karaokeExistente,
       sourceTrackId
     });
@@ -3459,6 +3574,9 @@ export async function finishTapSync() {
 
     // E2: limpiar el storage SOLO en �xito. Antes iba en el finally y un fallo
     // transitorio de red borraba los taps, haciendo imposible reintentar.
+    // C3: tras el await de renderLibrary el token pudo cambiar (salir del tab
+    // o un finish nuevo): borrar aquí destruiría taps de otra sesión.
+    if (myFinishSeq !== finishTapSeq) return;
     limpiarTapSyncSessionStorage();
 
   } catch (error) {
@@ -3473,8 +3591,15 @@ export async function finishTapSync() {
       updateTapSyncEditPanel();
     } catch (e) {}
   } finally {
-    finishTapEnCurso = false;
-    setBotonesAplicarTaps(false);
+    // M10: sin token, el finally de un finish VIEJO (invalidado por
+    // destroyEstudio o por un finish nuevo) liberaba el candado
+    // `finishTapEnCurso` y re-habilitaba los botones mientras el finish NUEVO
+    // seguia trabajando: permitia doble ejecucion concurrente y dejaba la UI
+    // mintiendo ("Aplicar" activo a mitad de un analisis).
+    if (myFinishSeq === finishTapSeq) {
+      finishTapEnCurso = false;
+      setBotonesAplicarTaps(false);
+    }
   }
 }
 
@@ -3546,6 +3671,12 @@ function hasOptionValue(select, id) {
  */
 export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = false) {
   console.log("🎤ŸŽ✅[estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado", { repetirTodos });
+  // A1: esperar a que termine un finishTapSync en vuelo (su UPDATE posterior
+  // pisaría los taps, o esta conversión escribiría sobre ellos).
+  if (finishTapEnCurso) {
+    toast("⏳Se están aplicando TAPS; espera a que terminen antes de convertir.", "warn");
+    return;
+  }
   // MEJORA-3: candado compartido con reprocesar/restaurar/auditar.
   if (reprocesandoKaraokes) {
     toast("⏳Ya hay otra operación masiva de karaokes en curso.", "warn");
@@ -4031,6 +4162,12 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
  * y guarda el resultado.
  */
 export async function auditarYCorregirKaraokesExistentes() {
+  // A1: esperar a que termine un finishTapSync en vuelo (la auditoría escribe
+  // con un snapshot leído al inicio y borraría los taps recién aplicados).
+  if (finishTapEnCurso) {
+    toast("⏳Se están aplicando TAPS; espera a que terminen antes de auditar.", "warn");
+    return;
+  }
   // MEJORA-3: candado compartido con reprocesar/restaurar/convertir.
   if (reprocesandoKaraokes) {
     toast("⏳Ya hay otra operación masiva de karaokes en curso.", "warn");

@@ -1,8 +1,8 @@
-import { $, toast, safeAdd } from "./utils.js?v=1";
-import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=6";
-import { loadKaraokeSong } from "./karaoke.js?v=33";
-import { loadPitchShifterProcessor } from "./worklets.js?v=6";
-import { getAudioController } from "./audio-controller.js?v=1";
+import { $, toast, safeAdd } from "./utils.js?v=2";
+import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=10";
+import { loadKaraokeSong, loadTrackOptionsInKaraoke } from "./karaoke.js?v=36";
+import { loadPitchShifterProcessor } from "./worklets.js?v=7";
+import { getAudioController } from "./audio-controller.js?v=3";
 
 /**
  * M⚠️“DULO CAMBIAR TONO ⚠️€” Modulador de frecuencia por semitonos en archivos de audio decodificados
@@ -600,8 +600,14 @@ export async function savePitchShiftedToLibrary() {
     toast(`🎤✅ "${finalName}" guardado correctamente en tu biblioteca.`, "ok");
 
     await renderLibrary("todos");
-    if (typeof window.loadMyKaraokeSongs === "function") {
-      await window.loadMyKaraokeSongs();
+    // B: window.loadMyKaraokeSongs NUNCA existió (nadie lo definía): el
+    // `typeof === "function"` era un no-op silencioso y el selector de la
+    // pestaña Karaoke seguía sin ver el tema recién guardado. Se refresca con
+    // la función real (tiene try/catch propio y no pisa el tema cargado).
+    try {
+      await loadTrackOptionsInKaraoke();
+    } catch (refreshErr) {
+      console.warn("No se pudo refrescar el selector de Karaoke:", refreshErr);
     }
     await loadPitchKaraokeOptions();
   } catch (e) {

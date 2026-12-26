@@ -1,5 +1,5 @@
-import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1";
-import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=6";
+import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=2";
+import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=10";
 
 /**
  * M⏳ULO MANTENIMIENTO R2 — Auditor⏳ y limpieza de objetos hu⚠️rfanos/duplicados.
@@ -135,6 +135,16 @@ async function listarTodosLosObjetosR2() {
     objetos.push(...(res.objects || []));
     if (!res.truncated || !res.cursor) break;
     cursor = res.cursor;
+    // A5: si se agota el tope de páginas con la lista AÚN truncada, el informe
+    // sería parcial: los objetos no listados caerían en "referencias rotas" y
+    // borrarRegistroRoto mostraría un confirmDialog FALSO invitando a borrar
+    // registros cuyo audio SÍ existe (pérdida de datos). Mejor fallar la
+    // auditoría que publicar un informe incompleto.
+    if (pagina === MAX_PAGINAS_LISTA - 1) {
+      throw new Error(
+        `Lista R2 incompleta: se alcanzó el límite de ${MAX_PAGINAS_LISTA} páginas y aún hay más objetos por listar. Reduce el bucket o sube MAX_PAGINAS_LISTA.`
+      );
+    }
   }
   return objetos;
 }

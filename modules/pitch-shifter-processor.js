@@ -196,6 +196,12 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
         const binIndex = peakIndex + j;
         const binIndexShifted = peakIndexShifted + j;
 
+        // B/DSP: con pitchFactor < 1 (bajar de tono) peakIndexShifted < peakIndex
+        // y, para j negativos (mitad izquierda de la primera regiín), el destino
+        // cae POR DEBAJO de 0. Escribir en un índice negativo de un TypedArray
+        // se descarta en silencio: esos bins se perdían y el contenido grave
+        // desplazado se atenuaba. Se saltan (j asciende, m{s adelante es v{lido).
+        if (binIndexShifted < 0) continue;
         if (binIndexShifted >= magLen) break;
 
         const omegaDelta = (2 * Math.PI * (binIndexShifted - binIndex)) / this.N;

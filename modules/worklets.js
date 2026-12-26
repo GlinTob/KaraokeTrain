@@ -14,20 +14,23 @@
 //   "DOMException: This name has already been used..."
 //
 // Además, las llamadas concurrentes a `addModule` desde dos módulos distintos
-// (p.ej. `cambiar-tono.js?v=8` y dependencias al navegar entre pestañas)
+// (p.ej. `cambiar-tono.js?v=9` y dependencias al navegar entre pestañas)
 // generaban una race condition: ambos esperan su propio `addModule`
 // y durante una fraccií de segundo los registros estén en vuelo.
 //
 // Este archivo:
-//   1. Resuelve la URL del worklet priorizando `window.__PITCH_WORKLET_URL__`
-//      (definida en index.html).
+//   1. Resuelve la URL del worklet contra `import.meta.url` (misma resoluciín
+//      para todos los módulos, as que el processor solo se registra una vez).
+//      B: se retiró la rama `window.__PITCH_WORKLET_URL__`: ese global estaba
+//      documentado como "definido en index.html", pero la CSP de vercel.json
+//      bloquea los scripts inline y nunca existió (código muerto que confundía).
 //   2. Cachea las promesas de `addModule` por nombre de processor, de modo
 //      que múltiples llamadas concurrentes devuelven LA MISMA promesa.
 //   3. Garantiza idempotencia: una vez que un processor se cargó, no se
 //      vuelve a llamar `addModule` para Pl.
 //
 // Uso:
-//   import { loadPitchShifterProcessor } from "./worklets.js?v=6";
+//   import { loadPitchShifterProcessor } from "./worklets.js?v=7";
 //   await loadPitchShifterProcessor(audioContext);
 
 const PROCESSOR_NAMES = {
@@ -41,28 +44,15 @@ const PROCESSOR_NAMES = {
 const _addModuleCache = new WeakMap();
 
 /**
- * Resuelve la URL del worklet. Prioriza la constante global definida en
- * index.html, y si no existe, usa la ruta relativa al móulo actual.
- * @param {string} globalKey - "__PITCH_WORKLET_URL__"
- * @param {string} relativePath - "./pitch-shifter-processor.js?v=12"
- * @returns {string} URL absoluta o relativa resolvable por `addModule`
+ * Resuelve la URL del worklet contra la ubicaciín de ESTE módulo. Todos los
+ * llamadores pasan la misma ruta relativa, as que la URL resuelta es idéntica
+ * y `addModule` solo registra el processor una vez (si resolviéramos contra
+ * `document.baseURI` en un sitio y contra `import.meta.url` en otro, el
+ * navegador lanzaría "This name has already been used").
+ * @param {string} relativePath - "./pitch-shifter-processor.js?v=13"
+ * @returns {string} URL absoluta resolvable por `addModule`
  */
-function resolveWorkletUrl(globalKey, relativePath) {
-  const globalUrl = typeof window !== "undefined" ? window[globalKey] : null;
-  if (globalUrl && typeof globalUrl === "string" && globalUrl.trim()) {
-    const trimmed = globalUrl.trim();
-    // Absoluta (http/https/protocol-relative/root-relative) tal cual.
-    if (/^(https?:)?\/\//i.test(trimmed) || trimmed.startsWith("/")) {
-      return trimmed;
-    }
-    // P13: una ruta relativa definida en index.html es relativa al DOCUMENTO
-    // (p. ej. "./modules/pitch-shifter-processor.js?v=12"), no al modulo
-    // worklets.js; resolverla contra import.meta.url duplicaria "modules/".
-    const base = (typeof document !== "undefined" && document.baseURI)
-      ? document.baseURI
-      : (typeof location !== "undefined" ? location.href : import.meta.url);
-    return new URL(trimmed, base).href;
-  }
+function resolveWorkletUrl(relativePath) {
   return new URL(relativePath, import.meta.url).href;
 }
 
@@ -130,10 +120,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
  * @returns {Promise<void>}
  */
 export async function loadPitchShifterProcessor(audioContext) {
-  const url = resolveWorkletUrl(
-    "__PITCH_WORKLET_URL__",
-    "./pitch-shifter-processor.js?v=12"
-  );
+  const url = resolveWorkletUrl("./pitch-shifter-processor.js?v=13");
   return addModuleOnce(audioContext, url, PROCESSOR_NAMES.pitchShifter);
 }
 
@@ -144,7 +131,7 @@ export async function loadPitchShifterProcessor(audioContext) {
  * @returns {Promise<void>}
  */
 export async function loadVocalGateProcessor(audioContext, timeoutMs = 15000) {
-  const url = new URL("./vocal-gate-processor.js?v=4", import.meta.url).href;
+  const url = new URL("./vocal-gate-processor.js?v=6", import.meta.url).href;
   return addModuleOnce(audioContext, url, PROCESSOR_NAMES.vocalGate, timeoutMs);
 }
 

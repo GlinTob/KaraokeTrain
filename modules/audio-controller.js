@@ -2,7 +2,7 @@
 // PROCESADOR AC⏳TICO COMPARTIDO Y ENCODER WAV PCM
 
 export class AudioProcessorController {
-  constructor(workerPath = new URL("./audio-processor-worker.js?v=2", import.meta.url)) {
+  constructor(workerPath = new URL("./audio-processor-worker.js?v=4", import.meta.url)) {
     this.pendingRequests = new Map();
     this.requestId = 0;
     this.isTerminated = false;
@@ -170,10 +170,13 @@ export class AudioProcessorController {
     // Sin transferencia zero-copy a prop🎤sito: transferir DETACHA el buffer y
     // los llamadores (karaoke) reutilizan el suyo entre frames. Clonar 8 KB
     // por llamada es despreciable frente al costo de la autocorrelaciín.
+    // O3: tope de 5 s. Este comando corre en el bucle de pitch (afinador y
+    // karaoke): con el default de 60 s, un worker colgado congelaba el bucle
+    // durante un minuto entero antes de que el caller pudiera recuperarse.
     const result = await this.execute("detectPitch", {
       buffer: floatBuffer,
       sampleRate
-    });
+    }, [], 5000);
 
     return result;
   }

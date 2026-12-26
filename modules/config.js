@@ -1,4 +1,4 @@
-﻿import { $, toast, safeAdd } from "./utils.js?v=1";
+import { $, toast, safeAdd } from "./utils.js?v=2";
 
 /**
  * M�dulo de Configuración.
@@ -162,13 +162,10 @@ const KARAOKE_STAGES = [
 ];
 
 function showSaveNotification() {
-  const notif = $("saveNotification");
-  if (notif) {
-    notif.classList.add("show");
-    setTimeout(() => notif.classList.remove("show"), 2000);
-  } else {
-    toast("Configuración guardada", "ok", 1400);
-  }
+  // B: se retiró la rama `$("saveNotification")`: ese elemento NO existe en
+  // index.html (la CSP impide scripts inline, y el div nunca se agregó), así
+  // que siempre caía al toast. Dejar solo el toast elimina la rama muerta.
+  toast("Configuración guardada", "ok", 1400);
 }
 
 function emitKaraokeThemeChanged(stageId) {
@@ -611,7 +608,10 @@ export async function testMicrophone(micNumber) {
       try { await audioContext.close(); } catch (e) {}
     }
     if (mySeq !== micTestSeq[micNumber]) return;
-    clearMicTestState(micNum);
+    // C1: el parámetro es micNumber (no micNum) — en strict mode un nombre
+    // inexistente lanzaba ReferenceError AQUÍ y abortaba el catch: la UI
+    // quedaba pegada en "Solicitando permiso..." sin toast ni status de error.
+    clearMicTestState(micNumber);
     setMicFill(micNumber, 0);
     setMicStatus(micNumber, "Error al acceder al mic");
     toast("No se pudo acceder al micrófono. Revisa permisos o el dispositivo.", "error");

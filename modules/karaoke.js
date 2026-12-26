@@ -1,15 +1,15 @@
-import { $, toast, safeAdd } from "./utils.js?v=1";
-import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=6";
+import { $, toast, safeAdd } from "./utils.js?v=2";
+import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=10";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín (no se destruye en flujos normales)
 // para evitar romper las promesas en vuelo de otros consumidores (afinador).
 // El encode WAV ahora corre en el worker (encodeWavToBlob) para no bloquear
 // el hilo principal con mezclas largas.
-import { getAudioController } from "./audio-controller.js?v=1";
-import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=6";
-import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=14";
-import { midiToNoteName } from "./afinador.js?v=2";
-import { computeTextLineTimings } from "./karaoke-timings.js?v=2";
+import { getAudioController } from "./audio-controller.js?v=3";
+import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=7";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=15";
+import { midiToNoteName } from "./afinador.js?v=3";
+import { computeTextLineTimings } from "./karaoke-timings.js?v=5";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
 
 let textSegments = [];
@@ -1345,7 +1345,9 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
     const length = Math.ceil(
       Math.max(buf1.length / buf1.sampleRate, buf2.length / buf2.sampleRate) * sampleRate
     );
-    const offline = new OfflineAudioContext(1, length, sampleRate);
+    // C2: `offline` puede reasignarse en el catch de abajo (contexto NUEVO
+    // sin worklet si addModule no resuelve), por eso es `let`.
+    let offline = new OfflineAudioContext(1, length, sampleRate);
     // Limpieza POR MIC antes de sumar: con los dos mics en el mismo cuarto
     // cada uno capta al otro cantante con retardo; al sumarlos en mono ese
     // sangrado produce filtro peine y el mic m�s flojo suena "encerrado".
@@ -1358,6 +1360,14 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
       duoGate2 = createVocalGateNode(offline, 1);
     } catch (gateErr) {
       console.warn("Gate por mic no disponible, se combinan sin gate:", gateErr?.message || gateErr);
+      // C2: si loadVocalGateProcessor rechaz� por timeout, addModule sigue
+      // PENDIENTE en este contexto y startRendering() de aqu� puede no terminar
+      // nunca (patr�n documentado en applyVoiceCleanupToBlob). Se descarta el
+      // contexto contaminado: el grafo de abajo se construye sobre `offline`,
+      // ahora un contexto NUEVO sin worklet.
+      offline = new OfflineAudioContext(1, length, sampleRate);
+      duoGate1 = null;
+      duoGate2 = null;
     }
     // El gate va DESPUÚS de la ganancia de balance: as� ve la voz ya nivelada
     // y su umbral significa lo mismo para los dos micrófonos, canten fuerte o
@@ -1748,6 +1758,24 @@ function scheduleFinalizeWatchdog() {
     if (myToken !== karaokeRec.token) return;
     if (karaokeRec.phase !== REC_PHASE.STOPPING) return;
     if (karaokeDuoCombined) return;
+    // C2: si la combinaci�n del d�o sigue en curso (o qued� colgada por un
+    // addModule pendiente), re-programar con el tope de reintentos existente:
+    // antes el timer mor�a aqu� sin re-armar y la fase STOPPING quedaba eterna
+    // con el micr�fono y el AudioContext abiertos hasta recargar la p�gina.
+    if (karaokeDuoProcessing) {
+      karaokeWatchdogReintentos++;
+      if (karaokeWatchdogReintentos <= 5) {
+        scheduleFinalizeWatchdog();
+        return;
+      }
+      // Tope agotado (~40 s): abort() invalida la finalizaci�n en vuelo
+      // (token++) para que el resultado tard�o no publique, y cleanup() libera
+      // streams/contexto y resuelve la promesa de stop.
+      duoStatus("⚠️ La combinaci�n del d�o tard� demasiado; se cancel� la toma. Revisa F12 → Consola (filtra 🎤).");
+      abort();
+      cleanup();
+      return;
+    }
     // H8/K6: si P2 sigue activo y puede llegar su blob, reprogramar con tope
     // de reintentos (~40 s) para no crear un timer infinito.
     if (karaokeDuoSplitMode && karaokeDuoP2Active && !karaokeRecordedBlob2) {
@@ -2029,6 +2057,11 @@ export async function startKaraokeRecording() {
     } catch (e) {
       if (e && e.karaokeAbort) throw e;
       trackPlaybackFailed = true;
+      // M1: si play() falló (autoplay bloqueado, red), la pista quedaba en
+      // volume = 0 para siempre: ni el reintento ni la siguiente toma la
+      // restauraban y el usuario oía la pista muda. Se devuelve al valor
+      // convencional (0.5) salvo que ya tuviera uno válido.
+      try { track.volume = (Number(track.volume) > 0) ? track.volume : 0.5; } catch (volErr) {}
       console.warn("No se pudo reproducir la pista:", e);
     }
     if (!isCurrentToken()) throw abortKaraokeStartError();
@@ -2471,10 +2504,13 @@ async function loop(sesion = karaokeLoopSession) {
         // Siempre consultar al worker aunque el RMS sea bajo: el worker ya
         // devuelve -1 si no hay pitch v�lido. Forzar -1 aqu� s�lo por bajo RMS
         // hac�a que la barra nunca se volviera verde con voces de baja ganancia.
-        // M1: clonar antes de transferir al worker para que el siguiente frame
-        // no sobrescriba las muestras mientras el worker las lee.
-        const frameBuf1 = new Float32Array(karaokePitchBuf1);
-        karaokePitchP1 = await karaokeAudioController.detectPitch(frameBuf1, karaokePitchDetectionAudioCtx.sampleRate);
+        // O5: no clonar. `detectPitch` envía el buffer por postMessage SIN
+        // transferir, así que el worker recibe SU copia (structured clone) y el
+        // siguiente getFloatTimeDomainData no pisa nada que el worker esté
+        // leyendo. El `new Float32Array(...)` por frame (~30/s) era una
+        // asignación + copia redundantes. Si algún día se habilita la
+        // transferencia, aquí habría que volver a clonar (detach del original).
+        karaokePitchP1 = await karaokeAudioController.detectPitch(karaokePitchBuf1, karaokePitchDetectionAudioCtx.sampleRate);
       } catch (error) {
         console.error("Error detectando pitch P1 en karaoke:", error);
         karaokePitchP1 = -1;
@@ -2489,8 +2525,8 @@ async function loop(sesion = karaokeLoopSession) {
         karaokeSplitAnalyser2.getFloatTimeDomainData(karaokePitchBuf2);
         // Umbral de RMS para P2 tambiín.
         // Siempre consultar al worker aunque el RMS sea bajo (mismo criterio que P1).
-        const frameBuf2 = new Float32Array(karaokePitchBuf2);
-        karaokePitchP2 = await karaokeAudioController.detectPitch(frameBuf2, karaokePitchDetectionAudioCtx.sampleRate);
+        // O5: idem P1 — postMessage clona, no hace falta copia manual.
+        karaokePitchP2 = await karaokeAudioController.detectPitch(karaokePitchBuf2, karaokePitchDetectionAudioCtx.sampleRate);
       } catch (error) {
         karaokePitchP2 = -1;
       }
@@ -2643,6 +2679,14 @@ function clearMixResult() {
 }
 
 export async function destroyKaraoke() {
+  // M4: invalidar la carga en vuelo. Sin esto, salir del tab a mitad de
+  // loadKaraokeSong dejaba el `loadedmetadata`/ResizeObserver posteriores
+  // re-creándose sobre un canvas ya destruido (y la canción seguía cargando
+  // en segundo plano). El guard `mySeq !== karaokeLoadSeq` de loadKaraokeSong
+  // pasa a descartar todo lo que venga después.
+  karaokeLoadSeq++;
+  // B16c: soltar el listener de loadedmetadata de la carga anterior.
+  removeLoadedMetadataListener();
   // El preview no debe seguir repintando un canvas oculto ni competir con una
   // toma que pudiera arrancar en otra navegaciín.
   stopKaraokePreviewLoop();
@@ -2959,6 +3003,26 @@ function createSegmentFromWords(words) {
 // se crea DOM para las letras.
 
 let karaokeLoadSeq = 0;
+
+// B16c: el listener `loadedmetadata` se registraba con {once:true} en CADA
+// llamada a loadKaraokeSong. Si la URL no cargaba (404, red lenta) el listener
+// nunca se dispara ni se autoretira, y se acumulaba uno por intento sobre el
+// mismo <audio>: cada carga posterior disparaba N callbacks (con guard de token,
+// pero igual basura) y el ultimo intento fallido dejaba handlers vivos para
+// siempre. Se guarda la referencia y se retira antes de registrar el siguiente
+// y al salir del tab.
+let karaokeLoadedMetaTarget = null;
+let karaokeLoadedMetaHandler = null;
+function removeLoadedMetadataListener() {
+  if (karaokeLoadedMetaTarget && karaokeLoadedMetaHandler) {
+    try {
+      karaokeLoadedMetaTarget.removeEventListener("loadedmetadata", karaokeLoadedMetaHandler);
+    } catch (e) {}
+  }
+  karaokeLoadedMetaTarget = null;
+  karaokeLoadedMetaHandler = null;
+}
+
 export async function loadKaraokeSong(id) {
   const mySeq = ++karaokeLoadSeq;
   try {
@@ -3040,7 +3104,9 @@ export async function loadKaraokeSong(id) {
 
       // addEventListener (no asignaciín): no pisa handlers de otros m�dulos.
       // El token descarta metadatos obsoletos si se carg� otro tema despuús.
-      track.addEventListener("loadedmetadata", () => {
+      // B16c: retirar el listener de la carga anterior antes de sumar otro.
+      removeLoadedMetadataListener();
+      const onLoadedMetadata = () => {
         if (mySeq !== karaokeLoadSeq) return;
         // P2: una letra con datos inesperados no debe cortar el render del monitor.
         try {
@@ -3054,7 +3120,10 @@ export async function loadKaraokeSong(id) {
         } catch (err) {
           console.warn("⚠️ No se pudo dibujar el monitor tras cargar la letra:", err);
         }
-      }, { once: true });
+      };
+      karaokeLoadedMetaTarget = track;
+      karaokeLoadedMetaHandler = onLoadedMetadata;
+      track.addEventListener("loadedmetadata", onLoadedMetadata, { once: true });
     }
 
     // El selector debe reflejar el tema cargado aunque la carga venga de
@@ -3471,7 +3540,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=33?v=32);
+ * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=36?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciín en window para script.js
  * (timeupdate del reproductor del estudio).

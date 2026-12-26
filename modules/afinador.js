@@ -1,6 +1,6 @@
-import { getAudioController, destroyAudioController } from './audio-controller.js?v=1';
-import { $, toast, safeAdd } from './utils.js?v=1';
-import { getSelectedMicId } from './config.js?v=14';
+import { getAudioController, destroyAudioController } from './audio-controller.js?v=3';
+import { $, toast, safeAdd } from './utils.js?v=2';
+import { getSelectedMicId } from './config.js?v=15';
 
 /**
  * AFINADOR VOCAL — eje vertical fijo, punto ne🎤n, chispas, explosi🎤n y ondas
@@ -200,9 +200,15 @@ export async function playCheckSound() {
       g.gain.linearRampToValueAtTime(0.0001, t0 + off + dur);
       osc.connect(g);
       g.connect(ctx.destination);
+      // M9: ANTES se hacía g.disconnect() en este mismo tick, pero
+      // osc.start() está programado en el futuro (t0 + off): el gain quedaba
+      // desconectado ANTES de sonar y el "check" de afinación NUNCA se oía.
+      // Se desconecta al terminar el oscilador (onended).
+      osc.onended = () => {
+        try { g.disconnect(); } catch (e) {}
+      };
       osc.start(t0 + off);
       osc.stop(t0 + off + dur + 0.05);
-      g.disconnect();
     });
   } catch (e) {
     console.warn('No se pudo reproducir el check:', e);
@@ -1063,8 +1069,14 @@ async function startAfinador() {
   analyser.fftSize = 2048;
   mic.connect(analyser);
 
-  setTimeout(() => {
-    if (state.isRecording && session === recordingSession) runPitchDetectionLoop(pitchBuffer, session, sessionPitchPool, sessionPitchPoolIndex, sessionHpfState);
+  // A6/B9: por agendarPitchLoop (cancelable por stopAfinador/destroyAfinador
+  // y con pitchLoopTimeout coherente para visibilitychange).
+  agendarPitchLoop({
+    pitchBuffer,
+    session,
+    pitchPool: sessionPitchPool,
+    pitchPoolIndex: sessionPitchPoolIndex,
+    hpfState: sessionHpfState
   }, 200);
 }
 
@@ -1077,13 +1089,21 @@ function onTargetNoteChanged() {
   repeatGuideSound();
 }
 
+// M11: handler estable (safeAdd deduplica por identidad de función; una flecha
+// anónima nueva por llamada se acumulaba en cada entrada al tab / clic en
+// "Iniciar").
+function onDifficultyChange() {
+  const difficultyEl = $("afinadorDifficulty");
+  afinadorVisual?.setDifficulty(difficultyEl ? difficultyEl.value : "medio");
+}
+
 function bindAfinadorSelectors() {
   const targetNoteEl = $('targetNote');
   const difficultyEl = $('afinadorDifficulty');
   const repeatBtn = $('repeatGuideBtn');
   if (targetNoteEl) safeAdd("targetNote", "change", onTargetNoteChanged);
   if (difficultyEl) {
-    safeAdd("afinadorDifficulty", "change", () => afinadorVisual?.setDifficulty(difficultyEl.value));
+    safeAdd("afinadorDifficulty", "change", onDifficultyChange);
   }
   if (repeatBtn) safeAdd("repeatGuideBtn", "click", repeatGuideSound);
 }
@@ -1092,6 +1112,12 @@ function bindAfinadorSelectors() {
 // Iniciar (el tab Afinador carga perezoso y no hay visual todav⚠️a).
 export function initAfinadorUI() {
   bindAfinadorSelectors();
+  // A7: al volver de una pestaña oculta, reanudar el bucle de detección.
+  // remove-then-add: idempotente aunque initAfinadorUI se llame varias veces.
+  if (typeof document !== "undefined" && document.removeEventListener) {
+    document.removeEventListener("visibilitychange", onAfinadorVisibilityChange);
+    document.addEventListener("visibilitychange", onAfinadorVisibilityChange);
+  }
 }
 
 export function destroyAfinador() {
@@ -1100,6 +1126,12 @@ export function destroyAfinador() {
   console.log("🔊🎤 Saliendo del afinador: deteniendo mic y gu🎤a.");
   state.isRecording = false;
   recordingSession++;
+  // A7: quitar el listener de visibilidad (y olvidar los últimos args del
+  // bucle para que un evento tardío no lo resucite con una sesión vieja).
+  if (typeof document !== "undefined" && document.removeEventListener) {
+    document.removeEventListener("visibilitychange", onAfinadorVisibilityChange);
+  }
+  _lastLoopArgs = null;
   const btn = $('recordBtn');
   const btnText = btn?.querySelector('.btn-text');
   if (btnText) btnText.textContent = 'Iniciar';
@@ -1196,6 +1228,33 @@ function evaluateSustain(sustain, result, PITCH_SUSTAIN) {
 // ==========================================================
 // LOOP DE DETECCIÍN
 // ==========================================================
+
+// A6/A7: últimos argumentos del bucle, para poder re-agendarlo desde el
+// handler de visibilitychange cuando la pestaña vuelve a estar visible
+// (sin esto, `document.hidden` detenía el setTimeout para siempre y el
+// bucle quedaba muerto con el micrófono encendido).
+let _lastLoopArgs = null;
+
+// A6/A7: agendar el siguiente frame. El wrapper limpia pitchLoopTimeout al
+// dispararse, de modo que onAfinadorVisibilityChange nunca crea que hay un
+// timer pendiente cuando en realidad ya corrió (o ya murió).
+function agendarPitchLoop(args, delay) {
+  _lastLoopArgs = args;
+  clearTimeout(pitchLoopTimeout);
+  pitchLoopTimeout = setTimeout(() => {
+    pitchLoopTimeout = null;
+    runPitchDetectionLoop(args.pitchBuffer, args.session, args.pitchPool, args.pitchPoolIndex, args.hpfState);
+  }, delay);
+}
+
+function onAfinadorVisibilityChange() {
+  if (typeof document !== "undefined" && document.hidden) return;
+  if (!state.isRecording || !afinadorVisual) return;
+  if (pitchLoopTimeout) return; // ya hay un frame pendiente
+  const a = _lastLoopArgs;
+  if (!a || a.session !== recordingSession || !analyser || !audioContext) return;
+  agendarPitchLoop(a, 33);
+}
 
 async function runPitchDetectionLoop(pitchBuffer, session = recordingSession, pitchPool, pitchPoolIndex, hpfState) {
   // T2: validar el token de sesiín — sin 👋l, el bucle viejo (tras
@@ -1319,7 +1378,10 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession, pi
     if (error && error.message && error.message.includes("terminado")) {
       pitchLoopRetries++;
       if (pitchLoopRetries <= 3) {
-        pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session), 100);
+        // A6: ANTES se omitían pitchPool/pitchPoolIndex/hpfState y la
+        // re-ejecución crasheaba en pitchPool[undefined.value] (fuera del try),
+        // matando el bucle en vez de recuperarse.
+        agendarPitchLoop({ pitchBuffer, session, pitchPool, pitchPoolIndex, hpfState }, 100);
         return;
       }
       // Tope agotado: salir y esperar a que startAfinador() recree el controller.
@@ -1332,7 +1394,8 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession, pi
     // FIX #35: throttle a ~30 Hz (33 ms) en vez de 60 Hz (16 ms). El afinador
     // no necesita 60 fps: cada frame copia 8 KB (Float32Array de 2048) para
     // transferirlo al worker. A 30 Hz se reduce a la mitad la carga de GC/CPU
-    // sin perder fluidez visual. Se pausa automáticamente si la pestaña está oculta.
-    pitchLoopTimeout = setTimeout(() => runPitchDetectionLoop(pitchBuffer, session, pitchPool, pitchPoolIndex, hpfState), 33);
+    // sin perder fluidez visual. Se pausa automáticamente si la pestaña está oculta
+    // y se REANUDA con visibilitychange (A7).
+    agendarPitchLoop({ pitchBuffer, session, pitchPool, pitchPoolIndex, hpfState }, 33);
   }
 }

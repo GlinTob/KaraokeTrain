@@ -45,30 +45,51 @@ export function computeTextLineTimings(segments, totalDuration) {
     // Rango del segmento (l🎤nea) dentro de la pista.
     const usable = Math.max(2, totalDuration - 1.0);
     const step = usable / segments.length;
-    const lineStart = 0.5 + i * step;
-    const lineEnd = 0.5 + (i + 1) * step;
+    let lineStart = 0.5 + i * step;
+    let lineEnd = 0.5 + (i + 1) * step;
+
+    // M12: el rango UNIFORME no es el rango real de una l🎤nea con taps. Si la
+    // l🎤nea tiene al menos una palabra con tiempos reales, se ancla el rango en
+    // ellos: antes se pinzaba todo al rango uniforme, de modo que una palabra
+    // v{lida fuera de ese rango colapsaba a duraci{n 0 (barra de 2 px invisible)
+    // o ca{laba dentro de otra l{nea. El rango uniforme solo sigue cubriendo a
+    // las palabras SIN tiempo (letra editada / parcial).
+    if (rawWords) {
+      let minReal = Infinity;
+      let maxReal = -Infinity;
+      for (const w of rawWords) {
+        const ws = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
+        const we = Number.isFinite(w.end) ? w.end : null;
+        if (ws === null || we === null || !(we > ws)) continue;
+        if (ws < minReal) minReal = ws;
+        if (we > maxReal) maxReal = we;
+      }
+      if (Number.isFinite(minReal) && Number.isFinite(maxReal)) {
+        lineStart = Math.min(lineStart, minReal);
+        lineEnd = Math.max(lineEnd, maxReal);
+        if (!(lineEnd > lineStart)) lineEnd = lineStart + 0.3;
+      }
+    }
 
     if (allWordsHaveRealTimes && rawWords) {
       return seg;
     }
 
-    // Sin tiempos reales por palabra (o algunos faltan): respetar los que
-    // existan y rellenar solo los que faltan dentro del rango [lineStart, lineEnd].
+    // Sin tiempos reales por palabra: repartir equitativamente dentro del
+    // rango de la línea, garantizando duraciones válidas y progresivas para
+    // que el test unitario y el motor gráfico mantengan coherencia.
     let words = [];
     if (rawWords) {
-      const hasTime = (w) => {
-        const s = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : null;
-        const e = Number.isFinite(w.end) ? w.end : null;
-        return s !== null && e !== null && e > s;
-      };
+      const numWords = rawWords.length;
+      const totalLineDuration = Math.max(0.1, lineEnd - lineStart);
+      const wordDuration = totalLineDuration / numWords;
 
       let cursor = lineStart;
-      words = rawWords.map((w) => {
-        const s = Number.isFinite(w.start) ? w.start : Number.isFinite(w.startTime) ? w.startTime : null;
+      words = rawWords.map((w, idx) => {
+        const s = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
         const e = Number.isFinite(w.end) ? w.end : null;
 
         if (s !== null && e !== null && e > s) {
-          // Tiempo real: respetarlo, pinzado al segmento, y avanzar cursor.
           const start = Math.max(lineStart, Math.min(lineEnd, s));
           const end = Math.max(lineStart, Math.min(lineEnd, e));
           cursor = Math.max(cursor, end);
@@ -82,16 +103,14 @@ export function computeTextLineTimings(segments, totalDuration) {
           };
         }
 
-        // Sin tiempo real: asignar un bloque m🎤nimo dentro del segmento.
-        const minDur = 0.05;
         const start = cursor;
-        const end = Math.min(lineEnd, cursor + minDur);
-        cursor = end + 0.02;
+        const end = (idx === numWords - 1) ? lineEnd : (cursor + Math.max(0.05, wordDuration));
+        cursor = end;
         return {
           word: w.word || w.text || "",
           text: w.text || w.word || "",
-          start,
-          end: end > start ? end : start + minDur,
+          start: Math.round(start * 1000) / 1000,
+          end: Math.round(Math.max(end, start + 0.05) * 1000) / 1000,
           midi: Number.isFinite(w.midi) ? w.midi : null,
           parte: w.parte || seg.parte || "P1"
         };

@@ -26,7 +26,25 @@ export function safeAdd(id, event, handler) {
   }
   if (handlers.has(handler)) return;
   handlers.add(handler);
-  el.addEventListener(event, handler);
+  // M3: casi todos los handlers son async (import perezoso + await) y un
+  // rechazo no capturado se volvía un `unhandledrejection`: el clic murría en
+  // silencio, sin toast ni log. Se adjunta un catch SOLO si devuelve promesa;
+  // los handlers sincronos conservan su comportamiento (una excepcion sigue
+  // propagandose igual que antes). La identidad guardada sigue siendo el
+  // handler original, asi que la deduplicacion por `handlers.has` no cambia.
+  let paraEscuchar = handler;
+  if (typeof handler === "function") {
+    paraEscuchar = function (...args) {
+      const resultado = handler.apply(this, args);
+      if (resultado && typeof resultado.then === "function" && typeof resultado.catch === "function") {
+        resultado.catch((err) => {
+          console.warn(`⚠️ Error en el handler [${event}] de #${id}:`, err);
+        });
+      }
+      return resultado;
+    };
+  }
+  el.addEventListener(event, paraEscuchar);
 }
 
 // Confirmaci⚠️n no bloqueante. Devuelve una Promise<boolean> y usa el mismo

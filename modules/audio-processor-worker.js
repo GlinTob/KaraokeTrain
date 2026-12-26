@@ -301,21 +301,24 @@ class AudioProcessor {
       throw new Error("normalizeAudio requiere targetLevel finito y positivo.");
     }
 
+    // O2: ignorar muestras no finitas al buscar el pico. Antes un NaN/Infinity
+    // en el buffer hacía `abs > max` falso (NaN) o `max = Infinity` (gain = 0,
+    // audio SILENCIADO por completo) y el NaN se propagaba a toda la salida.
     let max = 0;
     for (let i = 0; i < buffer.length; i++) {
-      const abs = Math.abs(buffer[i]);
+      const v = buffer[i];
+      if (!Number.isFinite(v)) continue;
+      const abs = v < 0 ? -v : v;
       if (abs > max) max = abs;
     }
 
-    if (max === 0) {
-      return new Float32Array(buffer);
-    }
-
     const result = new Float32Array(buffer.length);
-    const gain = targetLevel / max;
+    // max === 0 (silencio): gain 1, se copian las muestras finitas tal cual.
+    const gain = max > 0 ? targetLevel / max : 1;
 
     for (let i = 0; i < buffer.length; i++) {
-      result[i] = buffer[i] * gain;
+      const v = buffer[i];
+      result[i] = Number.isFinite(v) ? v * gain : 0;
     }
 
     return result;

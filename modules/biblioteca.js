@@ -1,4 +1,4 @@
-import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1"; 
+import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=2"; 
 
 /** 
  * MÓDULO BIBLIOTECA - Gestor de Almacenamiento Remoto, Sincronización Supabase y Cargas R2
@@ -7,6 +7,10 @@ import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=1";
 let db = null;
 // BUG-H: evita subidas manuales concurrentes (doble clic o "Limpiar" a mitad).
 let subidaManualEnCurso = false;
+// M7: timer que oculta el panel de progreso 4 s despues de terminar. Si el
+// usuario volvia a subir dentro de esos 4 s, el timer VIEJO ocultaba el panel
+// y borraba la lista de la subida NUEVA a mitad de curso.
+let uploadHideTimer = null;
 
 // Buscador de biblioteca: texto actual y carpeta activa para re-render.
 let librarySearchText = "";
@@ -39,6 +43,13 @@ let libraryListFetchSeq = 0;
 // Proyecciín del cache completo (sin campos pesados) para evitar re-mapear
 // en cada llamada a getLibraryListItemsFromSupabase().
 let libraryListProjectedCache = null;
+// O4: cache por TIPO para getLibraryItemsByTypeFromSupabase(). Sin él, cada
+// entrada a Estudio (selectores de pista/voz/letra) y a Cambiar tono volvía a
+// consultar Supabase aunque el resultado no hubiera cambiado. Se invalida junto
+// al resto de cachés (invalidateLibraryCache) y se descarta si llega tarde
+// tras una mutación (libraryByTypeFetchSeq).
+const libraryByTypeCache = new Map();
+let libraryByTypeFetchSeq = 0;
 
 export function invalidateLibraryCache() {
   libraryCache = null;
@@ -51,6 +62,8 @@ export function invalidateLibraryCache() {
   libraryListPromise = null;
   libraryListFetchSeq++;
   libraryListProjectedCache = null;
+  libraryByTypeCache.clear();
+  libraryByTypeFetchSeq++;
 
   // Notificar a módulos dependientes (karaoke, estudio, cambiar-tono) para
   // que refresquen sus selectores sin necesidad de recargar la pestaña.
@@ -172,7 +185,7 @@ export function initBiblioteca() {
 
   // ✅ Mantenimiento R2 (auditoría de huúrfanos/duplicados): carga perezosa
   // para no acoplar el módulo principal y mantener el coste solo al entrar.
-  import("./mantenimiento-r2.js?v=3")
+  import("./mantenimiento-r2.js?v=4")
     .then((mod) => {
       if (typeof mod.initR2Maintenance === "function") mod.initR2Maintenance();
     })
@@ -188,10 +201,30 @@ export async function initSupabase() {
     // FIX #5: el arranque de la app YA no espera al retry de Supabase, así que
     // una acciín del usuario puede llegar antes de que el CDN (defer) cargue.
     // Esperamos hasta 4 s antes de reventar con el error de "CDN no cargado".
-    for (let i = 0; i < 40 && typeof window.supabase === "undefined"; i++) {
+    const clienteListo = () => {
+      let c = null;
+      try {
+        c = (typeof window.getSupabaseClient === "function")
+          ? window.getSupabaseClient()
+          : window.supabaseApp;
+      } catch (e) {
+        return null;
+      }
+      // M8: exigir `.from(...)`: antes se aceptaba cualquier objeto (incluso
+      // undefined) y el primer db.from('library') reventaba con un
+      // "Cannot read properties of undefined" imposible de diagnosticar.
+      return (c && typeof c.from === "function") ? c : null;
+    };
+    let dbListo = clienteListo();
+    for (let i = 0; i < 40 && !dbListo; i++) {
       await new Promise((r) => setTimeout(r, 100));
+      dbListo = clienteListo();
     }
-    db = window.getSupabaseClient ? window.getSupabaseClient() : window.supabaseApp;
+    if (!dbListo) {
+      console.error("Error: el cliente de Supabase no cargo (CDN bloqueado o sin responder).");
+      throw new Error("Supabase configuration missing");
+    }
+    db = dbListo;
     console.log("Base de datos Supabase conectada en Biblioteca");
     return db;
   } else {
@@ -205,6 +238,23 @@ export async function initSupabase() {
  * reprocesar, backups, auditoría y operaciones que necesitan el contenido.
  * Para listar o llenar selectores usar getLibraryListItemsFromSupabase().
  */
+
+// A4: tope de 15 s para las consultas Supabase. Sin él, una petición colgada
+// dejaba libraryCachePromise/libraryListPromise PENDIENTES para siempre (el
+// finally no corría) y todos los llamadores posteriores recibían esa misma
+// promesa: la Biblioteca y sus selectores no cargaban jamás hasta recargar.
+// La promesa original sigue viva (race le adjunta handlers → sin unhandled
+// rejection) y si resuelve tarde no pisa la caché: el fetchSeq ya cambió.
+function conTimeout(promesa, ms = 15000, mensaje = "Timeout consultando Supabase") {
+  let timer = null;
+  const tope = new Promise((_, rej) => {
+    timer = setTimeout(() => rej(new Error(mensaje)), ms);
+  });
+  return Promise.race([promesa, tope]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 export async function getAllLibraryItemsFromSupabase() {
   if (!db) await initSupabase();
 
@@ -213,7 +263,7 @@ export async function getAllLibraryItemsFromSupabase() {
 
   // Si ya hay una descarga en curso, todos los llamadores esperan la misma
   // promesa (evita duplicar la peticiín al teclear rápido o cambiar filtros).
-  if (libraryCachePromise) return libraryCachePromise;
+  if (libraryCachePromise) return conTimeout(libraryCachePromise);
 
   const fetchSeq = ++libraryFetchSeq;
   const fetchPromise = (async () => {
@@ -245,7 +295,7 @@ export async function getAllLibraryItemsFromSupabase() {
 
   libraryCachePromise = fetchPromise;
   try {
-    return await fetchPromise;
+    return await conTimeout(fetchPromise);
   } finally {
     if (libraryCachePromise === fetchPromise) libraryCachePromise = null;
   }
@@ -279,7 +329,7 @@ export async function getLibraryListItemsFromSupabase() {
     return libraryListProjectedCache;
   }
   if (libraryListCache) return libraryListCache;
-  if (libraryListPromise) return libraryListPromise;
+  if (libraryListPromise) return conTimeout(libraryListPromise);
 
   const fetchSeq = ++libraryListFetchSeq;
   const fetchPromise = (async () => {
@@ -311,7 +361,7 @@ export async function getLibraryListItemsFromSupabase() {
 
   libraryListPromise = fetchPromise;
   try {
-    return await fetchPromise;
+    return await conTimeout(fetchPromise);
   } finally {
     if (libraryListPromise === fetchPromise) libraryListPromise = null;
   }
@@ -484,6 +534,15 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
     return desdeCache;
   }
 
+  // O4: cache por tipo (copia: el llamador no debe poder mutar la entrada).
+  const cacheadoPorTipo = libraryByTypeCache.get(type);
+  if (cacheadoPorTipo) {
+    console.log(`Buscando '${type}': se encontraron ${cacheadoPorTipo.length} coincidencias (cache por tipo).`);
+    return cacheadoPorTipo.slice();
+  }
+
+  // Generación actual: solo cambia al invalidar (invalidateLibraryCache).
+  const miTurno = libraryByTypeFetchSeq;
   try {
     // ✅ PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
     // Los selectores solo necesitan columnas de lista, no letras ni transcripciones.
@@ -513,6 +572,10 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
       desde += PAGE;
     }
 
+    // O4: guardar solo si nadie invalidó el cache durante la consulta.
+    if (miTurno === libraryByTypeFetchSeq) {
+      libraryByTypeCache.set(type, todos);
+    }
     console.log(`Buscando '${type}': se encontraron ${todos.length} coincidencias.`);
     return todos;
   } catch (error) {
@@ -693,6 +756,11 @@ export async function renderLibrary(filter = "todos") {
     // Mapa id 📁†’ item para delegaciín de eventos (sin consultas extra a Supabase)
     const itemMap = new Map();
     (library || []).forEach(it => itemMap.set(String(it.id), it));
+    // A3: el listener de delegación se registra UNA sola vez, pero este Map
+    // se recrea en cada render. Sin exponerlo en el contenedor, el handler
+    // leía el Map del PRIMER render y los botones ▶/⏸/⏹/⬇/"Cantar" de los
+    // ítems nuevos no hacían nada en silencio.
+    container.__itemMap = itemMap;
     // ✅ CORRECCIÓN DE FILTRO: Mapeamos los filtros visuales con los datos reales
     const filteredItems = library.filter(item => {
       if (filter === "todos") return true;
@@ -803,7 +871,9 @@ export async function renderLibrary(filter = "todos") {
         const btn = e.target.closest("button[data-id]");
         if (!btn) return;
         const id = btn.dataset.id;
-        const item = itemMap.get(id);
+        // A3: leer SIEMPRE el mapa del último render (el closure conserva el
+        // del primer render, que queda obsoleto tras re-buscar/subir/borrar).
+        const item = (container.__itemMap || itemMap).get(id);
         e.stopPropagation();
 
         if (btn.classList.contains("send-to-monitor-btn")) {
@@ -1033,6 +1103,12 @@ export async function saveManualFileToLibrary() {
   // BUG-H: marcar en curso y bloquear el botón ANTES de cualquier await (el
   // import perezoso de estudio.js ya no cede el hilo con el botón activo).
   subidaManualEnCurso = true;
+  // M7: cancelar el timer de ocultamiento de la subida anterior (si corre) para
+  // que no limpie el panel de ESTA subida.
+  if (uploadHideTimer) {
+    clearTimeout(uploadHideTimer);
+    uploadHideTimer = null;
+  }
   if (uploadProgressContainer) uploadProgressContainer.style.display = "block";
   const textoBotonOriginal = saveBtn ? saveBtn.textContent : "";
   if (saveBtn) {
@@ -1059,7 +1135,7 @@ export async function saveManualFileToLibrary() {
     // para que el finally siempre lo re-habilite si algo falla.
     try {
       if (typeof window.segmentarTextoPlano !== "function") {
-        await import("./estudio.js?v=15");
+        await import("./estudio.js?v=18");
       }
     } catch (e) {
       console.warn("No se pudo pre-cargar estudio.js:", e);
@@ -1121,7 +1197,7 @@ export async function saveManualFileToLibrary() {
 
         // 🔄 AUTO-CARGA EN ESTUDIO: refrescar y cargar el ítem reciín guardado
         try {
-          const estudio = await import("./estudio.js?v=15");
+          const estudio = await import("./estudio.js?v=18");
           if (typeof estudio.autoLoadSelectedInEstudio === "function") {
             await estudio.autoLoadSelectedInEstudio(type, saveResult?.id);
           }
@@ -1167,7 +1243,11 @@ export async function saveManualFileToLibrary() {
     }
     if (clearBtn) clearBtn.style.display = "none";
     if (fileInput) fileInput.value = "";
-    setTimeout(() => {
+    if (uploadHideTimer) clearTimeout(uploadHideTimer);
+    uploadHideTimer = setTimeout(() => {
+      uploadHideTimer = null;
+      // M7: si en estos 4 s arrancó otra subida, no tocar SU panel.
+      if (subidaManualEnCurso) return;
       if (uploadProgressContainer) uploadProgressContainer.style.display = "none";
       if (uploadFilesList) uploadFilesList.innerHTML = "";
     }, 4000);
@@ -1357,7 +1437,7 @@ export async function enviarAlMonitorKaraoke(karaokeItem) {
     }
     // Flujo central de carga (no réplica manual): resuelve letra, tiempos
     // (re-timing en loadedmetadata), selector y dataset en un solo lugar.
-    const { loadKaraokeSong } = await import("./karaoke.js?v=33");
+    const { loadKaraokeSong } = await import("./karaoke.js?v=36");
     await loadKaraokeSong(karaokeItem.id);
     // Marcar como ya cargado: entrar al tab recargaría el mismo tema por red.
     const track = document.getElementById("karaokeTrack");
