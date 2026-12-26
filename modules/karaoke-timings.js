@@ -75,42 +75,24 @@ export function computeTextLineTimings(segments, totalDuration) {
       return seg;
     }
 
-    // Sin tiempos reales por palabra: repartir equitativamente dentro del
-    // rango de la línea, garantizando duraciones válidas y progresivas para
-    // que el test unitario y el motor gráfico mantengan coherencia.
+    // Si la palabra ya trae sus propios start/end reales, se analizan y respetan
+    // directamente, sin aplicar distribuciones proporcionales ni automáticas.
     let words = [];
     if (rawWords) {
-      const numWords = rawWords.length;
-      const totalLineDuration = Math.max(0.1, lineEnd - lineStart);
-      const wordDuration = totalLineDuration / numWords;
-
-      let cursor = lineStart;
-      words = rawWords.map((w, idx) => {
+      words = rawWords.map((w) => {
         const s = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
         const e = Number.isFinite(w.end) ? w.end : null;
 
-        if (s !== null && e !== null && e > s) {
-          const start = Math.max(lineStart, Math.min(lineEnd, s));
-          const end = Math.max(lineStart, Math.min(lineEnd, e));
-          cursor = Math.max(cursor, end);
-          return {
-            word: w.word || w.text || "",
-            text: w.text || w.word || "",
-            start,
-            end,
-            midi: Number.isFinite(w.midi) ? w.midi : null,
-            parte: w.parte || seg.parte || "P1"
-          };
-        }
+        // Se respeta el start y end real analizado de la palabra. Si no tiene,
+        // se toma como punto base el inicio de la línea o 0.
+        const start = s !== null ? s : lineStart;
+        const end = e !== null ? e : start;
 
-        const start = cursor;
-        const end = (idx === numWords - 1) ? lineEnd : (cursor + Math.max(0.05, wordDuration));
-        cursor = end;
         return {
           word: w.word || w.text || "",
           text: w.text || w.word || "",
           start: Math.round(start * 1000) / 1000,
-          end: Math.round(Math.max(end, start + 0.05) * 1000) / 1000,
+          end: Math.round(end * 1000) / 1000,
           midi: Number.isFinite(w.midi) ? w.midi : null,
           parte: w.parte || seg.parte || "P1"
         };
