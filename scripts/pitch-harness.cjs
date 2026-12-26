@@ -66,6 +66,42 @@ function main() {
   console.log('OK: pitch-shifter sane.');
 
   // ==========================================
+  // TEST PITCH HACIA ABAJO (O1)
+  // ==========================================
+  // Antes solo se ejercitaba subir el tono (ratio > 1). La rama pitchFactor < 1
+  // —la que desplaza los picos hacia la IZQUIERDA y puede escribir en índices de
+  // destino negativos— nunca se probaba, así que un fallo ahí pasaba inadvertido.
+  const ratioDown = Math.pow(2, -1 / 12);
+  const esperadoDown = F0 * ratioDown;
+  const procDown = new Cls();
+  const inD = new Float32Array(N), outD = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    inD[i] = 0.5 * Math.sin((2 * Math.PI * F0 * i) / SR);
+  }
+  const paramsDown = { pitchRatio: new Float32Array([ratioDown]) };
+  for (let off = 0; off < N; off += B) {
+    const ib = [inD.subarray(off, off + B), inD.subarray(off, off + B)];
+    const ob = [new Float32Array(B), new Float32Array(B)];
+    procDown.process([ib], [ob], paramsDown);
+    ob[0].forEach((v, i) => { outD[off + i] = v; });
+  }
+  const mD = outD.slice(8192);
+  let nanDown = 0;
+  for (let i = 0; i < mD.length; i++) if (!Number.isFinite(mD[i])) nanDown++;
+  const pitchDown = zeroCrossingPitch(mD, SR);
+  console.log(`pitch (bajar): ${pitchDown.toFixed(1)} Hz (esperado ${esperadoDown.toFixed(1)}) | NaN: ${nanDown}`);
+  const fallosDown = [];
+  if (Math.abs(pitchDown - esperadoDown) > 6) {
+    fallosDown.push(`pitch al bajar fuera de ±6 Hz (${pitchDown.toFixed(1)} vs ${esperadoDown.toFixed(1)})`);
+  }
+  if (nanDown > 0) fallosDown.push(`${nanDown} muestras NaN/no-finitas al bajar`);
+  if (fallosDown.length) {
+    console.error('FALLO (bajar tono): ' + fallosDown.join(' · '));
+    process.exit(1);
+  }
+  console.log('OK: pitch-shifter baja el tono sin NaN.');
+
+  // ==========================================
   // TEST VOCAL-GATE (FIX #43)
   // ==========================================
   const gateFile = path.join(__dirname, '..', 'modules', 'vocal-gate-processor.js');
