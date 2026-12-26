@@ -278,6 +278,8 @@ export class AudioProcessorController {
     if (!buffer) throw new Error("normalizeAudio requiere un buffer v❌ido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
+    if (floatBuffer.length === 0) throw new Error("normalizeAudio requiere un buffer no vacío.");
+
     const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
     const result = await this.execute("normalize", {
       buffer: floatBuffer,

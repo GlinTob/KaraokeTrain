@@ -1,4 +1,5 @@
 export function $(id) {
+  if (id === "document") return document;
   return typeof document !== 'undefined' ? document.getElementById(id) : null;
 }
 
@@ -8,7 +9,7 @@ export function $(id) {
 // cuerpo sobre el mismo elemento se descartaba el segundo en silencio.
 const _safeAddRegistrado = new WeakMap();
 
-export function safeAdd(id, event, handler) {
+export function safeAdd(id, event, handler, options) {
   const el = $(id);
   if (!el) {
     console.warn(`⚠️ No se encontr⚠️ el elemento con ID: ${id} para registrar el evento [${event}]`);
@@ -44,7 +45,12 @@ export function safeAdd(id, event, handler) {
       return resultado;
     };
   }
-  el.addEventListener(event, paraEscuchar);
+  // FIX: soportar options opcionales para addEventListener (capture, once, etc.)
+  if (options) {
+    el.addEventListener(event, paraEscuchar, options);
+  } else {
+    el.addEventListener(event, paraEscuchar);
+  }
 }
 
 // Confirmaci⚠️n no bloqueante. Devuelve una Promise<boolean> y usa el mismo

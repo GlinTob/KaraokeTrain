@@ -538,30 +538,49 @@ export async function testMicrophone(micNumber) {
   let audioContext = null;
   const st = micTestState[micNumber];
 
+  // Helper to safely stop stream tracks and reset state
+  const cleanupStream = () => {
+    if (stream) {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+      stream = null;
+    }
+    if (audioContext && audioContext.state !== "closed") {
+      try { audioContext.close(); } catch (e) {}
+      audioContext = null;
+    }
+    // Resetear UI de micrófono
+    setMicFill(micNumber, 0);
+    setMicStatus(micNumber, "Prueba detenida");
+  };
+
   try {
     setMicStatus(micNumber, "Solicitando permiso...");
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: { exact: select.value }, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     });
 
+    // Token de secuencia: si cambió, otra sesión ya tomó el control; salir limpio.
     if (mySeq !== micTestSeq[micNumber]) {
-      stream.getTracks().forEach((t) => t.stop());
+      cleanupStream();
       return;
     }
 
     // Permiso concedido: refrescar labels reales de dispositivos.
     try { await loadAvailableMics(); } catch (e) {}
+
+    // Segundo chequeo de token (puede haber cambiado durante loadAvailableMics).
     if (mySeq !== micTestSeq[micNumber]) {
-      stream.getTracks().forEach((t) => t.stop());
+      cleanupStream();
       return;
     }
 
     const CtxCtor = window.AudioContext || window.webkitAudioContext;
     audioContext = new CtxCtor();
     if (audioContext.state === "suspended") await audioContext.resume();
+
+    // Tercer chequeo de token (después de resume).
     if (mySeq !== micTestSeq[micNumber]) {
-      stream.getTracks().forEach((t) => t.stop());
-      if (audioContext.state !== "closed") audioContext.close().catch(() => {});
+      cleanupStream();
       return;
     }
 
@@ -593,7 +612,7 @@ export async function testMicrophone(micNumber) {
       st.animationId = requestAnimationFrame(tick);
     };
 
-    setMicStatus(micNumber, "Micr�fono activo y sonando");
+    setMicStatus(micNumber, "Micrófono activo y sonando");
     tick();
 
     st.timeoutId = setTimeout(() => {
@@ -601,17 +620,8 @@ export async function testMicrophone(micNumber) {
     }, 30000);
   } catch (err) {
     console.error(`Error probando mic ${micNumber}:`, err);
-    if (stream) {
-      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
-    }
-    if (audioContext && audioContext.state !== "closed") {
-      try { await audioContext.close(); } catch (e) {}
-    }
-    if (mySeq !== micTestSeq[micNumber]) return;
-    // C1: el parámetro es micNumber (no micNum) — en strict mode un nombre
-    // inexistente lanzaba ReferenceError AQUÍ y abortaba el catch: la UI
-    // quedaba pegada en "Solicitando permiso..." sin toast ni status de error.
-    clearMicTestState(micNumber);
+    // Limpieza consistente en todos los paths de error: detener tracks y cerrar contexto.
+    cleanupStream();
     setMicFill(micNumber, 0);
     setMicStatus(micNumber, "Error al acceder al mic");
     toast("No se pudo acceder al micrófono. Revisa permisos o el dispositivo.", "error");

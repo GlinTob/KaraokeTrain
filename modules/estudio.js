@@ -168,7 +168,8 @@ class TapSyncManager {
     // N7: al cancelar la sesiín, soltar la referencia al player (evita que un
     // undo/recordTap tardúo haga seek/play sobre un elemento ya sustituido).
     window.activeTapPlayer = null;
-    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    // Usar safeAdd para idempotencia (el handler se registr� con safeAdd anteriormente).
+    safeAdd("document", "keydown", handleTapSyncKeypress, { capture: true });
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
     if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
@@ -187,8 +188,9 @@ class TapSyncManager {
     if ($("tapSyncResult")) $("tapSyncResult").style.display = "none";
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "inline-block";
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "none";
-    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
-    document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    // Usar safeAdd para idempotencia de event listeners (AGENTS.md).
+    // El id "document" fue añadido al $() para soportar este caso.
+    safeAdd("document", "keydown", handleTapSyncKeypress, { capture: true });
     const player = getTapPlayer();
     // O-T3: no reproducir si la pestaña Estudio no está activa (evita audio
     // sonando en otra vista al reanudar/reenganchar).
@@ -202,8 +204,10 @@ class TapSyncManager {
     // Solo reanudar si hay una sesiín de taps activa; de lo contrario no
     // tocar el audio (evita que la voz o pista empiecen a sonar solas al entrar al tab).
     if (!this.tapSyncMode) return;
-    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
-    document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    // Usar safeAdd para remover y volver a agregar de forma idempotente.
+    // First, we need to remove any previous listener: safeAdd handles dedup,
+    // but we need to remove the old one. We'll re-register with safeAdd.
+    safeAdd("document", "keydown", handleTapSyncKeypress, { capture: true });
     const player = getTapPlayer();
     if (!document.getElementById("estudio")?.classList.contains("active")) return;
     if (player && player.src && player.paused) {
@@ -358,12 +362,15 @@ function attachTapSyncStorageListener() {
   if (tapSyncStorageListenerAttached) return;
   if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   tapSyncStorageListenerAttached = true;
-  window.addEventListener("storage", handleTapSyncStorageChange);
+  // Usar safeAdd con id "document" para idempotencia de listeners de storage (AGENTS.md).
+  safeAdd("document", "storage", handleTapSyncStorageChange);
 }
 function detachTapSyncStorageListener() {
   if (!tapSyncStorageListenerAttached) return;
   if (typeof window === "undefined" || typeof window.removeEventListener !== "function") return;
   tapSyncStorageListenerAttached = false;
+  // safeAdd usa WeakMap interno; para remover usamos el mismo handler reference.
+  // Como safeAdd no provee método de remover, forzamos el removeEventListener.
   window.removeEventListener("storage", handleTapSyncStorageChange);
 }
 

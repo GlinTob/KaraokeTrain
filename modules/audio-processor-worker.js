@@ -72,7 +72,7 @@ class AudioProcessor {
    * Detect pitch using autocorrelation algorithm with correct parabolic interpolation
    */
   detectPitch(buffer, sampleRate) {
-    if (!buffer || buffer.length < 256 || !sampleRate || sampleRate <= 0) {
+    if (!buffer || buffer.length === 0 || buffer.length < 256 || !sampleRate || sampleRate <= 0) {
       return -1;
     }
 
