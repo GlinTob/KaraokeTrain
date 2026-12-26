@@ -1,22 +1,20 @@
-import { $, toast, safeAdd } from "./modules/utils.js?v=1";
+import { $, toast, safeAdd } from "./modules/utils.js?v=2";
 
 // Referencia de versión para el worklet de pitch-shifter, cargado dinámicamente
 // desde modules/worklets.js (resolveWorkletUrl). Esta entrada mantiene sincronizado
 // el mapa de versiones con scripts/check-versions.cjs ya que el worklet no se
 // importa estáticamente aquí.
-new URL("./modules/pitch-shifter-processor.js?v=12", import.meta.url);
+new URL("./modules/pitch-shifter-processor.js?v=13", import.meta.url);
 
 // FIX #18: se eliminó la copia local de safeAdd (no idempotente, duplicaba
 // listeners). Ahora se usa el de utils.js (idempotente por WeakMap).
 
-export const state = {
-  instrumentalUrl: null,
-  letraLrc: "",
-  isRecording: false
-};
+// B: se retiró `export const state` (instrumentalUrl/letraLrc/isRecording):
+// nadie lo importaba en todo el proyecto (código muerto que sugiere un estado
+// que en realidad vive en estudio.js/karaoke.js).
 
 // FIX #6: eliminada la variable local `autoScrollEnabled` que duplicaba la de
-// `estudio.js?v=15`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
+// `estudio.js?v=18`. Ahora el botón consulta el estado real via `toggleAutoScrollEstudio()`
 // (que retorna el valor actualizado) para evitar desincronización en hot-reload
 // o reimportaciones del módulo.
 
@@ -32,7 +30,8 @@ let currentTabId = null;
 let navSeq = 0;
 // Inits que registran listeners: una sola vez (re-entrar duplicaba handlers).
 const tabsIniciados = new Set();
-window.supabaseReady = false;
+// B: se retiró `window.supabaseReady` (código muerto: solo se escribía, nadie
+// lo leía en todo el proyecto; el estado real vive en `db` de biblioteca.js).
 
 async function cleanupTab(tabId, navAhora) {
   // V3: recibe el token de navegación. Si durante los awaits de abajo arranca
@@ -40,33 +39,37 @@ async function cleanupTab(tabId, navAhora) {
   // navegación re-inicializó el mismo tab (Aâ†’Bâ†’A rápido = tab destruido en vivo).
   try {
     if (tabId === "karaoke") {
-      const { destroyKaraoke } = await import("./modules/karaoke.js?v=33");
+      const { destroyKaraoke } = await import("./modules/karaoke.js?v=36");
       if (navAhora !== navSeq) return;
-      if (typeof destroyKaraoke === "function") destroyKaraoke();
+      // M2: esperar a que termine la limpieza (detiene la toma en vuelo con
+      // await stopKaraokeRecording). Sin await, la nueva pestaña se
+      // inicializaba CON el micrófono y el AudioContext de la anterior aún
+      // abiertos, y la toma vieja podía publicar sobre la vista nueva.
+      if (typeof destroyKaraoke === "function") await destroyKaraoke();
     } else if (tabId === "afinador") {
-      const { destroyAfinador } = await import("./modules/afinador.js?v=2");
+      const { destroyAfinador } = await import("./modules/afinador.js?v=3");
       if (navAhora !== navSeq) return;
       if (typeof destroyAfinador === "function") destroyAfinador();
     } else if (tabId === "cambiar-tono") {
-      const { destroyCambiarTono } = await import("./modules/cambiar-tono.js?v=8");
+      const { destroyCambiarTono } = await import("./modules/cambiar-tono.js?v=9");
       if (navAhora !== navSeq) return;
       if (typeof destroyCambiarTono === "function") destroyCambiarTono();
     } else if (tabId === "config") {
-      const { destroyConfig } = await import("./modules/config.js?v=14");
+      const { destroyConfig } = await import("./modules/config.js?v=15");
       if (navAhora !== navSeq) return;
       if (typeof destroyConfig === "function") destroyConfig();
     } else if (tabId === "estudio") {
       // P11: el módulo Estudio expone su propia limpieza (invalida cargas en
       // vuelo, pausa reproductores y suelta el teclado de taps sin cancelar la
       // sesión).
-      const { destroyEstudio } = await import("./modules/estudio.js?v=15");
+      const { destroyEstudio } = await import("./modules/estudio.js?v=18");
       if (navAhora !== navSeq) return;
       if (typeof destroyEstudio === "function") destroyEstudio();
     } else if (tabId === "biblioteca") {
       // V2: pausar las previews del módulo (revocan blob URLs y apagan el
       // flag de reproducción) además de pausar los <audio> del DOM.
       try {
-        const { pauseLibraryPreviews, cancelPendingSearch } = await import("./modules/biblioteca.js?v=6");
+        const { pauseLibraryPreviews, cancelPendingSearch } = await import("./modules/biblioteca.js?v=10");
         if (navAhora !== navSeq) return;
         if (typeof pauseLibraryPreviews === "function") pauseLibraryPreviews();
         if (typeof cancelPendingSearch === "function") cancelPendingSearch();
@@ -137,7 +140,7 @@ export async function showTab(tabId) {
   try {
     if (normalizedTabId === "config") {
       console.log("âš™ï¸ [Lazy Load] Cargando configuraciones de hardware...");
-      const { initSettings } = await import("./modules/config.js?v=14");
+      const { initSettings } = await import("./modules/config.js?v=15");
       if (navAhora !== navSeq) return;
       // P3: initSettings() cablea listeners una vez y refresca la lista de
       // micrófonos (una sola enumeración por entrada; antes showTab llamaba
@@ -150,7 +153,7 @@ export async function showTab(tabId) {
       }
     } else if (normalizedTabId === "biblioteca") {
       console.log("ðŸ“ [Lazy Load] Cargando visor de Base de Datos...");
-      const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=6");
+      const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=10");
       if (navAhora !== navSeq) return;
       if (typeof initBiblioteca === "function" && initUnaVez("biblioteca")) {
         initBiblioteca();
@@ -161,7 +164,7 @@ export async function showTab(tabId) {
       if (navAhora !== navSeq) return;
     } else if (normalizedTabId === "estudio") {
       console.log("ðŸŽ§ [Lazy Load] Cargando entorno de sincronización y listados...");
-      const { initEstudio, refreshStudioChecklist, reattachTapKeys, refreshStudioSelectors } = await import("./modules/estudio.js?v=15");
+      const { initEstudio, refreshStudioChecklist, reattachTapKeys, refreshStudioSelectors } = await import("./modules/estudio.js?v=18");
       if (navAhora !== navSeq) return;
       if (typeof initEstudio === "function" && initUnaVez("estudio")) {
         await initEstudio();
@@ -175,12 +178,12 @@ export async function showTab(tabId) {
       if (typeof reattachTapKeys === "function") reattachTapKeys();
     } else if (normalizedTabId === "afinador") {
       console.log("ðŸŽµ [Lazy Load] Módulo Afinador Vocal listo.");
-      const { initAfinadorUI } = await import("./modules/afinador.js?v=2");
+      const { initAfinadorUI } = await import("./modules/afinador.js?v=3");
       if (navAhora !== navSeq) return;
       if (typeof initAfinadorUI === "function") initAfinadorUI();
     } else if (normalizedTabId === "cambiar-tono") {
       console.log("ðŸŽ¼ [Lazy Load] Módulo Cambiar Tono listo.");
-      const { initCambiarTono, loadPitchKaraokeOptions } = await import("./modules/cambiar-tono.js?v=8");
+      const { initCambiarTono, loadPitchKaraokeOptions } = await import("./modules/cambiar-tono.js?v=9");
       if (navAhora !== navSeq) return;
       // T3: sin gate initUnaVez — destroyCambiarTono() (al salir del tab) limpia
       // los handlers (onchange = null); con el gate, la segunda entrada dejaba
@@ -189,8 +192,8 @@ export async function showTab(tabId) {
       if (typeof loadPitchKaraokeOptions === "function") await loadPitchKaraokeOptions();
     } else if (normalizedTabId === "karaoke") {
       console.log("ðŸŽ¤ [Lazy Load] Inicializando Canvas e Históricos de Canto...");
-      const { loadTrackOptionsInKaraoke, loadKaraokeSong } = await import("./modules/karaoke.js?v=33");
-      const { inicializarEscenarioDesdeMemoria } = await import("./modules/config.js?v=14");
+      const { loadTrackOptionsInKaraoke, loadKaraokeSong } = await import("./modules/karaoke.js?v=36");
+      const { inicializarEscenarioDesdeMemoria } = await import("./modules/config.js?v=15");
       if (navAhora !== navSeq) return;
 
       if (typeof inicializarEscenarioDesdeMemoria === "function") inicializarEscenarioDesdeMemoria();
@@ -220,7 +223,7 @@ export async function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2 
 
   // Cachear la referencia al renderizador para evitar un import dinámico por cada repintado
   if (!_karaokeRenderPincel) {
-    const { drawKaraokeMonitor: renderPincel } = await import('./modules/karaoke.js?v=33');
+    const { drawKaraokeMonitor: renderPincel } = await import('./modules/karaoke.js?v=36');
     _karaokeRenderPincel = renderPincel;
   }
   if (typeof _karaokeRenderPincel === "function") {
@@ -306,11 +309,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     for (let i = 0; i < retries; i++) {
       if (window.supabase) {
         try {
-          const { initSupabase } = await import("./modules/biblioteca.js?v=6");
+          const { initSupabase } = await import("./modules/biblioteca.js?v=10");
           if (typeof initSupabase === "function") {
             await initSupabase();
             console.log("âœ… Supabase inicializado correctamente.");
-            window.supabaseReady = true;
             return true;
           }
         } catch (err) {
@@ -322,7 +324,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       delay = Math.min(delay * 1.5, 3000);
     }
     console.error("âŒ No se pudo inicializar Supabase tras varios intentos.");
-    window.supabaseReady = false;
     toast("No se pudo conectar con la base de datos. Revisa tu conexión y recarga.", "error", 6000);
     return false;
   };
@@ -386,32 +387,32 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS AFINADOR ---
   safeAdd("recordBtn", "click", async () => {
-    const { toggleRecording } = await import("./modules/afinador.js?v=2");
+    const { toggleRecording } = await import("./modules/afinador.js?v=3");
     if (typeof toggleRecording === "function") toggleRecording();
   });
 
   // --- EVENTOS ESTUDIO ---
   safeAdd("loadStudioTrackBtn", "click", async () => {
-    const { loadSelectedTrackFromLibraryStudio } = await import("./modules/estudio.js?v=15");
+    const { loadSelectedTrackFromLibraryStudio } = await import("./modules/estudio.js?v=18");
     if (typeof loadSelectedTrackFromLibraryStudio === "function") loadSelectedTrackFromLibraryStudio();
   });
   safeAdd("loadSelectedVoiceBtn", "click", async () => {
-    const { loadSelectedVoiceFromLibrary } = await import("./modules/estudio.js?v=15");
+    const { loadSelectedVoiceFromLibrary } = await import("./modules/estudio.js?v=18");
     if (typeof loadSelectedVoiceFromLibrary === "function") loadSelectedVoiceFromLibrary();
   });
   safeAdd("loadSelectedTextBtn", "click", async () => {
-    const { loadSelectedTextFromLibrary } = await import("./modules/estudio.js?v=15");
+    const { loadSelectedTextFromLibrary } = await import("./modules/estudio.js?v=18");
     if (typeof loadSelectedTextFromLibrary === "function") loadSelectedTextFromLibrary();
   });
   safeAdd("applyCorrectedLyricsBtn", "click", async () => {
-    const { applyCorrectedLyrics } = await import("./modules/estudio.js?v=15");
+    const { applyCorrectedLyrics } = await import("./modules/estudio.js?v=18");
     if (typeof applyCorrectedLyrics === "function") applyCorrectedLyrics();
   });
 
     safeAdd("toggleAutoScrollBtn", "click", async () => {
     // FIX #6: ahora pedimos a estudio.js que togglee Y nos devuelva el estado
     // actualizado. No guardamos una copia local para evitar desincronización.
-    const estudioModule = await import("./modules/estudio.js?v=15");
+    const estudioModule = await import("./modules/estudio.js?v=18");
     const enabled = typeof estudioModule.toggleAutoScrollEstudio === "function"
       ? estudioModule.toggleAutoScrollEstudio()
       : !document.getElementById("toggleAutoScrollBtn")?.textContent.includes("ON");
@@ -423,43 +424,43 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   safeAdd("startTapSyncBtn", "click", async () => {
-    const { startTapSync } = await import("./modules/estudio.js?v=15");
+    const { startTapSync } = await import("./modules/estudio.js?v=18");
     if (typeof startTapSync === "function") startTapSync();
   });
   safeAdd("cancelTapSyncBtn", "click", async () => {
-    const { cancelTapSync } = await import("./modules/estudio.js?v=15");
+    const { cancelTapSync } = await import("./modules/estudio.js?v=18");
     if (typeof cancelTapSync === "function") cancelTapSync();
   });
   safeAdd("tapBeatBtn", "click", async () => {
-    const { recordTap } = await import("./modules/estudio.js?v=15");
+    const { recordTap } = await import("./modules/estudio.js?v=18");
     if (typeof recordTap === "function") recordTap();
   });
 
   safeAdd("applyTapSyncBtn", "click", async () => {
-    const { finishTapSync } = await import("./modules/estudio.js?v=15");
+    const { finishTapSync } = await import("./modules/estudio.js?v=18");
     if (typeof finishTapSync === "function") finishTapSync();
   });
   safeAdd("redoTapSyncBtn", "click", async () => {
     // No borra los taps: reintenta aplicar si la sesión está completa, la
     // reanuda si está a medias o arranca si no hay nada guardado.
-    const { retryTapSync } = await import("./modules/estudio.js?v=15");
+    const { retryTapSync } = await import("./modules/estudio.js?v=18");
     if (typeof retryTapSync === "function") retryTapSync();
   });
   safeAdd("resetTapSyncBtn", "click", async () => {
     // "Empezar de cero": conserva letra y audio, borra SOLO los taps.
-    const { resetTapSync } = await import("./modules/estudio.js?v=15");
+    const { resetTapSync } = await import("./modules/estudio.js?v=18");
     if (typeof resetTapSync === "function") resetTapSync();
   });
   safeAdd("tapPartP1Btn", "click", async () => {
-    const { setCurrentTapPart } = await import("./modules/estudio.js?v=15");
+    const { setCurrentTapPart } = await import("./modules/estudio.js?v=18");
     if (typeof setCurrentTapPart === "function") setCurrentTapPart("P1");
   });
   safeAdd("tapPartP2Btn", "click", async () => {
-    const { setCurrentTapPart } = await import("./modules/estudio.js?v=15");
+    const { setCurrentTapPart } = await import("./modules/estudio.js?v=18");
     if (typeof setCurrentTapPart === "function") setCurrentTapPart("P2");
   });
   safeAdd("tapPartDuoBtn", "click", async () => {
-    const { setCurrentTapPart } = await import("./modules/estudio.js?v=15");
+    const { setCurrentTapPart } = await import("./modules/estudio.js?v=18");
     if (typeof setCurrentTapPart === "function") setCurrentTapPart("DUO");
   });
 
@@ -467,31 +468,31 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Filtros de carpeta con safeAdd (idempotente, cumple AGENTS.md). Cada botón
   // tiene su propio ID para poder registrar el listener sin duplicación.
   safeAdd("folderBtnTodos", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof renderLibrary === "function") renderLibrary("todos");
   });
   safeAdd("folderBtnPista", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof renderLibrary === "function") renderLibrary("pista");
   });
   safeAdd("folderBtnVoz", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof renderLibrary === "function") renderLibrary("voz");
   });
   safeAdd("folderBtnGrabacion", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof renderLibrary === "function") renderLibrary("grabacion");
   });
   safeAdd("folderBtnKaraoke", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof renderLibrary === "function") renderLibrary("karaoke");
   });
   safeAdd("folderBtnLetra", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof renderLibrary === "function") renderLibrary("letra");
   });
   safeAdd("saveLibraryFileBtn", "click", async () => {
-    const { saveManualFileToLibrary } = await import("./modules/biblioteca.js?v=6");
+    const { saveManualFileToLibrary } = await import("./modules/biblioteca.js?v=10");
     if (typeof saveManualFileToLibrary === "function") saveManualFileToLibrary();
   });
   // B2/B3: el accept de `libraryFileType` lo gestiona SOLO biblioteca.js
@@ -500,38 +501,38 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS CAMBIAR TONO ---
   safeAdd("loadPitchKaraokeBtn", "click", async () => {
-    const { loadSelectedPitchKaraoke } = await import("./modules/cambiar-tono.js?v=8");
+    const { loadSelectedPitchKaraoke } = await import("./modules/cambiar-tono.js?v=9");
     if (typeof loadSelectedPitchKaraoke === "function") loadSelectedPitchKaraoke();
   });
   safeAdd("pitchPlayBtn", "click", async () => {
-    const { playPitchShifted } = await import("./modules/cambiar-tono.js?v=8");
+    const { playPitchShifted } = await import("./modules/cambiar-tono.js?v=9");
     if (typeof playPitchShifted === "function") playPitchShifted();
   });
   safeAdd("pitchStopBtn", "click", async () => {
-    const { stopPitchShifted } = await import("./modules/cambiar-tono.js?v=8");
+    const { stopPitchShifted } = await import("./modules/cambiar-tono.js?v=9");
     if (typeof stopPitchShifted === "function") stopPitchShifted();
   });
   safeAdd("pitchSaveBtn", "click", async () => {
-    const { savePitchShiftedToLibrary } = await import("./modules/cambiar-tono.js?v=8");
+    const { savePitchShiftedToLibrary } = await import("./modules/cambiar-tono.js?v=9");
     if (typeof savePitchShiftedToLibrary === "function") savePitchShiftedToLibrary();
   });
   safeAdd("pitchSendToKaraokeBtn", "click", async () => {
-    const { sendPitchShiftedToKaraokeMonitor } = await import("./modules/cambiar-tono.js?v=8");
+    const { sendPitchShiftedToKaraokeMonitor } = await import("./modules/cambiar-tono.js?v=9");
     if (typeof sendPitchShiftedToKaraokeMonitor === "function") sendPitchShiftedToKaraokeMonitor();
   });
 
   // --- EVENTOS KARAOKE ---
   safeAdd("karaokeTrackSelect", "change", async () => {
-    const { loadKaraokeSong } = await import("./modules/karaoke.js?v=33");
+    const { loadKaraokeSong } = await import("./modules/karaoke.js?v=36");
     const id = $("karaokeTrackSelect")?.value;
     if (id && typeof loadKaraokeSong === "function") loadKaraokeSong(id);
   });
   safeAdd("karaokeDuoSplitToggleBtn", "click", async () => {
-    const { toggleKaraokeDuoSplitMode } = await import("./modules/karaoke.js?v=33");
+    const { toggleKaraokeDuoSplitMode } = await import("./modules/karaoke.js?v=36");
     if (typeof toggleKaraokeDuoSplitMode === "function") toggleKaraokeDuoSplitMode();
   });
   safeAdd("karaokeStartBtn", "click", async () => {
-    const { startKaraokeRecording } = await import("./modules/karaoke.js?v=33");
+    const { startKaraokeRecording } = await import("./modules/karaoke.js?v=36");
     if (typeof startKaraokeRecording === "function") {
       const r = startKaraokeRecording();
       if (r && typeof r.catch === "function") r.catch((e) => console.error("Error al iniciar karaoke:", e));
@@ -541,7 +542,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // M4: manejo de errores idéntico al de "Iniciar"; sin esto un rechazo del
     // import() o de la función se convertía en un clic muerto para el usuario.
     try {
-      const { stopKaraokeRecording } = await import("./modules/karaoke.js?v=33");
+      const { stopKaraokeRecording } = await import("./modules/karaoke.js?v=36");
       if (typeof stopKaraokeRecording === "function") await stopKaraokeRecording();
     } catch (e) {
       console.error("Error al detener karaoke:", e);
@@ -549,11 +550,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
   safeAdd("karaokeRestartBtn", "click", async () => {
-    const { restartKaraokeRecording } = await import("./modules/karaoke.js?v=33");
+    const { restartKaraokeRecording } = await import("./modules/karaoke.js?v=36");
     if (typeof restartKaraokeRecording === "function") restartKaraokeRecording();
   });
   safeAdd("karaokeMixBtn", "click", async () => {
-    const { mixKaraoke } = await import("./modules/karaoke.js?v=33");
+    const { mixKaraoke } = await import("./modules/karaoke.js?v=36");
     if (typeof mixKaraoke === "function") mixKaraoke();
   });
 
@@ -565,7 +566,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("convertirKaraokesLineaAPalabraBtn", "click", async () => {
     console.log("ðŸŽ¼ [script.js] clic en convertir karaokes existentes");
     try {
-      const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js?v=15");
+      const { convertirKaraokesLineaAPalabraExistentes } = await import("./modules/estudio.js?v=18");
       if (typeof convertirKaraokesLineaAPalabraExistentes === "function") {
         // A7: pasar el checkbox "Repetir proceso a todos" (marcado = reprocesar
         // también los karaokes ya en modo Palabra).
@@ -582,7 +583,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safeAdd("auditarKaraokesExistentesBtn", "click", async () => {
     console.log("ðŸ” [script.js] clic en auditar karaokes existentes");
     try {
-      const { auditarYCorregirKaraokesExistentes } = await import("./modules/estudio.js?v=15");
+      const { auditarYCorregirKaraokesExistentes } = await import("./modules/estudio.js?v=18");
       if (typeof auditarYCorregirKaraokesExistentes === "function") {
         console.log("ðŸ” [script.js] ejecutando auditarYCorregirKaraokesExistentes");
         auditarYCorregirKaraokesExistentes();
@@ -597,23 +598,25 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS CONFIGURACIÓN HARDWARE MICS ---
   safeAdd("refreshMicsBtn", "click", async () => {
-    const { loadAvailableMics } = await import("./modules/config.js?v=14");
+    const { loadAvailableMics } = await import("./modules/config.js?v=15");
     if (typeof loadAvailableMics === "function") loadAvailableMics();
   });
   safeAdd("testMic1Btn", "click", async () => {
-    const { testMicrophone } = await import("./modules/config.js?v=14");
-    if (typeof testMicrophone === "function") testMicrophone(1);
+    const { testMicrophone } = await import("./modules/config.js?v=15");
+    // C1: sin catch, un rechazo (p. ej. permiso denegado) se volvía unhandled
+    // rejection y un clic muerto.
+    if (typeof testMicrophone === "function") testMicrophone(1).catch((e) => console.warn("testMicrophone:", e));
   });
   safeAdd("testMic2Btn", "click", async () => {
-    const { testMicrophone } = await import("./modules/config.js?v=14");
-    if (typeof testMicrophone === "function") testMicrophone(2);
+    const { testMicrophone } = await import("./modules/config.js?v=15");
+    if (typeof testMicrophone === "function") testMicrophone(2).catch((e) => console.warn("testMicrophone:", e));
   });
   safeAdd("stopMic1TestBtn", "click", async () => {
-    const { stopMicTest } = await import("./modules/config.js?v=14");
+    const { stopMicTest } = await import("./modules/config.js?v=15");
     if (typeof stopMicTest === "function") stopMicTest(1);
   });
   safeAdd("stopMic2TestBtn", "click", async () => {
-    const { stopMicTest } = await import("./modules/config.js?v=14");
+    const { stopMicTest } = await import("./modules/config.js?v=15");
     if (typeof stopMicTest === "function") stopMicTest(2);
   });
 
@@ -638,7 +641,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // H20: se quitó la llamada redundante a loadAvailableMics() — initSettings()
   // (config.js) ya la hace al final (y showTab la repite al entrar al tab).
   try {
-    const { initSettings, toggleMic2Visibility } = await import("./modules/config.js?v=14");
+    const { initSettings, toggleMic2Visibility } = await import("./modules/config.js?v=15");
     // M6: capturar la promesa para no dejar un rejection sin manejar.
     if (typeof initSettings === "function") {
       Promise.resolve(initSettings()).catch((err) =>

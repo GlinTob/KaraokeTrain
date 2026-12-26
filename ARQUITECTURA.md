@@ -41,8 +41,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `cloudflare-storage.js?v=6` — cliente de almacenamiento Cloudflare (módulo).
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
-- `modules/worklets.js?v=6` — cargador centralizado de AudioWorklet (módulo).
-- `script.js?v=22` — enrutador y punto de entrada principal (módulo).
+- `modules/worklets.js?v=7` — cargador centralizado de AudioWorklet (módulo).
+- `script.js?v=25` — enrutador y punto de entrada principal (módulo).
 
 ---
 
@@ -88,11 +88,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Propósito:** Entorno de mezcla, sincronización manual con taps (`TapSyncManager`), edición de letras y conversión de formatos.
 
 **Imports:**
-- `modules/utils.js?v=1` (`$`, `toast`, `confirmDialog`)
-- `modules/biblioteca.js?v=6` (funciones de Supabase)
-- `modules/afinador.js?v=2` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
-- `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/karaoke.js?v=33` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/utils.js?v=2` (`$`, `toast`, `confirmDialog`)
+- `modules/biblioteca.js?v=10` (funciones de Supabase)
+- `modules/afinador.js?v=3` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
+- `modules/audio-controller.js?v=3` (`getAudioController`)
+- `modules/karaoke.js?v=36` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -160,13 +160,13 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Propósito:** Núcleo de grabación sincronizada, renderizado gráfico del monitor en Canvas y mezcla final.
 
 **Imports:**
-- `modules/utils.js?v=1` (`$`, `toast`)
-- `modules/biblioteca.js?v=6` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
-- `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/worklets.js?v=6` (`loadVocalGateProcessor`, `createVocalGateNode`)
-- `modules/config.js?v=14` (`getSelectedMicId`, `getPentagramTolerance`)
-- `modules/afinador.js?v=2` (`midiToNoteName`)
-- `modules/karaoke-timings.js?v=2` (`computeTextLineTimings`)
+- `modules/utils.js?v=2` (`$`, `toast`)
+- `modules/biblioteca.js?v=10` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
+- `modules/audio-controller.js?v=3` (`getAudioController`)
+- `modules/worklets.js?v=7` (`loadVocalGateProcessor`, `createVocalGateNode`)
+- `modules/config.js?v=15` (`getSelectedMicId`, `getPentagramTolerance`)
+- `modules/afinador.js?v=3` (`midiToNoteName`)
+- `modules/karaoke-timings.js?v=5` (`computeTextLineTimings`)
 - `modules/karaoke-scoring.js?v=1` (`evaluatePitchFrame`)
 
 **Estado global:**
@@ -212,7 +212,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Gestor de almacenamiento remoto en Supabase y subida de archivos binarios a Cloudflare R2.
 
-**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=3` desde `initBiblioteca()` (auditoría/limpieza de R2).
+**Imports:** `./utils.js?v=2` (`$`, `toast`, `confirmDialog`, `safeAdd`) y carga perezosa de `./mantenimiento-r2.js?v=4` desde `initBiblioteca()` (auditoría/limpieza de R2).
 
 **Cachés y estado:**
 - `libraryCache` (completo, con letras/transcripciones), `libraryCachePromise`, `libraryFetchSeq`.
@@ -259,9 +259,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Propósito:** Afinador vocal en tiempo real con aguja visual basada en Canvas y sonidos guía.
 
 **Imports:**
-- `modules/audio-controller.js?v=1` (`getAudioController`)
-- `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
-- `modules/config.js?v=14` (`getSelectedMicId`)
+- `modules/audio-controller.js?v=3` (`getAudioController`)
+- `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
+- `modules/config.js?v=15` (`getSelectedMicId`)
 
 **Estado:**
 - `state.isRecording`, `afinadorVisual`, `pitchLoopTimeout`, `pitchLoopRetries`, `audioContext`, `analyser`, `stream`, `recordingSession`, `afinadorStartInFlight`.
@@ -301,11 +301,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Propósito:** Modificador de frecuencia por semitonos (-12 a +12) para pistas y karaokes.
 
 **Imports:**
-- `modules/utils.js?v=1` (`$`, `toast`, `safeAdd`)
-- `modules/biblioteca.js?v=6` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=33` (`loadKaraokeSong`)
-- `modules/worklets.js?v=6` (`loadPitchShifterProcessor`)
-- `modules/audio-controller.js?v=1` (`getAudioController`)
+- `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
+- `modules/biblioteca.js?v=10` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
+- `modules/karaoke.js?v=36` (`loadKaraokeSong`)
+- `modules/worklets.js?v=7` (`loadPitchShifterProcessor`)
+- `modules/audio-controller.js?v=3` (`getAudioController`)
 
 **Estado de control de audio:**
 - `pitchAudioContext`, `pitchAudioBuffer`, `pitchSelectedItem`, `pitchWorkletNode`, `pitchSourceNode`, `pitchGainNode`, `pitchIsPlaying`, `pitchStartPending`, `pitchAbortRequested`, `pitchLoadPending`, `pitchOptionsPending`, `sendPending`, `pitchLastSavedId`, `pitchRenderSession` (token anti-zombi).
@@ -337,7 +337,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Configuración de hardware (selección y pruebas de micrófonos), tolerancia del pentagrama, temas visuales.
 
-**Imports:** `./utils.js?v=1` (`$`, `toast`).
+**Imports:** `./utils.js?v=2` (`$`, `toast`).
 
 **Funciones exportadas:**
 
@@ -364,7 +364,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Auditoría y limpieza de objetos huérfanos/duplicados en Cloudflare R2 desde la tarjeta "Mantenimiento de almacenamiento (R2)" de la pestaña Biblioteca (`#r2MaintenanceCard` en `index.html`).
 
-**Imports:** `./utils.js?v=1` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=6` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
+**Imports:** `./utils.js?v=2` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=10` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
 
 **Lógica:**
 - `auditarAlmacenamientoR2()`: invalida caché, lee la tabla `library` fresca (paginada) y todos los objetos de R2 vía `CloudflareStorage.listFilesFromCloudflare` (`/api/list` paginado, tope 100 páginas × 500). Compara claves de `file_path` y `file_url` (`/api/file/<clave>` decodificada).
@@ -447,8 +447,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 | Función | Descripción |
 |---|---|
-| `loadPitchShifterProcessor(audioContext)` | Carga `pitch-shifter-processor` usando `window.__PITCH_WORKLET_URL__` o ruta relativa `./pitch-shifter-processor.js?v=12`. |
-| `loadVocalGateProcessor(audioContext, timeoutMs)` | Carga `vocal-gate-processor` desde `./vocal-gate-processor.js?v=4`. |
+| `loadPitchShifterProcessor(audioContext)` | Carga `pitch-shifter-processor` resolviendo `./pitch-shifter-processor.js?v=13` contra `import.meta.url` (B: se retiró `window.__PITCH_WORKLET_URL__`, que nunca existió porque la CSP bloquea los scripts inline de `index.html`). |
+| `loadVocalGateProcessor(audioContext, timeoutMs)` | Carga `vocal-gate-processor` desde `./vocal-gate-processor.js?v=6`. |
 | `createVocalGateNode(audioContext, channels)` | Crea un `AudioWorkletNode` del vocal-gate con configuración explícita de canales. |
 
 **Función interna `addModuleOnce(audioContext, url, processorName, timeoutMs)`:**
@@ -456,7 +456,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Timeout de 15 s para evitar bloqueos en Safari con MIME/CORS malo.
 - Maneja el error "name already used" reutilizando el processor si ya está registrado.
 
-**Conexiones:** Importado por `cambiar-tono.js` y `karaoke.js`. Resuelve la URL del worklet priorizando `window.__PITCH_WORKLET_URL__` definida en `index.html`.
+**Conexiones:** Importado por `cambiar-tono.js` y `karaoke.js`. Resuelve la URL del worklet contra `import.meta.url`, de modo que todos los módulos obtienen exactamente la misma URL y el processor solo se registra una vez.
 
 ---
 
@@ -689,22 +689,22 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
-- `script.js?v=22`
-- `modules/utils.js?v=1`
-- `modules/audio-controller.js?v=1`
-- `modules/audio-processor-worker.js?v=2`
-- `modules/worklets.js?v=6`
-- `modules/pitch-shifter-processor.js?v=12`
-- `modules/vocal-gate-processor.js?v=4`
-- `modules/config.js?v=14`
-- `modules/biblioteca.js?v=6`
-- `modules/estudio.js?v=15`
-- `modules/afinador.js?v=2`
-- `modules/cambiar-tono.js?v=8`
-- `modules/karaoke.js?v=33`
-- `modules/karaoke-timings.js?v=2`
+- `script.js?v=25`
+- `modules/utils.js?v=2`
+- `modules/audio-controller.js?v=3`
+- `modules/audio-processor-worker.js?v=4`
+- `modules/worklets.js?v=7`
+- `modules/pitch-shifter-processor.js?v=13`
+- `modules/vocal-gate-processor.js?v=6`
+- `modules/config.js?v=15`
+- `modules/biblioteca.js?v=10`
+- `modules/estudio.js?v=18`
+- `modules/afinador.js?v=3`
+- `modules/cambiar-tono.js?v=9`
+- `modules/karaoke.js?v=36`
+- `modules/karaoke-timings.js?v=5`
 - `modules/karaoke-scoring.js?v=1`
-- `modules/mantenimiento-r2.js?v=3`
+- `modules/mantenimiento-r2.js?v=4`
 
 ---
 
