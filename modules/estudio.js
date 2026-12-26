@@ -1050,8 +1050,8 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
 
   if (!safeWords.length) return [];
 
-  const MIN_WORD_DURATION = 0.2;
-  const MIN_WORD_GAP = 0.05;
+  const MIN_WORD_DURATION = 0.1;
+  const MIN_WORD_GAP = 0.02;
 
   // Si las palabras ya tienen start/end válidos (p. ej. al convertir karaokes
   // existentes que ya tienen tiempos por palabra), usarlos directamente en
@@ -1089,7 +1089,7 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
     // Cada palabra: duración mínima. La última no se arrastra hasta
     // lineEndTime (evita barras enormes cuando el último tap está al
     // principio y el audio es largo).
-    const MAX_LAST_WORD_DURATION = 4.0;
+    const MAX_LAST_WORD_DURATION = 6.0;
     let end = cursor + MIN_WORD_DURATION;
     if (index === n - 1) {
       end = Math.min(lineEndTime, cursor + MAX_LAST_WORD_DURATION);
@@ -1484,8 +1484,8 @@ function retimeLinesToVoicedSpan(timedWords, monoData, sampleRate) {
       // Sin voz detectable: no repartir sobre todo el rango de la línea
       // (crearía barras gigantes en pasajes de instrumental/silencio).
       // Usar duraciones mínimas en su lugar.
-      const minDuration = 0.2;
-      const minGap = 0.05;
+      const minDuration = 0.1;
+      const minGap = 0.02;
       let cursor = lineStart;
       words.forEach((w) => {
         const end = Math.min(lineEnd, cursor + minDuration);
@@ -1603,7 +1603,7 @@ function groupWordsToKaraokeSegments(words) {
     // (p. ej. l�mites RMS fallidos al convertir karaoke viejo) cree una barra
     // gigante en el pentagrama. 4 s deja pasar notas sostenidas leg�timas
     // (antes 2 s las recortaba y se guardaban mal).
-    const MAX_WORD_DURATION = 4.0;
+    const MAX_WORD_DURATION = 6.0;
 
     const normalizedWords = ordered.map((w, idx) => {
       const start = Number(w.start ?? w.startTime ?? 0);
@@ -1765,8 +1765,8 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
   // porque el paso 8 (gap) puede crear solapamientos nuevos (paso 5/6), y el
   // paso 7 (duraciín m�nima) puede dejar duraciones cortas si está limitado
   // por el start de la palabra siguiente.
-  const MIN_WORD_DURATION = 0.2;
-  const MIN_WORD_GAP = 0.05;
+  const MIN_WORD_DURATION = 0.1;
+  const MIN_WORD_GAP = 0.02;
   let cambios = true;
   let iteraciones = 0;
   const MAX_ITER = 25;
