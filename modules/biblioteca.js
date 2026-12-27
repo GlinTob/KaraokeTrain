@@ -1135,7 +1135,7 @@ export async function saveManualFileToLibrary() {
     // para que el finally siempre lo re-habilite si algo falla.
     try {
       if (typeof window.segmentarTextoPlano !== "function") {
-        await import("./estudio.js?v=20");
+        await import("./estudio.js?v=21");
       }
     } catch (e) {
       console.warn("No se pudo pre-cargar estudio.js:", e);
@@ -1197,7 +1197,7 @@ export async function saveManualFileToLibrary() {
 
         // 🔄 AUTO-CARGA EN ESTUDIO: refrescar y cargar el ítem reciín guardado
         try {
-          const estudio = await import("./estudio.js?v=20");
+          const estudio = await import("./estudio.js?v=21");
           if (typeof estudio.autoLoadSelectedInEstudio === "function") {
             await estudio.autoLoadSelectedInEstudio(type, saveResult?.id);
           }
