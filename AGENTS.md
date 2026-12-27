@@ -19,7 +19,7 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
-- `script.js?v=25`
+- `script.js?v=26`
 - `modules/utils.js?v=2`
 - `modules/audio-controller.js?v=3`
 - `modules/audio-processor-worker.js?v=4`
@@ -27,12 +27,12 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/pitch-shifter-processor.js?v=13`
 - `modules/vocal-gate-processor.js?v=6`
 - `modules/config.js?v=15`
-- `modules/biblioteca.js?v=10`
-- `modules/estudio.js?v=18`
+- `modules/biblioteca.js?v=11`
+- `modules/estudio.js?v=20`
 - `modules/afinador.js?v=3`
-- `modules/cambiar-tono.js?v=9`
-- `modules/karaoke.js?v=36`
-- `modules/karaoke-timings.js?v=5`
+- `modules/cambiar-tono.js?v=10`
+- `modules/karaoke.js?v=37`
+- `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=4`
 

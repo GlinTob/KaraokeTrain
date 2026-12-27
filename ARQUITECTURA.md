@@ -42,7 +42,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
 - `modules/worklets.js?v=7` — cargador centralizado de AudioWorklet (módulo).
-- `script.js?v=25` — enrutador y punto de entrada principal (módulo).
+- `script.js?v=26` — enrutador y punto de entrada principal (módulo).
 
 ---
 
@@ -89,10 +89,10 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`, `confirmDialog`)
-- `modules/biblioteca.js?v=10` (funciones de Supabase)
+- `modules/biblioteca.js?v=11` (funciones de Supabase)
 - `modules/afinador.js?v=3` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=3` (`getAudioController`)
-- `modules/karaoke.js?v=36` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=37` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -143,10 +143,12 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Conexiones:** `estudio.js` depende de `biblioteca.js` (datos), `afinador.js` (utilidades musicales), `audio-controller.js` (detectPitch para palabras), y `karaoke.js` (renderizado de letras). Es llamado desde `script.js` para todos sus eventos de botón.
 
-**Prevención de barras largas en el pentagrama (líneas → palabra por palabra):**
-- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), se asignan duraciones mínimas de 0.2 s/palabra en vez de repartir sobre todo el rango de la línea (evita barras de 10-15 s en pasajes sin voz).
-- `estimateWordWindowsFromLine()` → la última palabra de cada línea se topea a `cursor + 4.0 s` (no se arrastra hasta `endTimeLine` ni `audioDuration`).
-- `groupWordsToKaraokeSegments()` → mantiene el tope `MAX_WORD_DURATION = 4.0 s` por palabra y re-valida con `validarYCorregirTiempos()`.
+**Tempos por palabra (sin límites artificiales — skill `sincronizar-taps-palabras-avanzado`):**
+- `retimeLinesToVoicedSpan()` → cuando `findLineVoicedSpan()` no detecta voz (`null`), las palabras se reparten en porciones iguales dentro del rango real de la línea.
+- `estimateWordWindowsFromLine()` → respeta EXACTAMENTE los `start`/`end` reales por palabra (sin mínimos, máximos ni gaps forzados); sin tiempos, reparte el rango real del renglón (taps) en porciones contiguas iguales. Se eliminaron `MIN_WORD_DURATION`, `MIN_WORD_GAP` y `MAX_LAST_WORD_DURATION`.
+- `groupWordsToKaraokeSegments()` → no recorta duraciones reales (se eliminó el tope `MAX_WORD_DURATION`) y re-valida con `validarYCorregirTiempos()`.
+- `validarYCorregirTiempos()` → conserva solo saneamiento de seguridad: orden, tiempos negativos, solapamientos y `end > start` (`MIN_DUR = 0.05` para datos inválidos). Se eliminaron los pasos de duración mínima y gap mínimo artificial.
+- Opción **forzarRms** en `convertirKaraokesLineaAPalabraExistentes()` (checkbox "Re-analizar tiempos desde el audio" del modal `seleccionarKaraokesParaConvertir`, que resuelve `{ karaokes, forzarRms }`): omite la guarda M10 (`tieneTiemposReales`) y re-deriva los límites de palabra por RMS aunque existan tiempos guardados — pensado para recuperar karaokes antiguos con tiempos distorsionados por reglas ya eliminadas. La ventana de búsqueda se expande al rango real tap→tap (inicio de la línea siguiente o fin del audio). Si se continúa sin backup, exige confirmación explícita adicional.
 
 **Auditoría y corrección de problemas no corregibles (`auditarYCorregirKaraokesExistentes()`):**
 - Los karaokes que solo tienen problemas `noCorregible` (gap muy pequeño entre palabras o duración mínima imposible sin desplazar vecinos) ahora se incluyen en el lote de procesamiento y se guardan en Supabase sin tocar sus tiempos.
@@ -161,12 +163,12 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`)
-- `modules/biblioteca.js?v=10` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
+- `modules/biblioteca.js?v=11` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
 - `modules/audio-controller.js?v=3` (`getAudioController`)
 - `modules/worklets.js?v=7` (`loadVocalGateProcessor`, `createVocalGateNode`)
 - `modules/config.js?v=15` (`getSelectedMicId`, `getPentagramTolerance`)
 - `modules/afinador.js?v=3` (`midiToNoteName`)
-- `modules/karaoke-timings.js?v=5` (`computeTextLineTimings`)
+- `modules/karaoke-timings.js?v=6` (`computeTextLineTimings`)
 - `modules/karaoke-scoring.js?v=1` (`evaluatePitchFrame`)
 
 **Estado global:**
@@ -302,8 +304,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
-- `modules/biblioteca.js?v=10` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=36` (`loadKaraokeSong`)
+- `modules/biblioteca.js?v=11` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
+- `modules/karaoke.js?v=37` (`loadKaraokeSong`)
 - `modules/worklets.js?v=7` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=3` (`getAudioController`)
 
@@ -364,7 +366,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Auditoría y limpieza de objetos huérfanos/duplicados en Cloudflare R2 desde la tarjeta "Mantenimiento de almacenamiento (R2)" de la pestaña Biblioteca (`#r2MaintenanceCard` en `index.html`).
 
-**Imports:** `./utils.js?v=2` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=10` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
+**Imports:** `./utils.js?v=2` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=11` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
 
 **Lógica:**
 - `auditarAlmacenamientoR2()`: invalida caché, lee la tabla `library` fresca (paginada) y todos los objetos de R2 vía `CloudflareStorage.listFilesFromCloudflare` (`/api/list` paginado, tope 100 páginas × 500). Compara claves de `file_path` y `file_url` (`/api/file/<clave>` decodificada).
@@ -482,12 +484,12 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.4.1 `modules/karaoke-timings.js` (v=1)
+### 2.4.1 `modules/karaoke-timings.js` (v=6)
 
 **Propósito:** Funciones puras para recalcular tiempos de palabras/líneas de letras sincronizadas (`computeTextLineTimings`).
 
 **Funciones clave:**
-- `computeTextLineTimings(segments, totalDuration)` — reparte duraciones proporcionalmente cuando faltan tiempos reales, preserva `midi` real o `null` (sin inventar Do4), respeta `words[]` con tiempos reales, reparte palabras sin tiempos dentro del renglón, retorna misma referencia si no hay duración válida.
+- `computeTextLineTimings(segments, totalDuration)` — respeta EXACTAMENTE los tiempos reales por palabra, reparte en porciones contiguas iguales las palabras sin tiempos dentro del rango real del renglón (corrige el bug de duración cero `end = start` que impedía iluminar la palabra), preserva `midi` real o `null` (sin inventar Do4), retorna misma referencia si no hay duración válida.
 
 **Conexiones:** Importado por `karaoke.js` y probado por `scripts/test-audio.mjs`.
 
@@ -689,7 +691,7 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
-- `script.js?v=25`
+- `script.js?v=26`
 - `modules/utils.js?v=2`
 - `modules/audio-controller.js?v=3`
 - `modules/audio-processor-worker.js?v=4`
@@ -697,12 +699,12 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/pitch-shifter-processor.js?v=13`
 - `modules/vocal-gate-processor.js?v=6`
 - `modules/config.js?v=15`
-- `modules/biblioteca.js?v=10`
-- `modules/estudio.js?v=18`
+- `modules/biblioteca.js?v=11`
+- `modules/estudio.js?v=20`
 - `modules/afinador.js?v=3`
-- `modules/cambiar-tono.js?v=9`
-- `modules/karaoke.js?v=36`
-- `modules/karaoke-timings.js?v=5`
+- `modules/cambiar-tono.js?v=10`
+- `modules/karaoke.js?v=37`
+- `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=4`
 
