@@ -5,9 +5,9 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // para evitar romper las promesas en vuelo de otros consumidores (afinador).
 // El encode WAV ahora corre en el worker (encodeWavToBlob) para no bloquear
 // el hilo principal con mezclas largas.
-import { getAudioController } from "./audio-controller.js?v=3";
+import { getAudioController } from "./audio-controller.js?v=4";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=7";
-import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=15";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD } from "./config.js?v=15";
 import { midiToNoteName } from "./afinador.js?v=3";
 import { computeTextLineTimings } from "./karaoke-timings.js?v=6";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
@@ -23,6 +23,10 @@ let karaokePitchP2 = -1;
 // visual cuando la frecuencia fluct�a levemente entre frames). Valor 0-1,
 // mayor = m�s suave pero m�s lento al seguir la voz.
 const PITCH_SMOOTH = 0.35;
+// O2 (auditoría punto/rastro 2026-12-27): timeout del worker de pitch para el
+// bucle del karaoke. El monitor se recupera de un worker colgado en 1.5 s en
+// vez de 5 s (default del canal realtime, que el afinador comparte).
+const KARAOKE_PITCH_TIMEOUT_MS = 1500;
 let smoothedPitchP1 = -1;
 let smoothedPitchP2 = -1;
 let karaokeDuoSplitMode = false;
@@ -162,13 +166,7 @@ export function toggleKaraokeDuoSplitMode() {
   const hint = $("karaokeDuoSplitHint");
   if (hint) hint.textContent = karaokeDuoSplitMode ? "Monitor dividido + 2 micrófonos." : "Monitor dividido.";
 
-  pitchHistory = [];
-  pitchHistoryP1 = [];
-  pitchHistoryP2 = [];
-  karaokePitchP1 = -1;
-  karaokePitchP2 = -1;
-  smoothedPitchP1 = -1;
-  smoothedPitchP2 = -1;
+  resetPitchState();
 
   drawKaraokeMonitor(0, -1, -1);
 
@@ -217,6 +215,22 @@ function smoothPitchValue(stored, current) {
   return -1;
 }
 
+// M1 (auditoría punto/rastro 2026-12-27): reset centralizado del estado de
+// pitch del monitor. Evita el "punto fantasma" (globales crudas que sobreviven
+// a la toma y se redibujan en rutas secundarias) y el rastro viejo tras un
+// seek hacia atrás o un reinicio. Idempotente: lo usan todas las rutas de fin
+// de toma (cleanup/finishStopUi) y de nueva toma (start/limpiarVariablesMonitor).
+function resetPitchState() {
+  pitchHistory = [];
+  pitchHistoryP1 = [];
+  pitchHistoryP2 = [];
+  karaokePitchP1 = -1;
+  karaokePitchP2 = -1;
+  smoothedPitchP1 = -1;
+  smoothedPitchP2 = -1;
+  _lastVoiceTime = -1;
+}
+
 export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   const canvas = $("karaokeCanvas");
   if (!canvas) return;
@@ -259,6 +273,17 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   // performance.now (reloj de pared). Así el rastro queda alineado con la escala
   // horizontal de las barras (pxPerSecond), incluso con detección irregular.
   const pushPitch = (hist, f) => {
+    if (hist.length) {
+      const lastT = hist[hist.length - 1].t;
+      // O4: currentTime congelado (toma en pausa): no spamear el historial con
+      // entradas a la misma marca de tiempo (colapsaban el rastro en una línea
+      // vertical sobre la línea de disparo).
+      if (currentTime === lastT) return;
+      // M2: seek hacia atrás → el historial viejo quedaría dibujado en la zona
+      // futura (ageSec < 0) y el podado de abajo nunca lo elimina; descartarlo
+      // evita el "rastro fantasma" sobre las barras futuras.
+      if (currentTime < lastT - 0.5) hist.length = 0;
+    }
     hist.push({ f: f > 0 ? f : null, t: currentTime });
     while (hist.length && (currentTime - hist[0].t) > 2.2) hist.shift();
     if (hist.length > 400) hist.splice(0, hist.length - 400);
@@ -267,7 +292,8 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
   if (karaokeDuoSplitMode) {
     const TELE_H = 100;
     const GAP = 20;
-    const regionH = (canvas.height - TELE_H - 40 - GAP) / 2;
+    // O3: canvas muy bajos darían región negativa (Y espejadas); piso de 1 px.
+    const regionH = Math.max(1, (canvas.height - TELE_H - 40 - GAP) / 2);
 
     pushPitch(pitchHistoryP1, p1Smoothed);
     pushPitch(pitchHistoryP2, p2Smoothed);
@@ -310,7 +336,10 @@ function setupKaraokeCanvasResizeObserver(canvas, track) {
         }
       }
       const t = track ? (track.currentTime || 0) : 0;
-      drawKaraokeMonitor(t, karaokePitchP1, karaokePitchP2);
+      // M3: pasar el pitch YA SUAVIZADO (contrato de drawKaraokeMonitor, ver
+      // comentario dentro de la función). Con las globales crudas y sin reset,
+      // un resize tras "Detener" redibujaba el punto fantasma de la toma vieja.
+      drawKaraokeMonitor(t, smoothedPitchP1, smoothedPitchP2);
     });
     karaokeCanvasResizeObserver.observe(canvas);
   } catch (e) {
@@ -375,6 +404,10 @@ if (trackEl) {
   safeAdd(trackEl.id, "seeked", refreshKaraokePreviewOnce);
 }
 
+// O5: cache entre frames de las posiciones Y de las notas naturales del staff
+// (clave "pTop:pHeight"; solo crece al redimensionar la región o alternar dúo).
+const _notasStaffCache = new Map();
+
 function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, currentTime, canvas, avatarBlockW, trailColor, now, tol) {
   const TRAIL = trailColor || "#facc15";
   const DOT_R = 9;
@@ -403,7 +436,9 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   // que quepan el rastro de 2 s y varias palabras ya cantadas a la izquierda.
   const dynLineX = Math.max(Math.round(canvas.width * 0.25), pentagramStartX + 90);
   // Mantener ~7 s de letra futura entre la l�nea de disparo y el borde derecho.
-  const pixelsPerSecond = (canvas.width - dynLineX - 20) / 7;
+  // O3: canvas muy estrechos (duo + ventana pequena) darian escala negativa y
+  // espejaban barras/rastro; piso de 1 px/s.
+  const pixelsPerSecond = Math.max(1, (canvas.width - dynLineX - 20) / 7);
   // El rastro usa la MISMA escala horizontal que las barras: as� el trazo
   // queda alineado con la nota que se estaba cantando.
 
@@ -426,11 +461,18 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   // O-K1: precalcular posiciones Y de las notas naturales del staff (estáticas
   // mientras la regiín no cambie de alto). Evita recalcular midiToY en dos
   // bucles por frame (l�neas del staff + etiquetas de nota).
-  const notasStaff = [];
-  for (let m = staffMin; m <= staffMax; m++) {
-    if (MAJOR_NATURALS.includes(m % 12)) {
-      notasStaff.push({ midi: m, y: midiToY(m) });
+  // O5: reutilizar la caché si la geometría de la región no cambió desde el
+  // último frame (evita 49 midiToY por región por frame).
+  const staffKey = pTop + ":" + pHeight;
+  let notasStaff = _notasStaffCache.get(staffKey);
+  if (!notasStaff) {
+    notasStaff = [];
+    for (let m = staffMin; m <= staffMax; m++) {
+      if (MAJOR_NATURALS.includes(m % 12)) {
+        notasStaff.push({ midi: m, y: midiToY(m) });
+      }
     }
+    _notasStaffCache.set(staffKey, notasStaff);
   }
 
   if (etiqueta) drawAvatarBlock(pTop, pBottom, etiqueta, avatarBlockW, ctx);
@@ -474,7 +516,6 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
   // Rastrear la palabra activa y su estado de afinación para colorear el punto de voz
   let activeWordCorrect = null;
   let activeWordTargetMidi = null;
-  let activeWordUserMidi = null;
 
   if (Array.isArray(textSegments)) {
     try {
@@ -558,18 +599,15 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
             barColor = '#22c55e';
             strokeColor = 'white';
             activeWordCorrect = true;
-            activeWordUserMidi = Number.isFinite(evaluation.userMidi) ? Math.round(evaluation.userMidi) : null;
           } else if (evaluation && typeof evaluation === 'object' && evaluation.ok === false) {
             barColor = '#f59e0b';
             strokeColor = 'white';
             activeWordCorrect = false;
-            activeWordUserMidi = Number.isFinite(evaluation.userMidi) ? Math.round(evaluation.userMidi) : null;
           } else {
             // Activa con nota objetivo pero sin voz v�lida: pendiente (no verde).
             barColor = '#2563eb';
             strokeColor = '#bfdbfe';
             activeWordCorrect = null;
-            activeWordUserMidi = null;
           }
         } else if (isActive && targetMidi === null) {
           // Palabra activa SIN midi: color neutro, no se eval�a afinación
@@ -577,7 +615,6 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           strokeColor = "#9ca3af";
           activeWordCorrect = null;
           activeWordTargetMidi = null;
-          activeWordUserMidi = null;
         }
 
         ctx.fillStyle = barColor;
@@ -652,6 +689,9 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
       if (!(f && f > 0)) { started = false; continue; }
       const ageSec = tNow - (entry && typeof entry === "object" && entry.t ? entry.t : tNow);
       if (ageSec > 2.0) continue;
+      // M2: entradas futuras (seek hacia atrás aún sin podar) no se dibujan a
+      // la derecha de la línea de disparo sobre las barras futuras.
+      if (ageSec < -0.05) continue;
       const x = dynLineX - ageSec * pixelsPerSecond;
       // continue (no break): el historial va de viejo a nuevo; las muestras
       // viejas quedan fuera de pantalla pero las recientes s� son visibles.
@@ -771,13 +811,15 @@ function drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx) {
         img.datasetFailed = false;
         const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
         const currentTime = track ? track.currentTime : 0;
-        drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
+        // M3: pitch suavizado (contrato de drawKaraokeMonitor), no la global cruda.
+        drawKaraokeMonitor(currentTime, smoothedPitchP1, smoothedPitchP2);
       };
       img.onerror = () => {
         img.datasetFailed = true;
         const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
         const currentTime = track ? track.currentTime : 0;
-        drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
+        // M3: pitch suavizado (contrato de drawKaraokeMonitor), no la global cruda.
+        drawKaraokeMonitor(currentTime, smoothedPitchP1, smoothedPitchP2);
       };
       img.src = info.avatar.img;
       avatarImageCache[user] = img;
@@ -926,18 +968,10 @@ const smoothedMic1 = [0];
 const smoothedMic2 = [0];
 
 // Umbrales de micrófono importados de config.js (O-N1: centralizados, sin duplicar).
-// Ver MIC_SILENCE_THRESHOLD y PITCH_RMS_THRESHOLD en modules/config.js.
+// Ver MIC_SILENCE_THRESHOLD y MIC_NOISE_HIGH_THRESHOLD en modules/config.js.
+// (M5: el import PITCH_RMS_THRESHOLD se eliminó — nunca se usó en código.)
 
-// Calcula el RMS r�pido de un Float32Array (time domain -1 a 1).
-function quickRms(buf) {
-  if (!buf || !buf.length) return 0;
-  let sum = 0;
-  for (let i = 0; i < buf.length; i++) {
-    const v = buf[i];
-    if (Number.isFinite(v)) sum += v * v;
-  }
-  return Math.sqrt(sum / buf.length);
-}
+// (M5: quickRms eliminado — su único llamador en loop() no usaba el resultado.)
 
 // Suavizado exponencial: 15% nuevo + 85% anterior = sube/baja suave, sin parpadeo
 function setBarWidth(barId, analyser, smoothedRef, isDuo = false) {
@@ -1075,14 +1109,16 @@ function targetMidiAt(time, parte) {
   return { idx: best.i, target, wordIdx };
 }
 
-function accumulateScore(quien, time, freq) {
+function accumulateScore(quien, time, freq, tolCents) {
   const hit = targetMidiAt(time, quien);
   // P10: sin nota objetivo no se eval�a la afinación.
   if (!hit || !Number.isFinite(hit.target)) return;
   // La tolerancia está en CENTS (getPentagramTolerance devuelve 30 por defecto
   // = �0,3 semitonos). Antes se redondeaba la voz a semitono entero y se
   // comparaba contra tol en semitonos (30 semitonos = casi siempre acierto).
-  const tolCents = getPentagramTolerance();
+  // O1: la tolerancia llega ya leída desde loop() (una sola lectura de
+  // localStorage por frame); si no se pasa, se lee aquí como respaldo.
+  if (!Number.isFinite(tolCents)) tolCents = getPentagramTolerance();
   // M-V-1: solo contar frames con voz detectada (evaluation !== null). El
   // silencio o pausa entre frases no penalizan el porcentaje.
   const evaluation = evaluatePitchFrame(freq, hit.target, tolCents);
@@ -1682,6 +1718,10 @@ function cleanup() {
   karaokeDuoP2Active = false;
   karaokeDuoProcessing = false;
   karaokeLoopBusy = false;
+  // M1: limpiar el estado de pitch al cerrar la toma (sin esto, un repintado
+  // secundario posterior —resize, tema, avatar— dibujaba el punto fantasma de
+  // la última nota grabada aunque el micrófono ya esté apagado).
+  resetPitchState();
   resolveBlobReady();
   setRecPhase(REC_PHASE.IDLE);
   setKaraokeStartEnabled(true);
@@ -1897,6 +1937,9 @@ function requestRecorderStop(slot) {
 // recursos: eso lo deciden stopKaraokeRecording()/cleanup().
 function finishStopUi() {
   karaokeLoopBusy = false;
+  // M1: el punto/rastro no deben sobrevivir a la toma detenida (mismo motivo
+  // que el reset de cleanup(); finishStopUi corre antes de que llegue el onstop).
+  resetPitchState();
   const duoIndicator = $("karaokeDuoIndicator");
   if (duoIndicator) duoIndicator.style.display = "none";
   const soloMicIndicator = $("karaokeSoloMicIndicator");
@@ -2031,6 +2074,9 @@ export async function startKaraokeRecording() {
   duoPitchTurn = 0;
   scoreData = { P1: [], P2: [] };
   wordScoreData = { P1: {}, P2: {} };
+  // M1/M2: toma nueva = historial y suavizado en cero (el punto no arranca en
+  // la posición de la toma anterior; cleanup() ya lo hizo, aquí se deja explícito).
+  resetPitchState();
   const scoreBoxAtStart = $("karaokeScore");
   if (scoreBoxAtStart) { scoreBoxAtStart.innerHTML = ""; scoreBoxAtStart.style.display = "none"; }
 
@@ -2501,9 +2547,8 @@ async function loop(sesion = karaokeLoopSession) {
         const size = karaokePitchDetectionAnalyser.fftSize;
         if (!karaokePitchBuf1 || karaokePitchBuf1.length !== size) karaokePitchBuf1 = new Float32Array(size);
         karaokePitchDetectionAnalyser.getFloatTimeDomainData(karaokePitchBuf1);
-        // Umbral de RMS: si el mic está por debajo, no hay voz, no detectar pitch
-        // (evita notas fantasma por ruido ambiente).
-        const rms1 = quickRms(karaokePitchBuf1);
+        // (M5: eliminada la lectura quickRms() cuyo resultado no se usaba; el
+        // worker siempre se consulta y decide por sí solo si hay pitch válido.)
         // Siempre consultar al worker aunque el RMS sea bajo: el worker ya
         // devuelve -1 si no hay pitch v�lido. Forzar -1 aqu� s�lo por bajo RMS
         // hac�a que la barra nunca se volviera verde con voces de baja ganancia.
@@ -2513,7 +2558,9 @@ async function loop(sesion = karaokeLoopSession) {
         // leyendo. El `new Float32Array(...)` por frame (~30/s) era una
         // asignación + copia redundantes. Si algún día se habilita la
         // transferencia, aquí habría que volver a clonar (detach del original).
-        karaokePitchP1 = await karaokeAudioController.detectPitch(karaokePitchBuf1, karaokePitchDetectionAudioCtx.sampleRate);
+        // O2: timeout corto para el bucle del karaoke (monitor se recupera
+        // rápido de un worker colgado; el afinador conserva el default de 5 s).
+        karaokePitchP1 = await karaokeAudioController.detectPitch(karaokePitchBuf1, karaokePitchDetectionAudioCtx.sampleRate, KARAOKE_PITCH_TIMEOUT_MS);
       } catch (error) {
         console.error("Error detectando pitch P1 en karaoke:", error);
         karaokePitchP1 = -1;
@@ -2529,7 +2576,7 @@ async function loop(sesion = karaokeLoopSession) {
         // Umbral de RMS para P2 tambiín.
         // Siempre consultar al worker aunque el RMS sea bajo (mismo criterio que P1).
         // O5: idem P1 — postMessage clona, no hace falta copia manual.
-        karaokePitchP2 = await karaokeAudioController.detectPitch(karaokePitchBuf2, karaokePitchDetectionAudioCtx.sampleRate);
+        karaokePitchP2 = await karaokeAudioController.detectPitch(karaokePitchBuf2, karaokePitchDetectionAudioCtx.sampleRate, KARAOKE_PITCH_TIMEOUT_MS);
       } catch (error) {
         karaokePitchP2 = -1;
       }
@@ -2549,9 +2596,11 @@ async function loop(sesion = karaokeLoopSession) {
 
       // Puntaje: evaluar cada frame con el pitch disponible para no perder
       // palabras cantadas entre frames (justicia del puntaje).
+      // O1: tolerancia leída una vez por frame y compartida por P1/P2.
       if (isRecording) {
-        accumulateScore("P1", currentTime, karaokePitchP1);
-        if (karaokeDuoSplitMode) accumulateScore("P2", currentTime, karaokePitchP2);
+        const tolFrame = getPentagramTolerance();
+        accumulateScore("P1", currentTime, karaokePitchP1, tolFrame);
+        if (karaokeDuoSplitMode) accumulateScore("P2", currentTime, karaokePitchP2, tolFrame);
       }
 
       // Suavizar antes de dibujar (estado mantenido aquí, no en render).
@@ -3526,13 +3575,9 @@ export async function mixKaraoke() {
 
 function limpiarVariablesMonitor() {
   textSegments = [];
-  pitchHistory = [];
-  pitchHistoryP1 = [];
-  pitchHistoryP2 = [];
-  karaokePitchP1 = -1;
-  karaokePitchP2 = -1;
-  smoothedPitchP1 = -1;
-  smoothedPitchP2 = -1;
+  // M1: reset centralizado (además incluye _lastVoiceTime, que antes quedaba
+  // obsoleto al cambiar de canción).
+  resetPitchState();
   karaokeLoadedLyrics = [];
   // M-V-2: resetear puntaje al cambiar de tema para que los �ndices de
   // scoreData no apunten a segmentos de la canciín anterior.
@@ -3543,7 +3588,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=37?v=32);
+ * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=38?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciín en window para script.js
  * (timeupdate del reproductor del estudio).
@@ -3596,7 +3641,8 @@ window.addEventListener("karaokeThemeChanged", () => {
     // FIX #22: actualizar la cach� para que el siguiente frame use el tema nuevo.
     karaokeStageThemeCache = tema;
     const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
-    drawKaraokeMonitor(track ? track.currentTime || 0 : 0, karaokePitchP1, karaokePitchP2);
+    // M3: pitch suavizado (contrato de drawKaraokeMonitor), no la global cruda.
+    drawKaraokeMonitor(track ? track.currentTime || 0 : 0, smoothedPitchP1, smoothedPitchP2);
   } catch (e) {}
 });
 
@@ -3608,5 +3654,6 @@ window.addEventListener("avatarChanged", () => {
 
   const track = $("karaokeTrack") || $("karaokeAudio") || $("audioKaraoke") || $("trackPlayer");
   const currentTime = track ? track.currentTime : 0;
-  drawKaraokeMonitor(currentTime, karaokePitchP1, karaokePitchP2);
+  // M3: pitch suavizado (contrato de drawKaraokeMonitor), no la global cruda.
+  drawKaraokeMonitor(currentTime, smoothedPitchP1, smoothedPitchP2);
 });

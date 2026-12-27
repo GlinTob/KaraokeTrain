@@ -153,7 +153,10 @@ export class AudioProcessorController {
     return result;
   }
 
-  async detectPitch(buffer, sampleRate) {
+  // O2 (auditoría punto/rastro): timeout opcional por llamada. El bucle del
+  // karaoke pasa 1500 ms (el monitor se recupera rápido de un worker colgado);
+  // el afinador conserva el default de 5000 ms.
+  async detectPitch(buffer, sampleRate, timeoutMs = 5000) {
     if (!buffer) throw new Error("detectPitch requiere un buffer v❌ido.");
     if (!sampleRate) throw new Error("detectPitch requiere sampleRate.");
 
@@ -176,7 +179,7 @@ export class AudioProcessorController {
     const result = await this.execute("detectPitch", {
       buffer: floatBuffer,
       sampleRate
-    }, [], 5000);
+    }, [], timeoutMs);
 
     return result;
   }
@@ -361,8 +364,8 @@ class AudioControllerRouter {
     return this._channel("offline").mixAudio(buffers, gains, options);
   }
 
-  async detectPitch(buffer, sampleRate) {
-    return this._channel("realtime").detectPitch(buffer, sampleRate);
+  async detectPitch(buffer, sampleRate, timeoutMs = 5000) {
+    return this._channel("realtime").detectPitch(buffer, sampleRate, timeoutMs);
   }
 
   async encodeWavToBlob(audioBuffer) {
