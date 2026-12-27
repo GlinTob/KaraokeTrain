@@ -7,7 +7,7 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js?v=4";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=7";
-import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD } from "./config.js?v=15";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD } from "./config.js?v=16";
 import { midiToNoteName } from "./afinador.js?v=3";
 import { computeTextLineTimings } from "./karaoke-timings.js?v=6";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
@@ -1113,8 +1113,8 @@ function accumulateScore(quien, time, freq, tolCents) {
   const hit = targetMidiAt(time, quien);
   // P10: sin nota objetivo no se eval�a la afinación.
   if (!hit || !Number.isFinite(hit.target)) return;
-  // La tolerancia está en CENTS (getPentagramTolerance devuelve 30 por defecto
-  // = �0,3 semitonos). Antes se redondeaba la voz a semitono entero y se
+  // La tolerancia está en CENTS (getPentagramTolerance devuelve 100 por defecto
+  // = ±1 semitono). Antes se redondeaba la voz a semitono entero y se
   // comparaba contra tol en semitonos (30 semitonos = casi siempre acierto).
   // O1: la tolerancia llega ya leída desde loop() (una sola lectura de
   // localStorage por frame); si no se pasa, se lee aquí como respaldo.
@@ -3588,7 +3588,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=38?v=32);
+ * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=39?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciín en window para script.js
  * (timeupdate del reproductor del estudio).
