@@ -1,8 +1,8 @@
 import { $, toast, safeAdd } from "./utils.js?v=2";
 import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=11";
-import { loadKaraokeSong, loadTrackOptionsInKaraoke } from "./karaoke.js?v=37";
+import { loadKaraokeSong, loadTrackOptionsInKaraoke } from "./karaoke.js?v=40";
 import { loadPitchShifterProcessor } from "./worklets.js?v=7";
-import { getAudioController } from "./audio-controller.js?v=3";
+import { getAudioController } from "./audio-controller.js?v=4";
 
 /**
  * M⚠️“DULO CAMBIAR TONO ⚠️€” Modulador de frecuencia por semitonos en archivos de audio decodificados

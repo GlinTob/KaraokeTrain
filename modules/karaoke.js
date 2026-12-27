@@ -7,7 +7,7 @@ import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, sav
 // el hilo principal con mezclas largas.
 import { getAudioController } from "./audio-controller.js?v=4";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=7";
-import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD } from "./config.js?v=16";
+import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD } from "./config.js?v=18";
 import { midiToNoteName } from "./afinador.js?v=3";
 import { computeTextLineTimings } from "./karaoke-timings.js?v=6";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
@@ -183,15 +183,18 @@ function obtenerPaleta(hue = 0) {
   // rgba con alpha 0.15-0.4 (casi invisible), por eso drawRegion forzaba un gris
   // fijo y estos campos quedaban sin usar. Con alpha=1 y tonos legibles sobre el
   // fondo oscuro de cada tema, el pentagrama refleja el tema sin perder visibilidad.
-  let config = { fondo: "#111827", lineas: "#4b5563", etiquetas: "#d1d5db", barraFutura: "#1e40af", bordeFuturo: "#3b82f6", tamanoTexto: "15px" };
+  // Paleta SUAVIZADA (diseño 2026-12-27): menos saturación, sin neón, con
+  // fondos oscuros aún legibles. El preview del Config (config.js
+  // KARAOKE_STAGES.pv) usa los mismos tonos para que ambas coincidan.
+  let config = { fondo: "#1c2534", lineas: "#59647a", etiquetas: "#ccd3dd", barraFutura: "#3d5578", bordeFuturo: "#8aa6cc", tamanoTexto: "15px" };
 
   switch (temaActual) {
-    case "theme-clasico": config = { fondo: "#111827", lineas: "#4b5563", etiquetas: "#d1d5db", barraFutura: "#1e40af", bordeFuturo: "#3b82f6", tamanoTexto: "12px" }; break;
-    case "theme-moderno": config = { fondo: "#082f49", lineas: "#0e7490", etiquetas: "#67e8f9", barraFutura: "#1e3a8a", bordeFuturo: "#06b6d4", tamanoTexto: "13px" }; break;
-    case "theme-disco": config = { fondo: "#2e1065", lineas: "#a21caf", etiquetas: "#f0abfc", barraFutura: "#701a75", bordeFuturo: "#db2777", tamanoTexto: "14px" }; break;
-    case "theme-acustico": config = { fondo: "#451a03", lineas: "#9a3412", etiquetas: "#fcd34d", barraFutura: "#78350f", bordeFuturo: "#b45309", tamanoTexto: "11px" }; break;
-    case "theme-fiesta": config = { fondo: `hsl(${hue}, 40%, 12%)`, lineas: "#be185d", etiquetas: "#fbcfe8", barraFutura: `hsl(${(hue + 180) % 360}, 50%, 25%)`, bordeFuturo: `hsl(${(hue + 180) % 360}, 70%, 50%)`, tamanoTexto: "15px" }; break;
-    case "theme-retrowave": config = { fondo: "#1a1155", lineas: "#6d28d9", etiquetas: "#00e5ff", barraFutura: "#3b0764", bordeFuturo: "#00e5ff", tamanoTexto: "13px" }; break;
+    case "theme-clasico": config = { fondo: "#1c2534", lineas: "#59647a", etiquetas: "#ccd3dd", barraFutura: "#3d5578", bordeFuturo: "#8aa6cc", tamanoTexto: "12px" }; break;
+    case "theme-moderno": config = { fondo: "#113543", lineas: "#2d7183", etiquetas: "#a3d3dc", barraFutura: "#35566e", bordeFuturo: "#79c2d0", tamanoTexto: "13px" }; break;
+    case "theme-disco": config = { fondo: "#382a52", lineas: "#9c5f96", etiquetas: "#ddb9d8", barraFutura: "#7d4f79", bordeFuturo: "#cf92b6", tamanoTexto: "14px" }; break;
+    case "theme-acustico": config = { fondo: "#46331f", lineas: "#8a5a35", etiquetas: "#e7cbaa", barraFutura: "#79573a", bordeFuturo: "#d9a86a", tamanoTexto: "11px" }; break;
+    case "theme-fiesta": config = { fondo: `hsl(${hue}, 28%, 16%)`, lineas: "#b06a8c", etiquetas: "#f0d2e2", barraFutura: `hsl(${(hue + 180) % 360}, 32%, 34%)`, bordeFuturo: `hsl(${(hue + 180) % 360}, 45%, 62%)`, tamanoTexto: "15px" }; break;
+    case "theme-retrowave": config = { fondo: "#272450", lineas: "#6a5a99", etiquetas: "#93c8da", barraFutura: "#3a3670", bordeFuturo: "#c6a0cf", tamanoTexto: "13px" }; break;
   }
   return config;
 }
@@ -3588,7 +3591,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=39?v=32);
+ * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=40?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciín en window para script.js
  * (timeupdate del reproductor del estudio).

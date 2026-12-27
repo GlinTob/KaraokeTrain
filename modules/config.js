@@ -153,12 +153,12 @@ const APP_THEMES = [
 
 // Escenarios de karaoke (compatibles con karaoke.js actual)
 const KARAOKE_STAGES = [
-  { id: "theme-clasico", name: "Clásico", pv: { fondo: "#111827", linea: "#334155", texto: "#3b82f6" } },
-  { id: "theme-moderno", name: "Moderno", pv: { fondo: "#082f49", linea: "rgba(6,182,212,0.25)", texto: "#06b6d4" } },
-  { id: "theme-disco", name: "Disco", pv: { fondo: "#2e1065", linea: "rgba(219,39,119,0.3)", texto: "#facc15" } },
-  { id: "theme-acustico", name: "Acústico", pv: { fondo: "#451a03", linea: "rgba(120,53,15,0.5)", texto: "#fcd34d" } },
-  { id: "theme-fiesta", name: "Fiesta", pv: { fondo: "#3b1230", linea: "rgba(255,0,127,0.3)", texto: "#ff007f" } },
-  { id: "theme-retrowave", name: "RetroWave", pv: { fondo: "#1a1155", linea: "rgba(255,45,149,0.35)", texto: "#00e5ff" } }
+  { id: "theme-clasico", name: "Clásico", pv: { fondo: "#1c2534", linea: "#59647a", texto: "#8aa6cc" } },
+  { id: "theme-moderno", name: "Moderno", pv: { fondo: "#113543", linea: "rgba(121,194,208,0.3)", texto: "#79c2d0" } },
+  { id: "theme-disco", name: "Disco", pv: { fondo: "#382a52", linea: "rgba(207,146,182,0.32)", texto: "#cf92b6" } },
+  { id: "theme-acustico", name: "Acústico", pv: { fondo: "#46331f", linea: "rgba(217,168,106,0.35)", texto: "#d9a86a" } },
+  { id: "theme-fiesta", name: "Fiesta", pv: { fondo: "#42283a", linea: "rgba(229,147,187,0.32)", texto: "#e593bb" } },
+  { id: "theme-retrowave", name: "RetroWave", pv: { fondo: "#272450", linea: "rgba(198,160,207,0.35)", texto: "#93c8da" } }
 ];
 
 function showSaveNotification() {
@@ -731,21 +731,38 @@ function initializeAvatarUserTabs() {
   });
 }
 
-export function switchAvatarCategory(user, categoryKey) {
-  if (!AVATAR_CATEGORIES[categoryKey]) return;
-  const tabs = document.querySelectorAll(`#avatarCategoryTabs${user} .avatar-category-tab`);
-  tabs.forEach((btn) => btn.classList.toggle("active", btn.dataset.category === categoryKey));
-  renderAvatarGrid(user, categoryKey);
+// Renderiza los DOS mazos de categoría (Superhéroes + Personajes) uno al lado
+// del otro dentro de avatarGrid{user}, cada uno con su título. Reemplaza al
+// esquema viejo de pestañas + un solo mazo (dejaba mucho espacio horizontal sin
+// usar). El estado de volteo ya vive en deckIndex[`user-categoria`], así que
+// cada mazo es independiente del otro.
+function renderAvatarDecks(user) {
+  const container = $(`avatarGrid${user}`);
+  if (!container) return;
+  container.innerHTML = "";
+  Object.entries(AVATAR_CATEGORIES).forEach(([categoryKey, category]) => {
+    const col = document.createElement("div");
+    col.className = "avatar-deck-col";
+    const title = document.createElement("div");
+    title.className = "avatar-deck-title";
+    title.textContent = `${category.icon} ${category.name}`;
+    col.appendChild(title);
+    const holder = document.createElement("div");
+    holder.className = "avatar-deck-holder";
+    col.appendChild(holder);
+    container.appendChild(col);
+    renderAvatarDeck(user, categoryKey, holder);
+  });
 }
 
-export function renderAvatarGrid(user, categoryKey) {
-  const gridContainer = $(`avatarGrid${user}`);
-  if (!gridContainer) return;
+// Dibuja un solo mazo (pila de cartas + flechas + contador) dentro de `holder`.
+function renderAvatarDeck(user, categoryKey, deckHolder) {
+  if (!deckHolder) return;
 
   const category = AVATAR_CATEGORIES[categoryKey] || AVATAR_CATEGORIES.superheroes;
   const characters = category.characters || [];
   if (characters.length === 0) {
-    gridContainer.innerHTML = "";
+    deckHolder.innerHTML = "";
     return;
   }
 
@@ -759,7 +776,7 @@ export function renderAvatarGrid(user, categoryKey) {
   deckIndex[deckKey] = Math.min(Math.max(idx, 0), characters.length - 1);
   idx = deckIndex[deckKey];
 
-  gridContainer.innerHTML = "";
+  deckHolder.innerHTML = "";
 
   const deck = document.createElement("div");
   deck.className = "avatar-deck";
@@ -784,7 +801,7 @@ export function renderAvatarGrid(user, categoryKey) {
     card.addEventListener("click", () => {
       deckIndex[deckKey] = i;
       selectAvatar(user, { ...character, category: categoryKey });
-      renderAvatarGrid(user, categoryKey);
+      renderAvatarDeck(user, categoryKey, deckHolder);
     });
 
     const avatarImg = character.img
@@ -807,7 +824,7 @@ export function renderAvatarGrid(user, categoryKey) {
     n = n > 0 ? n - 1 : total - 1;
     deckIndex[deckKey] = n;
     selectAvatar(user, { ...characters[n], category: categoryKey });
-    renderAvatarGrid(user, categoryKey);
+    renderAvatarDeck(user, categoryKey, deckHolder);
   });
 
   const arrowRight = document.createElement("button");
@@ -821,7 +838,7 @@ export function renderAvatarGrid(user, categoryKey) {
     n = n < total - 1 ? n + 1 : 0;
     deckIndex[deckKey] = n;
     selectAvatar(user, { ...characters[n], category: categoryKey });
-    renderAvatarGrid(user, categoryKey);
+    renderAvatarDeck(user, categoryKey, deckHolder);
   });
 
   const counter = document.createElement("div");
@@ -832,27 +849,15 @@ export function renderAvatarGrid(user, categoryKey) {
   deck.appendChild(arrowLeft);
   deck.appendChild(arrowRight);
   deck.appendChild(counter);
-  gridContainer.appendChild(deck);
+  deckHolder.appendChild(deck);
 }
 
 export function initializeAvatarSelector() {
   initializeAvatarUserTabs();
 
   ["P1", "P2"].forEach((user) => {
-    const tabsContainer = $(`avatarCategoryTabs${user}`);
-    if (tabsContainer) {
-      tabsContainer.innerHTML = "";
-      Object.entries(AVATAR_CATEGORIES).forEach(([key, category]) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `avatar-category-tab${key === "superheroes" ? " active" : ""}`;
-        btn.dataset.category = key;
-        btn.innerHTML = `${category.icon} ${category.name}`;
-        btn.addEventListener("click", () => switchAvatarCategory(user, key));
-        tabsContainer.appendChild(btn);
-      });
-    }
-    renderAvatarGrid(user, "superheroes");
+    // Dos mazos lado a lado (Superhéroes + Personajes), sin pestañas de categoría.
+    renderAvatarDecks(user);
   });
 
   // Notificar estado actual para que karaoke refresque nombres/avatares si ya estaba montado.

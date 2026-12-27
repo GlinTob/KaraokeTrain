@@ -15,14 +15,14 @@ import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName }
 // flujos normales de karaoke/estudio) para evitar romper las promesas en
 // vuelo del afinador y otros consumidores. Si en el futuro alg�n m�dulo
 // necesita workers dedicados, refactorizar a un pool.
-import { getAudioController } from "./audio-controller.js?v=3";
+import { getAudioController } from "./audio-controller.js?v=4";
 // FIX #12: import EST�TICO de karaoke.js (misma ruta ?v= que usan script.js,
 // biblioteca y cambiar-tono ⚠️†’ sin doble instancia). Antes se llamaba a
 // window.renderKaraokeLyrics / window.cargarLetrasEnMonitor con guard
 // "typeof === function": si la pestaña Karaoke nunca se hab�a abierto,
 // karaoke.js no exist�a y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retir� cargarLetrasEnMonitor() (era un no-op).
-import { renderKaraokeLyrics } from "./karaoke.js?v=37";
+import { renderKaraokeLyrics } from "./karaoke.js?v=40";
 
 /** 
  * M⚠️“DULO ESTUDIO ✅” Sincronizador de Letras (Tap-Sync), Segmentaciín de Renglones e Inyecciín a Supabase
