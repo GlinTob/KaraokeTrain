@@ -449,6 +449,58 @@ body {
   display: block;
 }
 
+/* ==========================================================================
+   WALLPAPERS POR PESTAÑA — sutiles y adaptables a los 4 temas (oscuro/claro/
+   neón/otono). El área de contenido, DETRÁS de las tarjetas (que siguen
+   opacas y legibles), se tiñe con el "clima" de color y un motivo propio de
+   cada pestaña:
+     afinador    → líneas de medidor de pitch (ámbar)
+     biblioteca  → lomos de libros (verde bosque)
+     estudio     → ecualizador / onda (cian)
+     cambiar-tono→ escalera diagonal de semitonos (violeta)
+     karaoke     → pentagrama (magenta de escenario)
+     config      → retícula de puntos (pizarra)
+   Se activa con :has() sobre la sección .active (sin JS) y con alphas bajos:
+   el fondo del tema (body --bg-main) se ve a través y nada pierde contraste.
+   ========================================================================== */
+
+.content:has(#afinador.active) {
+  background-image:
+    radial-gradient(75% 90% at 85% -10%, rgba(230,190,130,0.11), transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 27px, rgba(230,190,130,0.07) 27px 28px);
+}
+
+.content:has(#biblioteca.active) {
+  background-image:
+    radial-gradient(75% 90% at 10% -10%, rgba(120,170,124,0.11), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(120,170,124,0.06) 0 3px, transparent 3px 24px, rgba(120,170,124,0.08) 24px 28px, transparent 28px 52px, rgba(120,170,124,0.06) 52px 55px, transparent 55px 80px);
+}
+
+.content:has(#estudio.active) {
+  background-image:
+    radial-gradient(75% 90% at 85% 110%, rgba(110,185,215,0.11), transparent 60%),
+    repeating-linear-gradient(90deg, transparent 0 10px, rgba(110,185,215,0.075) 10px 14px);
+}
+
+.content:has(#cambiar-tono.active) {
+  background-image:
+    radial-gradient(75% 90% at 12% 110%, rgba(168,142,208,0.12), transparent 60%),
+    repeating-linear-gradient(-45deg, transparent 0 16px, rgba(168,142,208,0.07) 16px 20px);
+}
+
+.content:has(#karaoke.active) {
+  background-image:
+    radial-gradient(80% 100% at 85% -10%, rgba(205,150,205,0.13), transparent 62%),
+    repeating-linear-gradient(0deg, rgba(205,150,205,0.08) 0 1px, transparent 1px 9px, rgba(205,150,205,0.08) 9px 10px, transparent 10px 18px, rgba(205,150,205,0.08) 18px 19px, transparent 19px 27px, rgba(205,150,205,0.08) 27px 28px, transparent 28px 36px, rgba(205,150,205,0.08) 36px 37px, transparent 37px 60px);
+}
+
+.content:has(#config.active) {
+  background-image:
+    radial-gradient(75% 90% at 88% -10%, rgba(140,160,185,0.11), transparent 60%),
+    radial-gradient(circle, rgba(140,160,185,0.09) 1.4px, transparent 2px);
+  background-size: auto, 22px 22px;
+}
+
 .contenido-desplegable.oculto {
   display: none !important;
 }
@@ -949,9 +1001,34 @@ audio {
 .avatar-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  justify-content: flex-start;
-  padding: 16px 0;
+  gap: 28px;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 8px 0;
+}
+
+/* Avatares: dos mazos de categoría (Superhéroes + Personajes) lado a lado.
+   Las pestañas de categoría ya no se pueblan desde JS (quedan vacías) y se
+   ocultan; cada mazo lleva su propio título y se hojea de forma independiente. */
+.avatar-deck-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.avatar-deck-title {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.3px;
+  color: var(--text-main);
+  text-align: center;
+}
+.avatar-deck-holder {
+  display: flex;
+  justify-content: center;
+}
+.avatar-category-tabs:empty {
+  display: none;
 }
 
 .avatar-category-tabs {
@@ -1258,7 +1335,8 @@ audio {
 [data-theme="claro"] {
   --bg-main: #ddf2f0;
   --bg-sidebar: #eaf7f5;
-  --bg-card: #ffffff;
+  /* Off-white frío (menos luminoso que el #ffffff puro) a juego con la menta. */
+  --bg-card: #f4f7f6;
   --text-main: #111111;
   --text-muted: #111111;
   --accent: #8c73b9;
