@@ -3837,8 +3837,13 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
 
           if (spanDuration <= 0.1) {
             // Sin voz detectable: usar el rango real del renglón repartido en porciones iguales (sin mínimos ni gaps artificiales)
+            // Sin start/end en las palabras: si se pasaran, estimateWordWindowsFromLine
+            // las creería "con tiempos válidos" (todos idénticos) y las devolvería en
+            // crudo; la validación posterior colapsaba el renglón en una primera
+            // palabra que cubría todo el span más colas de 0.05 s. Sin esos campos,
+            // la función reparte el rango en porciones iguales como se pretende aquí.
             const estimated = estimateWordWindowsFromLine(
-              palabrasLinea.map((w) => ({ ...w, start: startLine, end: endLineBusqueda })),
+              palabrasLinea.map((w) => ({ text: w.text || w.word || "", word: w.word || w.text || "" })),
               startLine,
               endLineBusqueda
             );
@@ -3877,8 +3882,9 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
 
           if (rmsFrames.length === 0) {
             // Sin frames RMS: usar el rango real del renglón repartido en porciones iguales (sin mínimos ni gaps artificiales)
+            // Sin start/end (ver nota del fallback "spanDuration <= 0.1"): se reparte en porciones iguales.
             const estimated = estimateWordWindowsFromLine(
-              textosLinea.map((txt) => ({ text: txt, word: txt, start: spanStart, end: spanEnd })),
+              textosLinea.map((txt) => ({ text: txt, word: txt })),
               spanStart,
               spanEnd
             );
@@ -3899,21 +3905,43 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           const maxRms = Math.max(...rmsFrames.map((f) => f.rms));
           const threshold = Math.max(0.002, maxRms * 0.30);
 
+          // Agrupar los frames consecutivos bajo el umbral en UNA pausa: una
+          // respiración o silencio puede cubrir decenas de frames y antes cada
+          // frame de mínimo local generaba su propio límite, produciendo
+          // segmentos diminutos (barras comprimidas) y un sobrante de
+          // segmentos que terminaba acumulándose en la última palabra. Un
+          // límite por pausa (en su frame más profundo), ignorando pausas
+          // anteriores a cualquier voz (silencio de entrada del span) y con
+          // separación mínima para que ninguna barra quede < ~0.1 s.
+          const minSpacingSamples = 0.1 * sampleRate;
           const limits = [startSample];
+          let lastLimitOffset = startSample;
+          let seenVoice = false;
+          let gapRun = null; // { idx, minRms }
+
           for (let f = 1; f < rmsFrames.length - 1; f++) {
-            const prev = rmsFrames[f - 1].rms;
-            const curr = rmsFrames[f].rms;
-            const next = rmsFrames[f + 1].rms;
-            if (curr < threshold && curr <= prev && curr <= next) {
-              limits.push(rmsFrames[f].offset);
+            if (rmsFrames[f].rms < threshold) {
+              if (!gapRun || rmsFrames[f].rms < gapRun.minRms) {
+                gapRun = { idx: f, minRms: rmsFrames[f].rms };
+              }
+              continue;
             }
+            if (gapRun) {
+              if (seenVoice && rmsFrames[gapRun.idx].offset - lastLimitOffset >= minSpacingSamples) {
+                limits.push(rmsFrames[gapRun.idx].offset);
+                lastLimitOffset = rmsFrames[gapRun.idx].offset;
+              }
+              gapRun = null;
+            }
+            seenVoice = true;
           }
           limits.push(endSample);
 
           if (limits.length - 1 < textosLinea.length) {
             // Pocos segmentos detectados: usar el rango real del renglón repartido en porciones iguales (sin mínimos ni gaps artificiales)
+            // Sin start/end (ver nota del fallback "spanDuration <= 0.1"): se reparte en porciones iguales.
             const estimated = estimateWordWindowsFromLine(
-              textosLinea.map((txt) => ({ text: txt, word: txt, start: spanStart, end: spanEnd })),
+              textosLinea.map((txt) => ({ text: txt, word: txt })),
               spanStart,
               spanEnd
             );
@@ -3939,20 +3967,42 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
             });
           }
 
-          // Ajustar nñmero de segmentos al nñmero de palabras
-          if (segmentos.length > textosLinea.length) {
-            const extra = segmentos.length - textosLinea.length;
-            for (let e = 0; e < extra; e++) {
-              segmentos[segmentos.length - 2 - e].end = segmentos[segmentos.length - 1 - e].end;
+          // Ajustar número de segmentos al número de palabras.
+          // Fusión equilibrada: se fusiona repetidamente el par adyacente de
+          // menor duración combinada. Antes TODO el sobrante se acumulaba en
+          // cascada en la última palabra, que absorbía el renglón entero.
+          while (segmentos.length > textosLinea.length) {
+            let pairIdx = 0;
+            let pairDur = Infinity;
+            for (let s = 0; s < segmentos.length - 1; s++) {
+              const dur =
+                segmentos[s].end - segmentos[s].start +
+                segmentos[s + 1].end - segmentos[s + 1].start;
+              if (dur < pairDur) {
+                pairDur = dur;
+                pairIdx = s;
+              }
             }
-            segmentos.length = textosLinea.length;
+            segmentos[pairIdx].end = segmentos[pairIdx + 1].end;
+            segmentos.splice(pairIdx + 1, 1);
           }
 
           while (segmentos.length < textosLinea.length) {
-            const last = segmentos.pop();
-            const mid = (last.start + last.end) / 2;
-            segmentos.push({ start: last.start, end: mid });
-            segmentos.push({ start: mid, end: last.end });
+            // Dividir el segmento MÁS GRANDE por la mitad (antes se bisectaba
+            // siempre el último, dejando a las primeras palabras con todo el
+            // espacio y rebanando la cola en barras diminutas).
+            let maxIdx = 0;
+            let maxDur = -Infinity;
+            for (let s = 0; s < segmentos.length; s++) {
+              const dur = segmentos[s].end - segmentos[s].start;
+              if (dur > maxDur) {
+                maxDur = dur;
+                maxIdx = s;
+              }
+            }
+            const seg = segmentos[maxIdx];
+            const mid = (seg.start + seg.end) / 2;
+            segmentos.splice(maxIdx, 1, { start: seg.start, end: mid }, { start: mid, end: seg.end });
           }
 
           textosLinea.forEach((txt, idx) => {
