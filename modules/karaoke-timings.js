@@ -75,18 +75,54 @@ export function computeTextLineTimings(segments, totalDuration) {
       return seg;
     }
 
-    // Si la palabra ya trae sus propios start/end reales, se analizan y respetan
-    // directamente, sin aplicar distribuciones proporcionales ni automáticas.
+    // Si la palabra ya trae sus propios start/end reales, se respetan
+    // EXACTAMENTE, sin estiramientos ni recortes. Las palabras sin tiempos se
+    // reparten en porciones contiguas dentro del rango real del renglón (antes
+    // se asignaba end = start: duración cero y la palabra nunca se iluminaba
+    // en el teleprompter).
+    const sinTiemposCount = rawWords
+      ? rawWords.filter((w) => {
+          const ws = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
+          const we = Number.isFinite(w.end) ? w.end : null;
+          return !(ws !== null && we !== null && we > ws);
+        }).length
+      : 0;
+    const anchoSinTiempos = sinTiemposCount > 0 ? (lineEnd - lineStart) / sinTiemposCount : 0;
+    let cursorSinTiempos = lineStart;
+
     let words = [];
     if (rawWords) {
-      words = rawWords.map((w) => {
+      words = rawWords.map((w, index) => {
         const s = Number.isFinite(w.start) ? w.start : (Number.isFinite(w.startTime) ? w.startTime : null);
         const e = Number.isFinite(w.end) ? w.end : null;
 
-        // Se respeta el start y end real analizado de la palabra. Si no tiene,
-        // se toma como punto base el inicio de la línea o 0.
-        const start = s !== null ? s : lineStart;
-        const end = e !== null ? e : start;
+        let start;
+        let end;
+        if (s !== null && e !== null && e > s) {
+          // Tiempos reales: respetar exactamente.
+          start = s;
+          end = e;
+        } else if (s !== null) {
+          // Start real sin end válido: extender hasta el start real de la
+          // siguiente palabra con tiempos o hasta el fin del renglón.
+          start = s;
+          end = lineEnd;
+          for (let j = index + 1; j < rawWords.length; j++) {
+            const nw = rawWords[j];
+            const ns = Number.isFinite(nw.start) ? nw.start : (Number.isFinite(nw.startTime) ? nw.startTime : null);
+            const ne = Number.isFinite(nw.end) ? nw.end : null;
+            if (ns !== null && ne !== null && ne > ns && ns > s) {
+              end = ns;
+              break;
+            }
+          }
+          if (!(end > s)) end = s + Math.max(lineEnd - lineStart, 0.3);
+        } else {
+          // Sin tiempos: porción contigua del rango del renglón.
+          start = cursorSinTiempos;
+          end = start + anchoSinTiempos;
+          cursorSinTiempos = end;
+        }
 
         return {
           word: w.word || w.text || "",

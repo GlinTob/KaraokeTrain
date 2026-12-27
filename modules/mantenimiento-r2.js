@@ -1,5 +1,5 @@
 import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=2";
-import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=10";
+import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=11";
 
 /**
  * M⏳ULO MANTENIMIENTO R2 — Auditor⏳ y limpieza de objetos hu⚠️rfanos/duplicados.

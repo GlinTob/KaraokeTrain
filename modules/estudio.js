@@ -8,7 +8,7 @@ import {
   insertLibraryItemInSupabase,
   renderLibrary,
   escapeHTML
-} from './biblioteca.js?v=10';
+} from './biblioteca.js?v=11';
 import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=3";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín del navegador (no se destruye en
@@ -22,7 +22,7 @@ import { getAudioController } from "./audio-controller.js?v=3";
 // "typeof === function": si la pestaña Karaoke nunca se hab�a abierto,
 // karaoke.js no exist�a y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retir� cargarLetrasEnMonitor() (era un no-op).
-import { renderKaraokeLyrics } from "./karaoke.js?v=36";
+import { renderKaraokeLyrics } from "./karaoke.js?v=37";
 
 /** 
  * M⚠️“DULO ESTUDIO ✅” Sincronizador de Letras (Tap-Sync), Segmentaciín de Renglones e Inyecciín a Supabase
@@ -168,8 +168,7 @@ class TapSyncManager {
     // N7: al cancelar la sesiín, soltar la referencia al player (evita que un
     // undo/recordTap tardúo haga seek/play sobre un elemento ya sustituido).
     window.activeTapPlayer = null;
-    // Usar safeAdd para idempotencia (el handler se registr� con safeAdd anteriormente).
-    safeAdd("document", "keydown", handleTapSyncKeypress, { capture: true });
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "inline-block";
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "none";
     if ($("tapSyncActive")) $("tapSyncActive").style.display = "none";
@@ -188,9 +187,8 @@ class TapSyncManager {
     if ($("tapSyncResult")) $("tapSyncResult").style.display = "none";
     if ($("cancelTapSyncBtn")) $("cancelTapSyncBtn").style.display = "inline-block";
     if ($("startTapSyncBtn")) $("startTapSyncBtn").style.display = "none";
-    // Usar safeAdd para idempotencia de event listeners (AGENTS.md).
-    // El id "document" fue añadido al $() para soportar este caso.
-    safeAdd("document", "keydown", handleTapSyncKeypress, { capture: true });
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
     const player = getTapPlayer();
     // O-T3: no reproducir si la pestaña Estudio no está activa (evita audio
     // sonando en otra vista al reanudar/reenganchar).
@@ -204,10 +202,8 @@ class TapSyncManager {
     // Solo reanudar si hay una sesiín de taps activa; de lo contrario no
     // tocar el audio (evita que la voz o pista empiecen a sonar solas al entrar al tab).
     if (!this.tapSyncMode) return;
-    // Usar safeAdd para remover y volver a agregar de forma idempotente.
-    // First, we need to remove any previous listener: safeAdd handles dedup,
-    // but we need to remove the old one. We'll re-register with safeAdd.
-    safeAdd("document", "keydown", handleTapSyncKeypress, { capture: true });
+    document.removeEventListener("keydown", handleTapSyncKeypress, { capture: true });
+    document.addEventListener("keydown", handleTapSyncKeypress, { capture: true });
     const player = getTapPlayer();
     if (!document.getElementById("estudio")?.classList.contains("active")) return;
     if (player && player.src && player.paused) {
@@ -362,15 +358,12 @@ function attachTapSyncStorageListener() {
   if (tapSyncStorageListenerAttached) return;
   if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   tapSyncStorageListenerAttached = true;
-  // Usar safeAdd con id "document" para idempotencia de listeners de storage (AGENTS.md).
-  safeAdd("document", "storage", handleTapSyncStorageChange);
+  window.addEventListener("storage", handleTapSyncStorageChange);
 }
 function detachTapSyncStorageListener() {
   if (!tapSyncStorageListenerAttached) return;
   if (typeof window === "undefined" || typeof window.removeEventListener !== "function") return;
   tapSyncStorageListenerAttached = false;
-  // safeAdd usa WeakMap interno; para remover usamos el mismo handler reference.
-  // Como safeAdd no provee método de remover, forzamos el removeEventListener.
   window.removeEventListener("storage", handleTapSyncStorageChange);
 }
 
@@ -1057,21 +1050,18 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
 
   if (!safeWords.length) return [];
 
-  const MIN_WORD_DURATION = 0.1;
-  const MIN_WORD_GAP = 0.02;
-
   // Si las palabras ya tienen start/end válidos (p. ej. al convertir karaokes
-  // existentes que ya tienen tiempos por palabra), usarlos directamente en
-  // vez de repartir proporcionalmente. As� no se inventan tiempos y no
-  // hay problemas de duraciín/gap que validarYCorregirTiempos no pueda arreglar.
+  // existentes que ya tienen tiempos por palabra), respetarlos EXACTAMENTE:
+  // sin estirar duraciones mínimas, sin recortar al rango del renglón ni
+  // imponer gaps artificiales que distorsionen los tiempos analizados.
   const allHaveTimes = safeWords.every((w) =>
     Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start
   );
 
   if (allHaveTimes) {
     return safeWords.map((w) => {
-      const start = Math.max(lineStartTime, Number(w.start));
-      const end = Math.min(lineEndTime, Math.max(start + MIN_WORD_DURATION, Number(w.end)));
+      const start = Number(w.start);
+      const end = Number(w.end);
       return {
         ...w,
         text: w.text || w.word || "",
@@ -1083,35 +1073,19 @@ function estimateWordWindowsFromLine(lineWords, lineStart, lineEnd) {
     });
   }
 
-  // Si no hay tiempos (modo l�nea puro), asignar duraciín m�nima y gap
-  // m�nimo en lugar de repartir proporcionalmente. El reparto proporcional
-  // creaba duraciones imposibles (< 0.2s) y gaps < 0.05s que luego
-  // validarYCorregirTiempos marcaba como "no corregibles".
+  // Si no hay tiempos (modo línea puro), repartir el rango REAL del renglón
+  // (definido por los taps o por el span de voz detectado) en porciones
+  // contiguas iguales. No se imponen duraciones mínimas, máximas ni gaps
+  // artificiales: cada palabra recibe una porción del rango real disponible.
   const n = safeWords.length;
-  let cursor = lineStartTime;
+  const ancho = (lineEndTime - lineStartTime) / n;
 
   return safeWords.map((w, index) => {
     const txt = (w.text || w.word || "").trim();
-
-    // Cada palabra: duración mínima. La última no se arrastra hasta
-    // lineEndTime (evita barras enormes cuando el último tap está al
-    // principio y el audio es largo).
-    const MAX_LAST_WORD_DURATION = 6.0;
-    let end = cursor + MIN_WORD_DURATION;
-    if (index === n - 1) {
-      end = Math.min(lineEndTime, cursor + MAX_LAST_WORD_DURATION);
-    }
-
-    // Si no cabe la duraciín m�nima + gap con la siguiente, recortar
-    if (index < n - 1 && end > lineEndTime - MIN_WORD_GAP) {
-      end = lineEndTime - MIN_WORD_GAP;
-    }
-
-    // Asegurar end > start
-    if (end <= cursor) end = cursor + 0.05;
-
-    const start = cursor;
-    cursor = end + MIN_WORD_GAP;
+    const start = lineStartTime + index * ancho;
+    // La última palabra cierra exactamente en lineEndTime (evita deriva de
+    // punto flotante y barras que no llegan al final del renglón).
+    const end = index === n - 1 ? lineEndTime : start + ancho;
 
     return {
       ...w,
@@ -1606,12 +1580,6 @@ function groupWordsToKaraokeSegments(words) {
       return sa - sb;
     });
 
-    // Tope de duraciín m�xima por palabra: evita que una palabra mal analizada
-    // (p. ej. l�mites RMS fallidos al convertir karaoke viejo) cree una barra
-    // gigante en el pentagrama. 4 s deja pasar notas sostenidas leg�timas
-    // (antes 2 s las recortaba y se guardaban mal).
-    const MAX_WORD_DURATION = 6.0;
-
     const normalizedWords = ordered.map((w, idx) => {
       const start = Number(w.start ?? w.startTime ?? 0);
       // Respeta el end original si existe. Si no existe, usa una duraciín fija
@@ -1623,11 +1591,6 @@ function groupWordsToKaraokeSegments(words) {
       // Saneamiento: asegurar end > start para evitar barras con duraciín negativa
       if (!Number.isFinite(end) || end <= start) {
         end = start + 0.3;
-      }
-      // Tope de duraciín m�xima: si el end está muy lejos del start (m�s de 2 s),
-      // recortar para no crear barras gigantes en el pentagrama.
-      if (end - start > MAX_WORD_DURATION) {
-        end = start + MAX_WORD_DURATION;
       }
 
       return {
@@ -1642,7 +1605,7 @@ function groupWordsToKaraokeSegments(words) {
     });
 
     // E-5: re-validar tiempos dentro de este segmento tras la normalizaciín,
-    // para asegurar que no queden duraciones cortas o solapamientos que
+    // para asegurar que no queden solapamientos que
     // validarYCorregirTiempos haya dejado sin resolver.
     const validacionSegmento = validarYCorregirTiempos(normalizedWords) || { words: [], problemas: [] };
     if (validacionSegmento.problemas && validacionSegmento.problemas.length > 0) {
@@ -1694,7 +1657,7 @@ function groupWordsToKaraokeSegments(words) {
  * Valida y corrige autom�ticamente problemas de tiempo en un array de palabras:
  *  - tiempos negativos (start < 0) ⚠️†’ se ajustan a 0
  *  - orden desordenado (start menor al anterior) ⚠️†’ se reordena por start
- *  - duraciín inv�lida (end <= start) 📝†’ se asigna end = start + 0.15 s
+ *  - duraciín inv�lida (end <= start) 📝†’ se asigna end = start + 0.05 s
  *  - solapamiento con palabra vecina ⚠️†’ se ajustan los l�mites para no solaparse
  *
  * Devuelve { words: palabrasCorregidas, problemas: Array<{palabra, problema, sugerencia}> }
@@ -1753,7 +1716,7 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
     }
   });
 
-  // 4. Duraciín inv�lida (end <= start) 🏆†’ end = start + 0.15
+  // 4. Duraciín inv�lida (end <= start) 🏆†’ end = start + 0.05
   const MIN_DUR = 0.05;
   corregidas.forEach((w, i) => {
     const start = Number(w.start ?? w.startTime ?? 0);
@@ -1768,12 +1731,11 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
     }
   });
 
-  // 5-9. Solapamientos, duraciín m�nima y gap m�nimo: repetir hasta estabilizar
-  // porque el paso 8 (gap) puede crear solapamientos nuevos (paso 5/6), y el
-  // paso 7 (duraciín m�nima) puede dejar duraciones cortas si está limitado
-  // por el start de la palabra siguiente.
-  const MIN_WORD_DURATION = 0.1;
-  const MIN_WORD_GAP = 0.02;
+  // 5-6. Solapamientos: repetir hasta estabilizar porque el paso 6 (end =
+  // siguiente.start) puede crear solapamientos nuevos con la palabra anterior
+  // (paso 5) y viceversa. Los antiguos pasos de duración mínima y gap mínimo
+  // artificial se eliminaron: distorsionaban tiempos reales (skill
+  // sincronizar-taps-palabras-avanzado).
   let cambios = true;
   let iteraciones = 0;
   const MAX_ITER = 25;
@@ -1823,83 +1785,6 @@ function validarYCorregirTiempos(words, tolerancia = 0) {
         const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
         if (corregidas[i].end <= currStart + tolerancia) {
           corregidas[i].end = currStart + MIN_DUR;
-        }
-      }
-    }
-
-    // 7. Duraciín m�nima visible por palabra (evita barras amontonadas o invisibles)
-    // BUG-F: sin tope por la palabra siguiente, este paso reintroduc�a el
-    // solapamiento que el paso 6 acababa de quitar en pasajes r�pidos.
-    corregidas.forEach((w, i) => {
-      const start = Number(w.start ?? w.startTime ?? 0);
-      const end = Number(w.end ?? start + 0.3);
-      if (Number.isFinite(start) && Number.isFinite(end) && (end - start) < MIN_WORD_DURATION - tolerancia) {
-        const objetivo = start + MIN_WORD_DURATION;
-        let nuevoEnd = objetivo;
-        if (i < corregidas.length - 1) {
-          const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
-          if (Number.isFinite(nextStart) && nextStart > start) nuevoEnd = Math.min(objetivo, nextStart);
-        }
-        // Si no hay avance real (nextStart limita el end), es un problema que
-        // no puede corregirse autom�ticamente: requiere re-sincronización manual.
-        if (nuevoEnd !== end) {
-          cambios = true;
-          problemas.push({
-            palabra: w.text || w.word || `(${i + 1})`,
-            problema: "duraciín muy corta",
-            sugerencia: `end = start + ${MIN_WORD_DURATION}`
-          });
-          w.end = nuevoEnd;
-        } else {
-          problemas.push({
-            palabra: w.text || w.word || `(${i + 1})`,
-            problema: "duraciín muy corta (no corregible autom�ticamente)",
-            sugerencia: "Re-sincronizar este tap desde el Estudio (espacio insuficiente para 0.2 s)",
-            noCorregible: true
-          });
-        }
-      }
-    });
-
-    // 8. Gap m�nimo entre palabras consecutivas (evita barras pegadas visualmente)
-    for (let i = 0; i < corregidas.length - 1; i++) {
-      const currEnd = Number(corregidas[i].end ?? (corregidas[i].start ?? corregidas[i].startTime ?? 0) + 0.3);
-      const nextStart = Number(corregidas[i + 1].start ?? corregidas[i + 1].startTime ?? 0);
-      const gap = nextStart - currEnd;
-      if (Number.isFinite(currEnd) && Number.isFinite(nextStart) && gap > tolerancia && gap < MIN_WORD_GAP - tolerancia) {
-        // Reducir end de la actual para dejar gap m�nimo con la siguiente
-        const nuevoEnd = nextStart - MIN_WORD_GAP;
-        const currStart = Number(corregidas[i].start ?? corregidas[i].startTime ?? 0);
-        if (nuevoEnd > currStart + tolerancia) {
-          cambios = true;
-          problemas.push({
-            palabra: corregidas[i].text || corregidas[i].word || `(${i + 1})`,
-            problema: "gap muy pequeéo con siguiente",
-            sugerencia: `end = ${nuevoEnd.toFixed(2)}`
-          });
-          corregidas[i].end = nuevoEnd;
-        } else {
-          // Si no cabe gap sin dejar duraciín negativa, mover start de la siguiente
-          const nuevoStart = currEnd + MIN_WORD_GAP;
-          const nextEnd = Number(corregidas[i + 1].end ?? (nuevoStart + 0.3));
-          if (nextEnd > nuevoStart + tolerancia) {
-            cambios = true;
-            problemas.push({
-              palabra: corregidas[i + 1].text || corregidas[i + 1].word || `(${i + 2})`,
-              problema: "gap muy pequeéo con anterior",
-              sugerencia: `start = ${nuevoStart.toFixed(2)}`
-            });
-            corregidas[i + 1].start = nuevoStart;
-            corregidas[i + 1].startTime = nuevoStart;
-          } else {
-            // No hay forma de corregir este gap autom�ticamente.
-            problemas.push({
-              palabra: corregidas[i + 1].text || corregidas[i + 1].word || `(${i + 2})`,
-              problema: "gap muy pequeéo (no corregible autom�ticamente)",
-              sugerencia: "Re-sincronizar estos taps desde el Estudio (espacio insuficiente entre palabras)",
-              noCorregible: true
-            });
-          }
         }
       }
     }
@@ -3675,6 +3560,7 @@ function hasOptionValue(select, id) {
  * Convierte autom�ticamente karaokes existentes de "modo l�nea" a "modo palabra",
  * analizando la voz para detectar d�nde empieza cada palabra.
  * No requiere hacer taps manuales. Descarga un backup antes de modificar.
+  * Opción "Re-analizar tiempos desde el audio" (forzarRms): ignora los tiempos guardados y re-deriva los límites de palabra por energía RMS aunque existan; la ventana de búsqueda se expande al rango real tap→tap (inicio de la línea siguiente o fin del audio). Si se continúa sin backup, pide confirmación extra.
  */
 export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = false) {
   console.log("🎤ŸŽ✅[estudio.js] convertirKaraokesLineaAPalabraExistentes iniciado", { repetirTodos });
@@ -3717,16 +3603,19 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
 
     // Mostrar modal de selecciín: el usuario elige quú karaokes convertir.
     // Con "Repetir a todos" marcado (A7), el modal preselecciona TODOS.
-    const seleccionados = await seleccionarKaraokesParaConvertir(karaokes, repetirTodos);
-    if (!seleccionados) {
-      // Usuario cancel�
+    const seleccion = await seleccionarKaraokesParaConvertir(karaokes, repetirTodos);
+    if (!seleccion) {
+      // Usuario canceló
       if (btn) {
         btn.disabled = false;
         btn.textContent = textoOriginal;
       }
       return;
     }
-    const karaokesAProcesar = seleccionados;
+    const karaokesAProcesar = seleccion.karaokes;
+    // ForzarRms (modal de selección): re-derivar los tiempos por RMS aunque el
+    // karaoke ya tenga tiempos guardados (recuperación de datos antiguos).
+    const forzarRms = seleccion.forzarRms === true;
 
     const voces = (todos || []).filter((it) =>
       it && it.type === "voz" && (it.file_url || it.audioBlob)
@@ -3784,6 +3673,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
       `🎤œ… ${conVoz} tienen una voz emparejada para analizar.\n` +
       `🎤š❌ ${sinVoz} no tienen voz emparejada.\n` +
       `❌… Ya están en modo Palabra: ${yaPalabra}.\n\n` +
+      (forzarRms ? "\n⚠️ MODO FORZAR RMS: los tiempos guardados serán SOBRESCRITOS con los detectados por energía en el audio.\n\n" : "") +
       `�Convertir los ${karaokesAProcesar.length} karaokes a modo Palabra?`,
       { okText: "S�, convertir", cancelText: "Cancelar" }
     );
@@ -3821,6 +3711,18 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
     );
     if (quiereBackup) {
       descargarBackupKaraokes(aProcesar.map((p) => p.karaoke));
+    } else if (forzarRms) {
+      // Backup de facto obligatorio al sobrescribir tiempos reales del audio:
+      // exigir confirmación explícita para continuar sin copia de seguridad.
+      const seguro = await confirmDialog(
+        "⚠️ Vas a SOBRESCRIBIR los tiempos guardados de los karaokes seleccionados SIN copia de seguridad.\n\n¿Continuar de todos modos?",
+        { okText: "Sí, continuar sin backup", cancelText: "Cancelar" }
+      );
+      if (!seguro) {
+        if (statsEl) statsEl.innerHTML = "";
+        if (sinVozListEl) { sinVozListEl.style.display = "none"; sinVozListEl.innerHTML = ""; }
+        return;
+      }
     }
 
     let actualizados = 0;
@@ -3878,10 +3780,30 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
 
           const parte = palabrasLinea[0]?.parte || "P1";
 
+          // ForzarRms: la ventana de búsqueda no debe quedar limitada por los
+          // tiempos guardados (el estimador antiguo los comprimía a ~0.1 s por
+          // palabra). Se expande al rango real tap→tap: inicio de la línea
+          // siguiente (por número de renglón) o fin del audio para la última.
+          let endLineBusqueda = endLine;
+          if (forzarRms) {
+            let nextStart = Infinity;
+            for (const [otroRenglon, otrasPalabras] of lineas.entries()) {
+              if (otroRenglon <= renglonNum) continue;
+              for (const w of otrasPalabras) {
+                const ws = Number(w.start ?? w.startTime);
+                if (Number.isFinite(ws) && ws < nextStart) nextStart = ws;
+              }
+            }
+            const candidato = Number.isFinite(nextStart)
+              ? nextStart
+              : (Number.isFinite(audioDuration) && audioDuration > startLine ? audioDuration : endLine);
+            endLineBusqueda = Math.max(candidato, endLine, startLine + 0.3);
+          }
+
           // Recortar al tramo realmente cantado
-          const span = findLineVoicedSpan(monoData, sampleRate, startLine, endLine);
+          const span = findLineVoicedSpan(monoData, sampleRate, startLine, endLineBusqueda);
           const spanStart = span ? span.start : startLine;
-          const spanEnd = span ? span.end : endLine;
+          const spanEnd = span ? span.end : endLineBusqueda;
           const spanDuration = spanEnd - spanStart;
 
           // Si las palabras del rengl�n ya tienen tiempos reales válidos,
@@ -3890,7 +3812,10 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           // rengl�n entero, incluidas las normalizadas a start=0/end⚠️‰ˆ0 (barra
           // fantasma en t=0 y orden alterado). Ahora exige TODAS válidas; si
           // falta alguna, el rengl�n cae al reparto RMS de abajo.
-          const tieneTiemposReales = palabrasLinea.length > 0 && palabrasLinea.every(
+          // ForzarRms omite esta guarda: los tiempos guardados se re-derivan por RMS
+          // aunque existan (recuperación de karaokes antiguos con tiempos
+          // distorsionados por reglas ya eliminadas).
+          const tieneTiemposReales = !forzarRms && palabrasLinea.length > 0 && palabrasLinea.every(
             (w) => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start && w.start > 0
           );
           if (tieneTiemposReales) {
@@ -3911,12 +3836,11 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           }
 
           if (spanDuration <= 0.1) {
-            // Sin voz detectable: usar duraciones m�nimas válidas (0.2s + 0.05s gap)
-            // en lugar de reparto proporcional que creaba duraciones imposibles.
+            // Sin voz detectable: usar el rango real del renglón repartido en porciones iguales (sin mínimos ni gaps artificiales)
             const estimated = estimateWordWindowsFromLine(
-              palabrasLinea.map((w) => ({ ...w, start: startLine, end: endLine })),
+              palabrasLinea.map((w) => ({ ...w, start: startLine, end: endLineBusqueda })),
               startLine,
-              endLine
+              endLineBusqueda
             );
             estimated.forEach((w) => {
               baseWords.push({
@@ -3952,7 +3876,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           }
 
           if (rmsFrames.length === 0) {
-            // Sin frames RMS: usar duraciones m�nimas válidas (0.2s + 0.05s gap)
+            // Sin frames RMS: usar el rango real del renglón repartido en porciones iguales (sin mínimos ni gaps artificiales)
             const estimated = estimateWordWindowsFromLine(
               textosLinea.map((txt) => ({ text: txt, word: txt, start: spanStart, end: spanEnd })),
               spanStart,
@@ -3987,7 +3911,7 @@ export async function convertirKaraokesLineaAPalabraExistentes(repetirTodos = fa
           limits.push(endSample);
 
           if (limits.length - 1 < textosLinea.length) {
-            // Pocos segmentos detectados: usar duraciones m�nimas válidas (0.2s + 0.05s gap)
+            // Pocos segmentos detectados: usar el rango real del renglón repartido en porciones iguales (sin mínimos ni gaps artificiales)
             const estimated = estimateWordWindowsFromLine(
               textosLinea.map((txt) => ({ text: txt, word: txt, start: spanStart, end: spanEnd })),
               spanStart,
@@ -4533,8 +4457,9 @@ export async function auditarYCorregirKaraokesExistentes() {
 
 /**
  * Muestra un modal con checkboxes para que el usuario elija quú karaokes
- * convertir a modo palabra. Devuelve el array de karaokes seleccionados
- * o null si el usuario cancela.
+ * convertir a modo palabra. Devuelve { karaokes, forzarRms } o null si el
+ * usuario cancela. Con forzarRms=true se omite la guarda M10 (tiempos guardados)
+ * y se re-derivan los tiempos por RMS desde el audio.
  */
 async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) {
   // Crear overlay
@@ -4664,6 +4589,39 @@ async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) 
   });
   modal.appendChild(lista);
 
+  // Opción avanzada (forzarRms): re-analizar tiempos desde el audio aunque el
+  // karaoke ya tenga tiempos guardados (recuperación de karaokes antiguos con
+  // tiempos distorsionados por reglas antiguas ya eliminadas).
+  const forzarWrap = document.createElement("label");
+  forzarWrap.style.display = "flex";
+  forzarWrap.style.alignItems = "flex-start";
+  forzarWrap.style.gap = "8px";
+  forzarWrap.style.marginTop = "12px";
+  forzarWrap.style.padding = "10px";
+  forzarWrap.style.border = "1px solid #7c3aed";
+  forzarWrap.style.borderRadius = "6px";
+  forzarWrap.style.background = "rgba(124, 58, 237, 0.12)";
+  forzarWrap.style.cursor = "pointer";
+  forzarWrap.style.fontSize = "13px";
+
+  const cbForzar = document.createElement("input");
+  cbForzar.type = "checkbox";
+  cbForzar.checked = false;
+  cbForzar.style.accentColor = "#f59e0b";
+  cbForzar.style.marginTop = "2px";
+
+  const forzarInfo = document.createElement("span");
+  const forzarTitulo = document.createElement("strong");
+  forzarTitulo.textContent = "Re-analizar tiempos desde el audio (forzar RMS)";
+  const forzarDesc = document.createElement("span");
+  forzarDesc.textContent = " — sobrescribe los tiempos guardados con los límites detectados por energía en la voz/audio del karaoke y expande la ventana de búsqueda al rango real tap→tap. Recomendado para karaokes antiguos con tiempos distorsionados. Se pedirá backup antes de modificar.";
+  forzarDesc.style.color = "#cbd5e1";
+  forzarInfo.appendChild(forzarTitulo);
+  forzarInfo.appendChild(forzarDesc);
+  forzarWrap.appendChild(cbForzar);
+  forzarWrap.appendChild(forzarInfo);
+  modal.appendChild(forzarWrap);
+
   // Botones de acciín
   const acciones = document.createElement("div");
   acciones.style.display = "flex";
@@ -4707,7 +4665,7 @@ async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) 
     document.body.removeChild(overlay);
   };
 
-  // Promesa que se resuelve con los seleccionados o null
+  // Promesa que se resuelve con { karaokes, forzarRms } o null (cancelado)
   const resultado = await new Promise((resolve) => {
     btnTodos.onclick = () => {
       checks.forEach((c) => (c.cb.checked = true));
@@ -4725,7 +4683,7 @@ async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) 
         .map((c) => karaokes.find((k) => String(k.id) === String(c.id)))
         .filter(Boolean);
       limpiar();
-      resolve(sel.length > 0 ? sel : null);
+      resolve(sel.length > 0 ? { karaokes: sel, forzarRms: !!cbForzar.checked } : null);
     };
     // Clic fuera del modal tambiín cancela
     overlay.onclick = (e) => {

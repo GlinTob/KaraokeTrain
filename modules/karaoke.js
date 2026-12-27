@@ -1,5 +1,5 @@
 import { $, toast, safeAdd } from "./utils.js?v=2";
-import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=10";
+import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=11";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín (no se destruye en flujos normales)
 // para evitar romper las promesas en vuelo de otros consumidores (afinador).
@@ -9,7 +9,7 @@ import { getAudioController } from "./audio-controller.js?v=3";
 import { loadVocalGateProcessor, createVocalGateNode } from "./worklets.js?v=7";
 import { getSelectedMicId, getMicGain, getPentagramTolerance, MIC_SILENCE_THRESHOLD, MIC_NOISE_HIGH_THRESHOLD, PITCH_RMS_THRESHOLD } from "./config.js?v=15";
 import { midiToNoteName } from "./afinador.js?v=3";
-import { computeTextLineTimings } from "./karaoke-timings.js?v=5";
+import { computeTextLineTimings } from "./karaoke-timings.js?v=6";
 import { evaluatePitchFrame } from "./karaoke-scoring.js?v=1";
 
 let textSegments = [];
@@ -512,8 +512,11 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
         const targetMidi = hasValidMidi ? w.midi : null;
         const y = targetMidi !== null ? midiToY(targetMidi) : (pTop + pBottom) / 2;
         const h = Math.max(10, pHeight / 14);
-        const isPast = currentTime > w.end;
-        const isActive = !isPast && currentTime >= w.start;
+        // Usar start/end locales (con fallback de más arriba), no w.start/w.end
+        // crudos: si una palabra llegara con end nulo, `currentTime > null`
+        // siempre daría false y la barra quedaría "activa" para siempre.
+        const isPast = currentTime > end;
+        const isActive = !isPast && currentTime >= start;
 
         // Banda de tolerancia: si hay MIDI válido, centrada en la nota objetivo.
         // Si no hay MIDI (anñlisis fall�), centrada en la posiciín de la barra
@@ -3540,7 +3543,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=36?v=32);
+ * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=37?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciín en window para script.js
  * (timeupdate del reproductor del estudio).

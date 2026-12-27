@@ -1,6 +1,6 @@
 import { $, toast, safeAdd } from "./utils.js?v=2";
-import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=10";
-import { loadKaraokeSong, loadTrackOptionsInKaraoke } from "./karaoke.js?v=36";
+import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=11";
+import { loadKaraokeSong, loadTrackOptionsInKaraoke } from "./karaoke.js?v=37";
 import { loadPitchShifterProcessor } from "./worklets.js?v=7";
 import { getAudioController } from "./audio-controller.js?v=3";
 
