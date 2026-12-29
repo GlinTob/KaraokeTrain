@@ -376,12 +376,12 @@ export function getMicCount() {
 
 // Dificultad de karaoke (pentagrama): la app actual usa una sola opciín efectiva.
 export function getPentagramDifficultyLevelLabel() {
-  return "F�cil (�3 semitonos)";
+  return "Fácil (3 semitonos)";
 }
 
 // Dificultad del afinador: la app actual usa una sola opciín efectiva.
 export function getDifficultyLevel() { return 1; }
-export function getDifficultyLevelLabel() { return "Medio (�30�)"; }
+export function getDifficultyLevelLabel() { return "Medio (30)"; }
 
 export function saveSetting(key, element) {
   if (!element) return;
@@ -480,8 +480,8 @@ export async function loadAvailableMics() {
       }
     };
 
-    populateMicSelect($("mic1Select"), "karaokeTrain_mic1", "Micr�fono");
-    populateMicSelect($("mic2Select"), "karaokeTrain_mic2", "Micr�fono");
+    populateMicSelect($("mic1Select"), "karaokeTrain_mic1", "Micrófono");
+    populateMicSelect($("mic2Select"), "karaokeTrain_mic2", "Micrófono");
 
     const mic1Select = $("mic1Select");
     const mic2Select = $("mic2Select");
@@ -593,7 +593,7 @@ export async function testMicrophone(micNumber) {
       st.animationId = requestAnimationFrame(tick);
     };
 
-    setMicStatus(micNumber, "Micr�fono activo y sonando");
+    setMicStatus(micNumber, "Micrófono activo y sonando");
     tick();
 
     st.timeoutId = setTimeout(() => {
