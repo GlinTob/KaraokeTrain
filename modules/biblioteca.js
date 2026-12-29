@@ -121,7 +121,7 @@ export function escapeHTML(text) {
 } 
 
 export function initBiblioteca() {
-  console.log("[biblioteca.js] Inicializado con 📁‰xito");
+  console.log("[biblioteca.js] Inicializado con éxito");
 
   const fileInput = $("libraryFileInput");
   const selectBtn = $("selectLibraryFileBtn");
