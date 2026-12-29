@@ -1,30 +1,30 @@
 // modules/karaoke-timings.js
-// Funciones PURAS de temporizaci🎤n de letras del monitor de karaoke.
-// Sin DOM ni estado de m⚠️dulo: se pueden probar con Node (scripts/test-audio.mjs).
+// Funciones PURAS de temporizacin de letras del monitor de karaoke.
+// Sin DOM ni estado de mdulo: se pueden probar con Node (scripts/test-audio.mjs).
 
 /**
- * Reparte uniformemente los tiempos de l⚠️neas y palabras de los segmentos que
+ * Reparte uniformemente los tiempos de lneas y palabras de los segmentos que
  * llegan SIN tiempos reales (letra plana): los renglones se reparten a lo
- * largo de la duraci📝n total y las palabras dentro de cada rengl📝n, para que
+ * largo de la duracin total y las palabras dentro de cada rengln, para que
  * el canvas pinte las barras y el teleprompter ilumine palabra por palabra.
  *
  * Los segmentos con todas sus palabras con `start`/`startTime` y `end` reales
  * (`end > start`) se devuelven tal cual, respetando sus silencios.
  *
  * @param {Array} segments Segmentos normalizados (pueden no traer `words[]`).
- * @param {number} totalDuration Duraci⚠️n total de la pista en segundos.
+ * @param {number} totalDuration Duracin total de la pista en segundos.
  * @returns {Array} Nuevos segmentos con tiempos, o `segments` sin tocar si no
- *   hay datos v⚠️lidos o duraciín utilizable.
+ *   hay datos vlidos o duraciín utilizable.
  */
 export function computeTextLineTimings(segments, totalDuration) {
   if (!Array.isArray(segments) || !segments.length) return segments;
 
-  // Si no hay duraci⚠️n v⚠️lida del track, no repartir: devolver tal cual para
+  // Si no hay duracin vlida del track, no repartir: devolver tal cual para
   // no destruir los tiempos reales ya calculados por el analizador (B1/M2).
   if (!(Number.isFinite(totalDuration) && totalDuration > 1)) return segments;
 
   return segments.map((seg, i) => {
-    // segmentos sin words[] (letra plana) o con words vac⚠️o → null
+    // segmentos sin words[] (letra plana) o con words vaco → null
     const rawWords = (Array.isArray(seg.words) && seg.words.length)
       ? seg.words
       : null;
@@ -42,14 +42,14 @@ export function computeTextLineTimings(segments, totalDuration) {
       ? rawWords.every(w => wordHasRealTime(w) && wordEndIsAfterStart(w))
       : false;
 
-    // Rango del segmento (l🎤nea) dentro de la pista.
+    // Rango del segmento (lnea) dentro de la pista.
     const usable = Math.max(2, totalDuration - 1.0);
     const step = usable / segments.length;
     let lineStart = 0.5 + i * step;
     let lineEnd = 0.5 + (i + 1) * step;
 
-    // M12: el rango UNIFORME no es el rango real de una l🎤nea con taps. Si la
-    // l🎤nea tiene al menos una palabra con tiempos reales, se ancla el rango en
+    // M12: el rango UNIFORME no es el rango real de una lnea con taps. Si la
+    // lnea tiene al menos una palabra con tiempos reales, se ancla el rango en
     // ellos: antes se pinzaba todo al rango uniforme, de modo que una palabra
     // v{lida fuera de ese rango colapsaba a duraci{n 0 (barra de 2 px invisible)
     // o ca{laba dentro de otra l{nea. El rango uniforme solo sigue cubriendo a
