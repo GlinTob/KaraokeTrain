@@ -22,7 +22,7 @@ import { getAudioController } from "./audio-controller.js?v=4";
 // "typeof === function": si la pestaña Karaoke nunca se hab�a abierto,
 // karaoke.js no exist�a y la letra "se cargaba" en silencio sin pintarse.
 // O5/T6: se retir� cargarLetrasEnMonitor() (era un no-op).
-import { renderKaraokeLyrics } from "./karaoke.js?v=40";
+import { renderKaraokeLyrics } from "./karaoke.js?v=41";
 
 /** 
  * M“DULO ESTUDIO ” Sincronizador de Letras (Tap-Sync), Segmentaciín de Renglones e Inyecciín a Supabase

@@ -161,7 +161,8 @@ export function toggleKaraokeDuoSplitMode() {
     btn.textContent = karaokeDuoSplitMode
       ? "🎤🎤 Modo Dúo Split: ON (activo)"
       : "👩🎤🧔 Modo Dúo Split: Inactivo. Haz click aquú para activarlo.";
-    btn.style.background = karaokeDuoSplitMode ? "#22c55e" : "#3b82f6";
+    // Dorado (primario) cuando está inactivo; verde cuando está activo.
+    btn.style.background = karaokeDuoSplitMode ? "#22c55e" : "var(--accent)";
   }
   const hint = $("karaokeDuoSplitHint");
   if (hint) hint.textContent = karaokeDuoSplitMode ? "Monitor dividido + 2 micrófonos." : "Monitor dividido.";
@@ -3591,7 +3592,7 @@ function limpiarVariablesMonitor() {
 /**
  * Renderiza los segmentos de letras en el monitor del karaoke.
  *
- * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=40?v=32);
+ * FIX #12: estudio.js lo importa ya de forma EST�TICA (./karaoke.js?v=41?v=32);
  * el ciclo de imports que este comentario afirmaba no existe (karaoke.js no
  * importa a estudio.js). Se conserva la exposiciín en window para script.js
  * (timeupdate del reproductor del estudio).
