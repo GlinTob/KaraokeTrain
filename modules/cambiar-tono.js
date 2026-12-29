@@ -9,7 +9,7 @@ import { getAudioController } from "./audio-controller.js?v=4";
  */
 
 export function initCambiarTono() {
-  console.log("⚠️ŸŽ⚠️ [cambiar-tono.js] Inicializado con �xito");
+  console.log("[cambiar-tono.js] Inicializado con éxito");
 
   const semiSelect = $("pitchSemitones");
   // Compatibilidad con la UI anterior de dos selectores (ya retirada).
@@ -163,7 +163,7 @@ export async function loadPitchKaraokeOptions() {
 }
 
 // ====================================================================
-// �ŸŽ SELECCIONAR Y DECODIFICAR AUDIO DESDE CLOUDFLARE STORAGE / SUPABASE
+// SELECCIONAR Y DECODIFICAR AUDIO DESDE CLOUDFLARE STORAGE / SUPABASE
 // ====================================================================
 export async function loadSelectedPitchKaraoke() {
   const select = $("pitchKaraokeSelect");
@@ -187,7 +187,7 @@ export async function loadSelectedPitchKaraoke() {
   const sesion = pitchRenderSession;
 
   try {
-    if (status) status.textContent = "Estado: cargando y decodificando audio⏳📁";
+    if (status) status.textContent = "Estado: cargando y decodificando audio ⏳";
 
     const item = await getLibraryItemsByIdFromSupabase(id);
     if (sesion !== pitchRenderSession) return;
@@ -197,7 +197,7 @@ export async function loadSelectedPitchKaraoke() {
 
     if (!item || !audioUrlCloud) {
       if (status) status.textContent = "Estado: el archivo no tiene un enlace de audio válido.";
-      toast("❌⚠️️ Este archivo karaoke no contiene audio en la nube.", "warn");
+      toast("❌ Este archivo karaoke no contiene audio en la nube.", "warn");
       return;
     }
 
@@ -238,7 +238,7 @@ export async function loadSelectedPitchKaraoke() {
         // Si destroy cerr� el contexto durante el decode, el fallo es esperado
         // (y estamos en otra pestaña): abortar en silencio, sin alert.
         if (sesion !== pitchRenderSession) return;
-        console.error("[CambiarTono] decodeAudioData fall�:", decodeErr);
+        console.error("[CambiarTono] decodeAudioData falló:", decodeErr);
         throw new Error("El formato de audio no se pudo decodificar: " + decodeErr.message);
       }
       if (sesion !== pitchRenderSession) return;
@@ -313,14 +313,14 @@ function audioWorkletSoportada() {
 function audioWorkletNoSoportado() {
   const soportado = audioWorkletSoportada();
   if (!soportado) {
-    toast("⚠️Œ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versión reciente de Chrome, Edge o Firefox.", "error", 6000);
+    toast("⚠️ Tu navegador no soporta AudioWorklet, necesario para Cambiar tono.\nUsa una versión reciente de Chrome, Edge o Firefox.", "error", 6000);
   }
   return !soportado;
 }
 
 export async function playPitchShifted() {
   if (!pitchAudioBuffer) {
-    toast("🔊š⏳ Primero carga un archivo karaoke desde Biblioteca.", "warn");
+    toast("Primero carga un archivo karaoke desde Biblioteca.", "warn");
     return;
   }
   if (audioWorkletNoSoportado()) return;
@@ -355,7 +355,7 @@ export async function playPitchShifted() {
       await loadPitchShifterProcessor(pitchAudioContext);
     } catch (e) {
       if (sesion !== pitchRenderSession) return;
-      console.error("Worklet no carg�:", e);
+      console.error("Worklet no cargó:", e);
       toast("❌ No se pudo cargar el procesador de audio: " + e.message, "error");
       return;
     }
@@ -498,7 +498,7 @@ export function audioBufferToWavBlob(buffer) {
 
 export async function savePitchShiftedToLibrary() {
   if (!pitchAudioBuffer) {
-    toast("💾š⏳ Primero carga un archivo karaoke desde Biblioteca.", "warn");
+    toast("Primero carga un archivo karaoke desde Biblioteca.", "warn");
     return;
   }
 
@@ -531,12 +531,12 @@ export async function savePitchShiftedToLibrary() {
       // Progreso real del render (el phase-vocoder offline tarda minutos en
       // canciones largas: avisa el % para no parecer colgado).
       renderedBuffer = await renderPitchShiftOffline(pitchAudioBuffer, semitones, (p) => {
-        if (status) status.textContent = `Estado: ⚠️Ÿ”„ procesando audio con el nuevo tono⚠️€⚠️ ${Math.round(p * 100)}%`;
+        if (status) status.textContent = `Estado: Procesando audio con el nuevo tono ${Math.round(p * 100)}%`;
       });
     }
     // Si se cambií de tab durante el render, no seguir (ni codificar ni subir).
     if (renderSession !== pitchRenderSession) {
-      console.log("📁Ÿ�⚠️ Render de tono descartado: se cambií de pestaña.");
+      console.log("Render de tono descartado: se cambio de pestaña.");
       if (status) status.textContent = "Estado: cancelado (cambiaste de pestaña).";
       return;
     }
@@ -548,12 +548,12 @@ export async function savePitchShiftedToLibrary() {
     try {
       wavBlob = await getAudioController().encodeWavToBlob(renderedBuffer);
     } catch (encodeErr) {
-      console.warn("Encode en worker fall�, usando codificador local:", encodeErr);
+      console.warn("Encode en worker falló, usando codificador local:", encodeErr);
       wavBlob = audioBufferToWavBlob(renderedBuffer);
     }
     // El token tambiín cubre encode/upload (antes seguúan tras el destroy).
     if (renderSession !== pitchRenderSession) {
-      console.log("�Ÿ�⚠️ Encode de tono descartado: se cambií de pestaña.");
+      console.log("Encode de tono descartado: se cambií de pestaña.");
       if (status) status.textContent = "Estado: cancelado (cambiaste de pestaña).";
       return;
     }
@@ -588,7 +588,7 @@ export async function savePitchShiftedToLibrary() {
     // la subida ya no se puede cancelar, pero al menos no se toca la UI ni el
     // cach� de Biblioteca.
     if (renderSession !== pitchRenderSession) {
-      console.log("�Ÿ�⚠️ Subida de tono completada tras cambiar de pestaña: no se refresca la UI.");
+      console.log("Subida de tono completada tras cambiar de pestaña: no se refresca la UI.");
       return;
     }
 
@@ -596,8 +596,8 @@ export async function savePitchShiftedToLibrary() {
     // el cache de Biblioteca para que el pr�ximo render traiga el archivo nuevo.
     invalidateLibraryCache();
 
-    if (status) status.textContent = "Estado: 💾 Guardado en la nube con éxito! ✅…";
-    toast(`🎤✅ "${finalName}" guardado correctamente en tu biblioteca.`, "ok");
+    if (status) status.textContent = "Estado: 💾 Guardado en la nube con éxito! ✅";
+    toast(`✅ "${finalName}" guardado correctamente en tu biblioteca.`, "ok");
 
     await renderLibrary("todos");
     // B: window.loadMyKaraokeSongs NUNCA existió (nadie lo definía): el
@@ -612,7 +612,7 @@ export async function savePitchShiftedToLibrary() {
     await loadPitchKaraokeOptions();
   } catch (e) {
     if (sesionGuardado !== pitchRenderSession) {
-      console.log("✅❌Error de guardado descartado: cambiaste de pestaña.");
+      console.log("❌Error de guardado descartado: cambiaste de pestaña.");
       return;
     }
     console.error("Error guardando audio modificado:", e);
@@ -625,7 +625,7 @@ export async function savePitchShiftedToLibrary() {
 
 export async function sendPitchShiftedToKaraokeMonitor() {
   if (!pitchLastSavedId) {
-    toast("🎤š⚠️️ Primero guarda el archivo con tono cambiado para poder enviarlo al monitor.", "warn");
+    toast("Primero guarda el archivo con tono cambiado para poder enviarlo al monitor.", "warn");
     return;
   }
 
@@ -652,10 +652,10 @@ export async function sendPitchShiftedToKaraokeMonitor() {
 
     const status = $("pitchSaveStatus");
     if (status) {
-      status.textContent = "Estado: ⏳… archivo cargado en el monitor karaoke.";
+      status.textContent = "Estado: Archivo cargado en el monitor karaoke.";
     }
 
-    toast("⏳… Enviado al monitor karaoke.\n\nVe a la pestaña Karaoke y presiona '🎤ŸŽ™️ Iniciar Grabación' para empezar a cantar.", "ok", 6000);
+    toast("Enviado al monitor karaoke.\n\nVe a la pestaña Karaoke y presiona 'Iniciar Grabación' para empezar a cantar.", "ok", 6000);
   } catch (e) {
     if (sesion !== pitchRenderSession) return;
     console.error("Error enviando al monitor karaoke desde Cambiar tono:", e);
