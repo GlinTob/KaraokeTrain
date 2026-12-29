@@ -14,7 +14,7 @@
  *
  * @param {number} freq Frecuencia detectada en Hz.
  * @param {number} targetMidi MIDI objetivo (p. ej. 69 = A4 = 440 Hz).
- * @param {number} tolCents Tolerancia en cents (p. ej. 30 = ⚠️0,3 semitonos).
+ * @param {number} tolCents Tolerancia en cents (p. ej. 30 = 0,3 semitonos).
  * @returns {{ ok: boolean, centsDiff: number, userMidi: number } | null}
  */
 export function evaluatePitchFrame(freq, targetMidi, tolCents) {
