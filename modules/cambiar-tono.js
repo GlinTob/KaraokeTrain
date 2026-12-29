@@ -24,6 +24,18 @@ export function initCambiarTono() {
 }
 
 export function destroyCambiarTono() {
+  // Al cambiar de pestaña se borran también los datos visibles (selección,
+  // tono, estados y nombre de guardado): al volver, Cambiar tono arranca
+  // limpio sin restos del karaoke anterior.
+  reiniciarSesionCambiarTono();
+}
+
+/**
+ * Aborta todo lo que esté en vuelo (carga, render offline, codificación,
+ * subida o envío al monitor) y borra los datos de la pestaña. Lo comparten
+ * `destroyCambiarTono` (cambio de pestaña) y el botón "Cancelar".
+ */
+function reiniciarSesionCambiarTono() {
   pitchRenderSession++;
   // B2: liberar el arranque pendiente (si no, el siguiente clic en Play se
   // ignora hasta que corra el finally del arranque anterior) y abortar.
@@ -50,6 +62,39 @@ export function destroyCambiarTono() {
 
   // B2: al re-entrar al tab los botones no deben quedar habilitados con
   // buffer null (produc�an alerts "Primero carga un archivo").
+  limpiarUiCambiarTono();
+
+  // Los listeners se registran con safeAdd (addEventListener); no hay
+  // handlers de onchange directos que limpiar. safeAdd evita duplicados al
+  // re-entrar al tab (AGENTS.md: idempotencia de eventos).
+}
+
+/**
+ * Devuelve la UI de la pestaña a su estado inicial: selección vacía, tono en
+ * 0, estados con su texto por defecto, nombre de guardado vacío y botones
+ * deshabilitados (no hay buffer cargado).
+ */
+function limpiarUiCambiarTono() {
+  const select = $("pitchKaraokeSelect");
+  if (select) select.value = "";
+
+  const semis = $("pitchSemitones");
+  if (semis) semis.value = "0";
+
+  const loadStatus = $("pitchLoadStatus");
+  if (loadStatus) loadStatus.textContent = "Estado: sin archivo cargado";
+
+  const playStatus = $("pitchPlayStatus");
+  if (playStatus) playStatus.textContent = "Estado: detenido.";
+
+  const saveStatus = $("pitchSaveStatus");
+  if (saveStatus) saveStatus.textContent = "Estado: sin guardar.";
+
+  const saveName = $("pitchSaveName");
+  if (saveName) saveName.value = "";
+
+  // B2: sin buffer los botones no deben quedar habilitados (producían
+  // el aviso "Primero carga un archivo").
   const playBtn = $("pitchPlayBtn");
   if (playBtn) playBtn.disabled = true;
   const saveBtn = $("pitchSaveBtn");
@@ -57,9 +102,29 @@ export function destroyCambiarTono() {
   const sendBtn = $("pitchSendToKaraokeBtn");
   if (sendBtn) sendBtn.disabled = true;
 
-  // Los listeners se registran con safeAdd (addEventListener); no hay
-  // handlers de onchange directos que limpiar. safeAdd evita duplicados al
-  // re-entrar al tab (AGENTS.md: idempotencia de eventos).
+  // Refresca "Cambio actual: 0 semitonos" (el worklet ya está en null).
+  onPitchSelectsChange();
+}
+
+/**
+ * Botón "Cancelar": aborta cualquier operación en vuelo (carga, render de
+ * tono, subida o envío) y borra los datos de la pestaña, igual que al
+ * cambiar de pestaña.
+ */
+export function cancelarCambiarTono() {
+  const habiaDatos = Boolean(
+    pitchAudioBuffer || pitchSelectedItem || pitchLastSavedId ||
+    pitchLoadPending || sendPending || pitchStartPending || pitchIsPlaying
+  );
+
+  reiniciarSesionCambiarTono();
+
+  toast(
+    habiaDatos
+      ? "❎ Cancelado: se borraron el karaoke cargado, el tono y los estados."
+      : "No había nada que cancelar.",
+    "info"
+  );
 }
 
 // Variables de Control de Estado de Audio
@@ -560,13 +625,17 @@ export async function savePitchShiftedToLibrary() {
       // Progreso real del render (el phase-vocoder offline tarda minutos en
       // canciones largas: avisa el % para no parecer colgado).
       renderedBuffer = await renderPitchShiftOffline(pitchAudioBuffer, semitones, (p) => {
+        // Cancelado o cambio de pestaña durante el render: no pisar la UI ya
+        // reseteada con el % de progreso de un render que se descartará.
+        if (renderSession !== pitchRenderSession) return;
         if (status) status.textContent = `Estado: Procesando audio con el nuevo tono ${Math.round(p * 100)}%`;
       });
     }
     // Si se cambií de tab durante el render, no seguir (ni codificar ni subir).
     if (renderSession !== pitchRenderSession) {
       console.log("Render de tono descartado: se cambio de pestaña.");
-      if (status) status.textContent = "Estado: cancelado (cambiaste de pestaña).";
+      // Sin escribir en `status`: si el aborto vino de "Cancelar" o del
+      // cambio de pestaña, la UI ya fue reseteada.
       return;
     }
     if (status) status.textContent = "Estado: 💾 Codificando WAV";
@@ -583,7 +652,8 @@ export async function savePitchShiftedToLibrary() {
     // El token tambiín cubre encode/upload (antes seguúan tras el destroy).
     if (renderSession !== pitchRenderSession) {
       console.log("Encode de tono descartado: se cambií de pestaña.");
-      if (status) status.textContent = "Estado: cancelado (cambiaste de pestaña).";
+      // Sin escribir en `status`: la UI ya fue reseteada por Cancelar/cambio
+      // de pestaña.
       return;
     }
     if (status) status.textContent = `Estado: 📁 Subiendo a la nube (${(wavBlob.size / 1048576).toFixed(1)} MB, puede tardar)`;
