@@ -126,7 +126,7 @@ function sumarBytes(lista) {
 async function listarTodosLosObjetosR2() {
   const cs = window.CloudflareStorage;
   if (!cs?.listFilesFromCloudflare) {
-    throw new Error("CloudflareStorage.listFilesFromCloudflare no está disponible. Recarga la p⏳ina para cargar la versií nueva.");
+    throw new Error("CloudflareStorage.listFilesFromCloudflare no está disponible. Recarga la página para cargar la versión nueva.");
   }
   const objetos = [];
   let cursor = "";
@@ -265,7 +265,7 @@ export async function auditarAlmacenamientoR2() {
 }
 
 // ============================================
-// � INTERFAZ (pestaa Biblioteca)
+// INTERFAZ (pestaa Biblioteca)
 // ============================================
 
 function setEstado(texto, tipo = "info") {
@@ -307,10 +307,10 @@ function filaConBoton(clave, size, uploaded, badgeHTML) {
     <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid #334155;border-radius:6px;margin-bottom:6px;background:#0f172a;">
       <div style="min-width:0;flex:1;">
         <div style="word-break:break-all;font-size:13px;">${escapeHTML(clave)}</div>
-        <div style="color:var(--text-muted);font-size:12px;">${escapeHTML(formatearBytes(size))} � ${escapeHTML(formatearFecha(uploaded))}</div>
+        <div style="color:var(--text-muted);font-size:12px;">${escapeHTML(formatearBytes(size))}  ${escapeHTML(formatearFecha(uploaded))}</div>
       </div>
       ${badgeHTML || ""}
-      <button type="button" class="r2-orphan-delete-btn btn-danger" data-key="${escapeHTML(clave)}" title="Borrar hu⚠️rfano" style="padding:4px 8px;">⚠️�</button>
+      <button type="button" class="r2-orphan-delete-btn btn-danger" data-key="${escapeHTML(clave)}" title="Borrar huérfano" style="padding:4px 8px;"></button>
     </div>`;
 }
 
@@ -329,7 +329,7 @@ function seccionHTML(titulo, descripcion, filasHTML, total) {
   if (!total) return "";
   const cap = filasHTML.slice(0, MAX_FILAS_PINTADAS).join("");
   const resto = total > MAX_FILAS_PINTADAS
-    ? `<p style="color:var(--text-muted);font-size:12px;">… y ${total - MAX_FILAS_PINTADAS} m⚠️s (no se listan todos).</p>`
+    ? `<p style="color:var(--text-muted);font-size:12px;">… y ${total - MAX_FILAS_PINTADAS} más (no se listan todos).</p>`
     : "";
   return `
     <div style="margin-top:14px;">
@@ -351,14 +351,14 @@ function pintarAuditoria(auditoria) {
 
   const estadoBadge = (clave) => referenciada(clave)
     ? `<span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#14532d;color:#86efac;white-space:nowrap;">en uso</span>`
-    : `<span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#7c2d12;color:#fdba74;white-space:nowrap;">hu⚠️rfano</span>`;
+    : `<span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#7c2d12;color:#fdba74;white-space:nowrap;">huérfano</span>`;
 
   const tarjetas = [
     tarjetaResumen("Objetos en R2", `${r.totalObjetos} 📁 ${formatearBytes(r.totalBytes)}`, "#e2e8f0"),
     tarjetaResumen("En uso por la biblioteca", `${r.enUsoCount} 📁 ${formatearBytes(r.enUsoBytes)}`, "#22c55e"),
-    tarjetaResumen("Hu⚠️rfanos borrables", `${r.huerfanosCount} ⚠️ ${formatearBytes(r.huerfanosBytes)}`, r.huerfanosCount ? "#f97316" : "#94a3b8"),
-    tarjetaResumen("Recientes (excluidos)", `${r.recientesCount} � ${formatearBytes(r.recientesBytes)}`, "#94a3b8"),
-    tarjetaResumen("Claves antiguas en raáz", `${r.legadosCount} � ${formatearBytes(r.legadosBytes)}`, r.legadosCount ? "#fbbf24" : "#94a3b8"),
+    tarjetaResumen("Huérfanos borrables", `${r.huerfanosCount} ${formatearBytes(r.huerfanosBytes)}`, r.huerfanosCount ? "#f97316" : "#94a3b8"),
+    tarjetaResumen("Recientes (excluidos)", `${r.recientesCount} ${formatearBytes(r.recientesBytes)}`, "#94a3b8"),
+    tarjetaResumen("Claves antiguas en raáz", `${r.legadosCount} ${formatearBytes(r.legadosBytes)}`, r.legadosCount ? "#fbbf24" : "#94a3b8"),
     tarjetaResumen("Duplicados por contenido", `${r.duplicadosContenidoGrupos} grupo(s)`, r.duplicadosContenidoGrupos ? "#fbbf24" : "#94a3b8"),
     tarjetaResumen("Posibles duplicados por nombre", `${r.duplicadosNombreGrupos} grupo(s)`, r.duplicadosNombreGrupos ? "#fbbf24" : "#94a3b8"),
     tarjetaResumen("Filas con audio", `${r.filasConAudio}`, "#e2e8f0"),
@@ -377,7 +377,7 @@ function pintarAuditoria(auditoria) {
   );
 
   const htmlRecientes = auditoria.recientes.map((obj) =>
-    filaInformativa(obj.key, `${formatearBytes(obj.size)} � ${formatearFecha(obj.uploaded)} � excluido por ser reciente`, "")
+    filaInformativa(obj.key, `${formatearBytes(obj.size)} ${formatearFecha(obj.uploaded)} excluido por ser reciente`, "")
   );
 
   // Para duplicados: qu registros de la biblioteca referencian cada copia,
@@ -388,7 +388,7 @@ function pintarAuditoria(auditoria) {
   };
   const etiquetaUso = (obj) => referenciada(obj.key)
     ? `en uso → ${registrosQueReferencian(obj.key) || "?"}`
-    : "hu⚠️rfano (borrable)";
+    : "huérfano (borrable)";
 
   const htmlDuplicadosContenido = auditoria.duplicadosContenido.map((grupo) => {
     const detalle = grupo
@@ -412,11 +412,11 @@ function pintarAuditoria(auditoria) {
 
   const htmlLegadosEnUso = auditoria.legados
     .filter((obj) => referenciada(obj.key))
-    .map((obj) => filaInformativa(obj.key, `${formatearBytes(obj.size)} � ${formatearFecha(obj.uploaded)} � formato antiguo (raá, sin carpeta)`, estadoBadge(obj.key)));
+    .map((obj) => filaInformativa(obj.key, `${formatearBytes(obj.size)} ${formatearFecha(obj.uploaded)} formato antiguo (raá, sin carpeta)`, estadoBadge(obj.key)));
 
   const htmlFilasRotas = auditoria.filasSinObjeto.map(({ fila, faltantes }) =>
     filaInformativa(
-      `${fila?.name || "(sin nombre)"} ⚠️ ${fila?.type || "?"} ❌id ${fila?.id ?? "?"}`,
+      `${fila?.name || "(sin nombre)"} ${fila?.type || "?"} id ${fila?.id ?? "?"}`,
       `El registro apunta a un objeto que no existe en R2: ${faltantes.join(", ")}`,
       fila?.id != null
         ? `<button type="button" class="r2-broken-delete-btn btn-danger" data-fila-id="${escapeHTML(String(fila.id))}" title="Eliminar el registro de la biblioteca (el audio ya no existe; no se toca R2)" style="padding:4px 8px;white-space:nowrap;">❌ Registro</button>`
@@ -429,38 +429,38 @@ function pintarAuditoria(auditoria) {
       ${tarjetas}
     </div>
     ${seccionHTML(
-      `�� Hu⚠️rfanos borrables (${auditoria.huerfanos.length})`,
-      "Objetos en R2 que ning⚠️n registro de la biblioteca referencia. Se pueden borrar con seguridad.",
+      `Huérfanos borrables (${auditoria.huerfanos.length})`,
+      "Objetos en R2 que ningún registro de la biblioteca referencia. Se pueden borrar con seguridad.",
       htmlHuerfanos,
       auditoria.huerfanos.length
     )}
     ${seccionHTML(
-      `⚠️⏳Recientes sin registro (${auditoria.recientes.length})`,
-      `Objetos sin fila en la biblioteca subidos hace menos de ${Math.round(VENTANA_RECIENTE_MS / 60000)} minutos. Se excluyen para no borrar una subida en curso; vuelve a auditar m⚠️s tarde.`,
+      `Recientes sin registro (${auditoria.recientes.length})`,
+      `Objetos sin fila en la biblioteca subidos hace menos de ${Math.round(VENTANA_RECIENTE_MS / 60000)} minutos. Se excluyen para no borrar una subida en curso; vuelve a auditar más tarde.`,
       htmlRecientes,
       auditoria.recientes.length
     )}
     ${seccionHTML(
-      `♻️ Duplicados por contenido (${auditoria.duplicadosContenido.length} grupos)`,
-      "Claves distintas con el mismo ETag y tamaá (mismo archivo subido varias veces). Solo los hu⚠️rfanos se pueden borrar aqu⚠️; si ambos est✅ en uso, elimina el registro sobrante desde la lista de la biblioteca.",
+      `Duplicados por contenido (${auditoria.duplicadosContenido.length} grupos)`,
+      "Claves distintas con el mismo ETag y tamaá (mismo archivo subido varias veces). Solo los huérfanos se pueden borrar aquí; si ambos están en uso, elimina el registro sobrante desde la lista de la biblioteca.",
       htmlDuplicadosContenido,
       auditoria.duplicadosContenido.length
     )}
     ${seccionHTML(
-      `⏳️ Posibles duplicados por nombre (${auditoria.duplicadosNombre.length} grupos)`,
-      "Misma canci⚠️n/tipo subida m⏳ de una vez con distinto timestamp. Los hu⚠️rfanos aparecen tambi⚠️n arriba y se pueden borrar.",
+      `Posibles duplicados por nombre (${auditoria.duplicadosNombre.length} grupos)`,
+      "Misma canción/tipo subida más de una vez con distinto timestamp. Los huérfanos aparecen también arriba y se pueden borrar.",
       htmlDuplicadosNombre,
       auditoria.duplicadosNombre.length
     )}
     ${seccionHTML(
-      `⚠️� Claves antiguas en uso (${htmlLegadosEnUso.length})`,
-      "Objetos del esquema antiguo (ra⚠️z del bucket, sin carpeta de tipo). Funcionan, pero no los crea el Worker actual. El Worker actualizado permite borrarlos con el token.",
+      `Claves antiguas en uso (${htmlLegadosEnUso.length})`,
+      "Objetos del esquema antiguo (raíz del bucket, sin carpeta de tipo). Funcionan, pero no los crea el Worker actual. El Worker actualizado permite borrarlos con el token.",
       htmlLegadosEnUso,
       htmlLegadosEnUso.length
     )}
     ${seccionHTML(
-      `⚠️ Referencias rotas (${auditoria.filasSinObjeto.length})`,
-      "Filas de la biblioteca cuyo file_path/file_url apunta a un objeto que ya no existe en R2 (peso muerto en Supabase). Eliminalas con ❌ Registro —no se toca R2, el binario ya no existe— o re.sub❌el audio y volv⚠️ a guardar.",
+      `Referencias rotas (${auditoria.filasSinObjeto.length})`,
+      "Filas de la biblioteca cuyo file_path/file_url apunta a un objeto que ya no existe en R2 (peso muerto en Supabase). Eliminalas con ❌ Registro —no se toca R2, el binario ya no existe— o re.subió el audio y volvió a guardar.",
       htmlFilasRotas,
       auditoria.filasSinObjeto.length
     )}
@@ -474,14 +474,14 @@ function actualizarBotones() {
 
   if (auditBtn) {
     auditBtn.disabled = ocupado;
-    auditBtn.textContent = auditando ? "⏳Auditando…" : "⏳️ Auditar R2";
+    auditBtn.textContent = auditando ? "⏳ Auditando…" : "⏳️ Auditar R2";
   }
   if (deleteBtn) {
     const huerfanos = auditoriaActual?.huerfanos || [];
     deleteBtn.disabled = ocupado || huerfanos.length === 0;
     deleteBtn.textContent = huerfanos.length
-      ? `⚠️� Borrar hu⚠️rfanos (${huerfanos.length} ⚠️ ${formatearBytes(auditoriaActual.resumen.huerfanosBytes)})`
-      : "⚠️� Borrar hu⚠️rfanos";
+      ? `Borrar huérfanos (${huerfanos.length} ${formatearBytes(auditoriaActual.resumen.huerfanosBytes)})`
+      : "Borrar huérfanos";
   }
 }
 
@@ -489,13 +489,13 @@ async function ejecutarAuditoria() {
   if (auditando || borrando) return;
   auditando = true;
   actualizarBotones();
-  setEstado("⏳Auditando R2 y la biblioteca…", "info");
+  setEstado("⏳ Auditando R2 y la biblioteca…", "info");
   try {
     auditoriaActual = await auditarAlmacenamientoR2();
     pintarAuditoria(auditoriaActual);
     const r = auditoriaActual.resumen;
     setEstado(
-      `✅Auditor⚠️a lista: ${r.totalObjetos} objeto(s) en R2, ${r.huerfanosCount} hu⚠️rfano(s) (${formatearBytes(r.huerfanosBytes)}), ` +
+      `✅ Auditoría lista: ${r.totalObjetos} objeto(s) en R2, ${r.huerfanosCount} huérfano(s) (${formatearBytes(r.huerfanosBytes)}), ` +
       `${r.duplicadosContenidoGrupos} grupo(s) duplicados por contenido, ${r.filasSinObjetoCount} fila(s) sin objeto.`,
       r.huerfanosCount ? "warn" : "ok"
     );
@@ -532,9 +532,9 @@ async function borrarHuerfanos(claves) {
   const mapa = auditoriaActual.objetosPorClave || new Map();
   const bytes = aBorrar.reduce((total, clave) => total + (Number(mapa.get(clave)?.size) || 0), 0);
   const ok = await confirmDialog(
-    `�Borrar ${aBorrar.length} objeto(s) hu⚠️rfano(s) de R2 (${formatearBytes(bytes)})?\n\n` +
-    "Ninguno est⚠️ referenciado por la tabla library. Esta acci⚠️n no se puede deshacer.",
-    { okText: aBorrar.length === 1 ? "Borrar objeto" : "Borrar hu⚠️rfanos", cancelText: "Cancelar", danger: true }
+    `aBorrar ${aBorrar.length} objeto(s) huérfano(s) de R2 (${formatearBytes(bytes)})?\n\n` +
+    "Ninguno está referenciado por la tabla library. Esta acción no se puede deshacer.",
+    { okText: aBorrar.length === 1 ? "Borrar objeto" : "Borrar huérfanos", cancelText: "Cancelar", danger: true }
   );
   if (!ok) return;
 
@@ -548,7 +548,7 @@ async function borrarHuerfanos(claves) {
   try {
     for (let i = 0; i < aBorrar.length; i++) {
       const clave = aBorrar[i];
-      setEstado(`⏳Borrando ${i + 1}/${aBorrar.length}: ${clave}`, "info");
+      setEstado(`Borrando ${i + 1}/${aBorrar.length}: ${clave}`, "info");
       let res = false;
       let motivo = "respuesta sin detalle";
       try {
@@ -594,15 +594,15 @@ async function borrarHuerfanos(claves) {
       .slice(0, 3)
       .map((clave) => `${clave} → ${motivos.get(clave) || "sin detalle"}`)
       .join("  |  ");
-    const resto = fallidos.length > 3 ? `  (y ${fallidos.length - 3} m❌)` : "";
+    const resto = fallidos.length > 3 ? `  (y ${fallidos.length - 3} más)` : "";
     setEstado(
-      `⚠️ Se borraron ${eliminados}/${aBorrar.length}. Fallaron ${fallidos.length}: ${muestra}${resto}. ` +
+      `Se borraron ${eliminados}/${aBorrar.length}. Fallaron ${fallidos.length}: ${muestra}${resto}. ` +
       "Abre la consola (F12) para ver el detalle completo de cada intento.",
       "error"
     );
     toast(`No se pudo borrar ${fallidos.length} objeto(s). Revisa el mensaje de la tarjeta de mantenimiento.`, "error", 8000);
   } else {
-    setEstado(`✅Listo: ${eliminados} objeto(s) huúfano(s) borrado(s) de R2.`, "ok");
+    setEstado(`✅ Listo: ${eliminados} objeto(s) huúfano(s) borrado(s) de R2.`, "ok");
   }
 
   actualizarBotones();
@@ -619,7 +619,7 @@ async function borrarRegistroRoto(id) {
   const entrada = (auditoriaActual?.filasSinObjeto || []).find((e) => String(e.fila?.id) === String(id));
   const nombre = entrada?.fila?.name || `(id ${id})`;
   const ok = await confirmDialog(
-    `⚠️Eliminar el registro "${nombre}" de la biblioteca?\n\n` +
+    `Eliminar el registro "${nombre}" de la biblioteca?\n\n` +
     "Su archivo ya no existe en R2 (referencia rota): el registro es solo peso muerto en Supabase.",
     { okText: "Eliminar registro", cancelText: "Cancelar", danger: true }
   );
