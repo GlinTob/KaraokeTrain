@@ -15,7 +15,7 @@ export class AudioProcessorController {
       const data = event.data;
 
       if (!data || typeof data.id === "undefined") {
-        console.warn("Mensaje inv🔊lido recibido del audio worker:", data);
+        console.warn("Mensaje inválido recibido del audio worker:", data);
         return;
       }
 
@@ -23,7 +23,7 @@ export class AudioProcessorController {
       const request = this.pendingRequests.get(id);
 
       if (!request) {
-        console.warn(`No se encontr⚠️ request pendiente para id=${id}`);
+        console.warn(`No se encontró request pendiente para id=${id}`);
         return;
       }
 
@@ -38,7 +38,7 @@ export class AudioProcessorController {
 
     this.worker.onerror = (error) => {
       console.error("Audio Worker Error:", error);
-      this.rejectAllPending(new Error("El audio worker fall❌"));
+      this.rejectAllPending(new Error("El audio worker falló"));
       // El worker queda en estado roto: marcarlo terminado para que el
       // prximo getAudioController() cree uno sano en vez de colgarse.
       try { this.worker.terminate(); } catch (e) {}
@@ -73,7 +73,7 @@ export class AudioProcessorController {
   // El encodeWav de canciones largas tarda: 60 s de margen.
   async execute(command, data = {}, transferables = [], timeoutMs = 60000) {
     if (this.isTerminated) {
-      throw new Error("El audio controller fue terminado y no puede procesar m❌ comandos.");
+      throw new Error("El audio controller fue terminado y no puede procesar más comandos.");
     }
 
     return new Promise((resolve, reject) => {
@@ -126,14 +126,14 @@ export class AudioProcessorController {
    */
   async mixAudio(buffers, gains = null, options = {}) {
     if (!Array.isArray(buffers) || buffers.length === 0) {
-      throw new Error("mixAudio requiere un array no vac❌ de buffers.");
+      throw new Error("mixAudio requiere un array no vacío de buffers.");
     }
 
     const normalizedBuffers = buffers.map((b, index) => {
       try {
         return b instanceof Float32Array ? b : new Float32Array(b);
       } catch {
-        throw new Error(`Buffer inv❌ido en posici🎤n ${index} dentro de mixAudio.`);
+        throw new Error(`Buffer invváido en posición ${index} dentro de mixAudio.`);
       }
     });
 
@@ -157,7 +157,7 @@ export class AudioProcessorController {
   // karaoke pasa 1500 ms (el monitor se recupera rápido de un worker colgado);
   // el afinador conserva el default de 5000 ms.
   async detectPitch(buffer, sampleRate, timeoutMs = 5000) {
-    if (!buffer) throw new Error("detectPitch requiere un buffer v❌ido.");
+    if (!buffer) throw new Error("detectPitch requiere un buffer válido.");
     if (!sampleRate) throw new Error("detectPitch requiere sampleRate.");
 
     // FIX #16: si el controller fue terminado por otro mdulo (p.ej. karaoke
@@ -190,7 +190,7 @@ export class AudioProcessorController {
    */
   async encodeWavToBlob(audioBuffer) {
     if (!audioBuffer || !audioBuffer.numberOfChannels) {
-      throw new Error("encodeWavToBlob requiere un audioBuffer v❌ido.");
+      throw new Error("encodeWavToBlob requiere un audioBuffer válido.");
     }
 
     // Copiamos los canales para transferirlos al worker SIN detachar el
@@ -217,7 +217,7 @@ export class AudioProcessorController {
    *   ArrayBuffer de `buffer` se DETACHA en el hilo principal (length 0).
    */
   async applyGain(buffer, gain, options = {}) {
-    if (!buffer) throw new Error("applyGain requiere un buffer v❌ido.");
+    if (!buffer) throw new Error("applyGain requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
     const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
@@ -235,7 +235,7 @@ export class AudioProcessorController {
    *   DETACHADO en el hilo principal.
    */
   async applyLowPassFilter(buffer, cutoffFrequency, sampleRate, options = {}) {
-    if (!buffer) throw new Error("applyLowPassFilter requiere un buffer v❌ido.");
+    if (!buffer) throw new Error("applyLowPassFilter requiere un buffer válido.");
     if (!cutoffFrequency || !sampleRate) {
       throw new Error("applyLowPassFilter requiere cutoffFrequency y sampleRate.");
     }
@@ -259,7 +259,7 @@ export class AudioProcessorController {
    *   DETACHADO en el hilo principal.
    */
   async detectSilence(buffer, threshold = 0.01, options = {}) {
-    if (!buffer) throw new Error("detectSilence requiere un buffer v❌ido.");
+    if (!buffer) throw new Error("detectSilence requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
     const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
@@ -278,7 +278,7 @@ export class AudioProcessorController {
    *   DETACHADO en el hilo principal.
    */
   async normalizeAudio(buffer, targetLevel = 0.9, options = {}) {
-    if (!buffer) throw new Error("normalizeAudio requiere un buffer v❌ido.");
+    if (!buffer) throw new Error("normalizeAudio requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
     const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
@@ -298,7 +298,7 @@ export class AudioProcessorController {
    *   DETACHADO en el hilo principal.
    */
   async processInChunks(buffer, chunkSize = 4096, options = {}) {
-    if (!buffer) throw new Error("processInChunks requiere un buffer v❌ido.");
+    if (!buffer) throw new Error("processInChunks requiere un buffer válido.");
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
     const transferables = options && options.transfer ? [floatBuffer.buffer] : [];
@@ -308,7 +308,7 @@ export class AudioProcessorController {
     }, transferables);
 
     if (!Array.isArray(chunks)) {
-      throw new Error("Respuesta inv❌ida del worker en processInChunks.");
+      throw new Error("Respuesta invalida del worker en processInChunks.");
     }
 
     // El worker ya devuelve Float32Array independientes (los clona), no hace falta copiar.
@@ -343,7 +343,7 @@ class AudioControllerRouter {
 
   _channel(name) {
     if (this.isTerminated) {
-      throw new Error("El audio controller fue terminado y no puede procesar m❌ comandos.");
+      throw new Error("El audio controller fue terminado y no puede procesar más comandos.");
     }
     let channel = name === "realtime" ? this._realtime : this._offline;
     // Si un worker murií(onerror o timeout), se recrea solo el canal afectado.
@@ -429,7 +429,7 @@ export function destroyAudioController() {
 
 export function interleave(inputL, inputR) {
   if (!inputL || !inputR) {
-    throw new Error("interleave requiere dos buffers v❌idos.");
+    throw new Error("interleave requiere dos buffers válidos.");
   }
 
   const minLength = Math.min(inputL.length, inputR.length);
