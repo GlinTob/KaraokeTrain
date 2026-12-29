@@ -330,7 +330,7 @@ class AudioProcessor {
    */
   encodeWav(channels, sampleRate, numberOfChannels = (channels && channels.length) || 1) {
     if (!channels || !channels.length || !sampleRate || sampleRate <= 0) {
-      throw new Error("encodeWav requiere channels y sampleRate v❌idos.");
+      throw new Error("encodeWav requiere channels y sampleRate válidos.");
     }
 
     const requestedChannels = Math.max(1, numberOfChannels | 0);
@@ -340,7 +340,7 @@ class AudioProcessor {
     for (let c = 0; c < channels.length; c++) {
       const ch = channels[c];
       if (!(ch instanceof Float32Array) || ch.length === 0 || ch.byteLength === 0) {
-        throw new Error(`encodeWav: canal ${c} vac❌ o detached.`);
+        throw new Error(`encodeWav: canal ${c} vacío o detached.`);
       }
     }
     const numSamples = channels[0].length;
