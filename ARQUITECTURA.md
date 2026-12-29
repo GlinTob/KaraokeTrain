@@ -38,7 +38,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports de scripts:**
 - `env-config.js?v=1` — configuración runtime (clásico, sincrónico en `<head>`; los módulos son diferidos, así que siempre corre antes).
-- `cloudflare-storage.js?v=6` — cliente de almacenamiento Cloudflare (módulo).
+- `cloudflare-storage.js?v=7` — cliente de almacenamiento Cloudflare (módulo).
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
 - `modules/worklets.js?v=7` — cargador centralizado de AudioWorklet (módulo).
@@ -89,7 +89,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`, `confirmDialog`)
-- `modules/biblioteca.js?v=11` (funciones de Supabase)
+- `modules/biblioteca.js?v=12` (funciones de Supabase)
 - `modules/afinador.js?v=3` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=4` (`getAudioController`)
 - `modules/karaoke.js?v=41` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
@@ -163,7 +163,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`)
-- `modules/biblioteca.js?v=11` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
+- `modules/biblioteca.js?v=12` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
 - `modules/audio-controller.js?v=4` (`getAudioController`)
 - `modules/worklets.js?v=7` (`loadVocalGateProcessor`, `createVocalGateNode`)
 - `modules/config.js?v=18` (`getSelectedMicId`, `getPentagramTolerance`)
@@ -231,7 +231,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `invalidateLibraryCache()` | Invalida todos los cachés, incrementa `libraryFetchSeq`/`libraryListFetchSeq`, dispara evento `window.dispatchEvent(new Event("libraryChanged"))`. |
 | `initBiblioteca()` | Enlaza inputs de subida, buscador con debounce (250 ms), botones de acciones y carga bajo demanda `mantenimiento-r2.js` (`initR2Maintenance`). |
 | `initSupabase()` | Espera a que `window.supabase` esté disponible (máx. 4 s) y configura `db`. |
-| `getAllLibraryItemsFromSupabase()` | Tabla completa paginada en bloques de 500, con caché caliente. |
+| `getAllLibraryItemsFromSupabase()` | Tabla completa paginada en bloques de 500, con caché caliente. Rellena `lyrics` desde `transcription` en karaokes que no lo traigan (derivados de "Cambiar tono" antiguos), para que auditoría/conversor/respaldos que filtran por `lyrics` los vean. |
 | `getLibraryListItemsFromSupabase()` | Lista ligera para selectores y tarjetas, con caché y proyección. |
 | `getLibraryItemsByTypeFromSupabase(type)` | Ítems de un tipo (filtra "texto"/"letra"/"texto_plano"), usa caché si está disponible, paginado 500. |
 | `getLibraryItemsByIdFromSupabase(id)` | Detalle completo de un ítem (usa `maybeSingle` para evitar errores si fue borrado). |
@@ -300,11 +300,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ### 1.7 `modules/cambiar-tono.js` (732 líneas)
 
-**Propósito:** Modificador de frecuencia por semitonos (-12 a +12) para pistas y karaokes.
+**Propósito:** Modificador de frecuencia por semitonos (-5 a +5) para pistas y karaokes.
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
-- `modules/biblioteca.js?v=11` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
+- `modules/biblioteca.js?v=12` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
 - `modules/karaoke.js?v=41` (`loadKaraokeSong`)
 - `modules/worklets.js?v=7` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=4` (`getAudioController`)
@@ -317,13 +317,17 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | Función | Descripción |
 |---|---|
 | `initCambiarTono()` | Registra listeners con `safeAdd` para `pitchSemitones` (y selectores legacy `pitchUpSelect`/`pitchDownSelect`). Llama `onPitchSelectsChange()`. Idempotente (no usa `initUnaVez` en `script.js` porque `destroyCambiarTono` limpia handlers). |
-| `destroyCambiarTono()` | Incrementa `pitchRenderSession`, resetea `pitchStartPending`, `pitchAbortRequested=true`, **y resetea `pitchLoadPending`, `pitchOptionsPending`, `sendPending`** (Fase 4 C1). Llama `stopPitchShifted()`, cierra `pitchAudioContext`, nula todo el estado de audio, deshabilita botones Play/Save/Send. |
+| `destroyCambiarTono()` | Incrementa `pitchRenderSession`, resetea `pitchStartPending`, `pitchAbortRequested=true`, **y resetea `pitchLoadPending`, `pitchOptionsPending`, `sendPending`** (Fase 4 C1). Llama `stopPitchShifted()`, cierra `pitchAudioContext`, nula todo el estado de audio, deshabilita botones Play/Save/Send y llama `reiniciarSesionCambiarTono()` que borra la UI (selección, tono 0, estados por defecto, nombre vacío, botones deshabilitados). |
+| `reiniciarSesionCambiarTono()` | Aborta todo lo que esté en vuelo (carga, render offline, codificación, subida o envío al monitor) vía `pitchRenderSession++` y limpia la UI con `limpiarUiCambiarTono()`. Compartido por `destroyCambiarTono()` (cambio de pestaña) y `cancelarCambiarTono()`. |
+| `limpiarUiCambiarTono()` | Devuelve la UI a su estado inicial: selección vacía, tono en 0, estados con su texto por defecto, nombre de guardado vacío y botones Play/Save/Send deshabilitados. |
+| `cancelarCambiarTono()` | Botón "Cancelar": aborta cualquier operación en vuelo y borra los datos de la pestaña (igual que al cambiar de pestaña). Notifica con `toast`. |
 | `loadPitchKaraokeOptions()` | Llena `pitchKaraokeSelect` con karaokes de Supabase. Usa `pitchOptionsPending` como anti-carrera (B4). Captura `sesion = pitchRenderSession` y chequea antes de escribir en el DOM (Fase 4 C5). |
 | `loadSelectedPitchKaraoke()` | Descarga y decodifica audio del ítem seleccionado. Usa `sesion = pitchRenderSession` con chequeos tras cada `await` (FIX #8). Crea `AudioContext` solo si es necesario y verifica sesión inmediatamente después (Fase 4 C2). Precarga worklet con `loadPitchShifterProcessor`. |
 | `playPitchShifted()` | Reproducción en tiempo real con `AudioWorkletNode`. Usa `pitchStartPending` como anti-arranque doble, `pitchAbortRequested` para aborto por "Detener", y `sesion = pitchRenderSession` con chequeo tras crear contexto y tras `resume()` (Fase 4 C2). |
 | `stopPitchShifted()` | Detiene `pitchSourceNode`, desconecta nodos, suspende contexto, marca `pitchIsPlaying=false`. |
 | `audioBufferToWavBlob(buffer)` | Codificador local WAV PCM16 (máximo 2 canales, fallback si el worker falla). |
-| `savePitchShiftedToLibrary()` | Render offline (o bypass si |semitones| < 0.5), codifica WAV, sube a Cloudflare/Supabase, invalida caché de Biblioteca **después** del chequeo de sesión (Fase 4 C6), refresca librería y selectores. |
+| `savePitchShiftedToLibrary()` | Render offline (o bypass si |semitones| < 0.5), codifica WAV, **transpone las notas MIDI de la transcripción al nuevo tono con `trasponerNotasMidi()` (copia profunda: el karaoke original nunca se muta ni se reemplaza)**, sube a Cloudflare/Supabase como fila nueva **heredando `lyrics`, `tapModeStyle`, `isSincronizada` e `isReadyKaraoke` del original (copia completa, visible en "Convertir a palabra")**, invalida caché de Biblioteca **después** del chequeo de sesión (Fase 4 C6), refresca librería y selectores. |
+| `trasponerNotasMidi(transcripcion, semitones)` | Devuelve una copia de los segmentos con `midi` (segmento y palabras) desplazados `semitones` semitonos, acotados a 0-127. No muta la fuente. |
 | `sendPitchShiftedToKaraokeMonitor()` | Usa `pitchLastSavedId` para cargar la canción en el monitor karaoke vía `loadKaraokeSong()`, marca `track.dataset.loadedId` y `karaokeTrackSelect.value`. Usa `sendPending` como anti-reentrada (T4). |
 | `renderPitchShiftOffline(audioBuffer, semitones, onProgress)` | Render offline con `OfflineAudioContext`, compensa latencia del phase vocoder (2048 + 128 samples), reporta progreso mediante `suspend()`/`resume()` programados, recorta prefijo con `trimAudioBufferFront`. |
 | `trimAudioBufferFront(buffer, skip)` | Crea nuevo `AudioBuffer` recortando los primeros `skip` samples. |
@@ -366,7 +370,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Auditoría y limpieza de objetos huérfanos/duplicados en Cloudflare R2 desde la tarjeta "Mantenimiento de almacenamiento (R2)" de la pestaña Biblioteca (`#r2MaintenanceCard` en `index.html`).
 
-**Imports:** `./utils.js?v=2` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=11` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
+**Imports:** `./utils.js?v=2` (`$`, `toast`, `confirmDialog`, `safeAdd`) y `./biblioteca.js?v=12` (`getLibraryListItemsFromSupabase`, `invalidateLibraryCache`, `escapeHTML`).
 
 **Lógica:**
 - `auditarAlmacenamientoR2()`: invalida caché, lee la tabla `library` fresca (paginada) y todos los objetos de R2 vía `CloudflareStorage.listFilesFromCloudflare` (`/api/list` paginado, tope 100 páginas × 500). Compara claves de `file_path` y `file_url` (`/api/file/<clave>` decodificada).
@@ -570,7 +574,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `getCloudflareConfig()` | Resuelve `window.CLOUDFLARE_R2_BASE_URL` / `VITE_CLOUDFLARE_R2_BASE_URL`, valida HTTPS (excepto localhost). |
 | `getCloudflareUploadToken()` | Retorna token Bearer para `/api/upload`, `/api/delete` y `/api/list` (de `window.CLOUDFLARE_UPLOAD_TOKEN` o env Vite). |
 | `uploadFileToCloudflare(fileOrBlob, fileName, mimeType, tipo)` | Sube a R2 vía `POST /api/upload` con header `Authorization: Bearer <token>`, timeout 180 s con `AbortController`. Antepone `${tipo}_` al nombre; el Worker guarda la clave como `<tipo>/<timestamp>-<uuid>_<tipo>_<nombre>`. |
-| `saveLibraryItemToCloudflare({name, type, blob, transcription, metadata, textoPlano})` | Para texto: inserta en Supabase sin R2. Para audio: sube a R2, inserta en Supabase con `file_path`/`file_url`, compensa borrando R2 si falla el insert. Retorna `{ filePath, fileUrl, id }`. |
+| `saveLibraryItemToCloudflare({name, type, blob, transcription, metadata, textoPlano, lyrics, tapModeStyle, isSincronizada, isReadyKaraoke})` | Para texto: inserta en Supabase sin R2. Para audio: sube a R2, inserta en Supabase con `file_path`/`file_url` + los campos opcionales (`lyrics`, `tapModeStyle`, banderas) para que un karaoke derivado se guarde como copia completa del original, compensa borrando R2 si falla el insert. Retorna `{ filePath, fileUrl, id }`. |
 | `deleteFileFromCloudflare(filePath)` | Wrapper booleano de `deleteFileFromCloudflareDetailed` (`DELETE /api/delete/<path>` con token Bearer, timeout 15 s). El 404 ya NO se trata como éxito: el borrado de R2 vía Worker es idempotente (200 incluso si el objeto no existe), por lo que un 404 indica ruta/URL equivocada y se reporta como fallo. |
 | `deleteFileFromCloudflareDetailed(filePath)` | Igual que acima pero retorna `{ ok, status, error }` con el motivo exacto del fallo, para la tarjeta de mantenimiento de R2. |
 | `listFilesFromCloudflare({prefix, cursor, limit})` | `GET /api/list` con token Bearer (timeout 30 s), paginado; retorna `{ objects: [{key, size, uploaded, etag}], truncated, cursor }`. Si el Worker responde 404 explica que falta desplegar la versión con `/api/list`. |
@@ -693,7 +697,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 Todas las referencias locales a módulos llevan `?v=N`, con una única versión por archivo en todo el frontend. `scripts/bump-version.ps1` sube la versión también en imports pelados y en `AGENTS.md`/`ARQUITECTURA.md`; `node scripts/check-versions.cjs` verifica la coherencia (código y ambos documentos).
 
 - `style.css?v=14`
-- `cloudflare-storage.js?v=6`
+- `cloudflare-storage.js?v=7`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
 - `script.js?v=28`
@@ -704,10 +708,10 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/pitch-shifter-processor.js?v=13`
 - `modules/vocal-gate-processor.js?v=6`
 - `modules/config.js?v=18`
-- `modules/biblioteca.js?v=11`
+- `modules/biblioteca.js?v=12`
 - `modules/estudio.js?v=21`
 - `modules/afinador.js?v=3`
-- `modules/cambiar-tono.js?v=10`
+- `modules/cambiar-tono.js?v=13`
 - `modules/karaoke.js?v=41`
 - `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`

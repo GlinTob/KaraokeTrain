@@ -16,7 +16,7 @@
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)` y `src`/`href` en `index.html`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
 
 - `style.css?v=14`
-- `cloudflare-storage.js?v=6`
+- `cloudflare-storage.js?v=7`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
 - `script.js?v=28`
@@ -27,10 +27,10 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/pitch-shifter-processor.js?v=13`
 - `modules/vocal-gate-processor.js?v=6`
 - `modules/config.js?v=18`
-- `modules/biblioteca.js?v=11`
+- `modules/biblioteca.js?v=12`
 - `modules/estudio.js?v=21`
 - `modules/afinador.js?v=3`
-- `modules/cambiar-tono.js?v=10`
+- `modules/cambiar-tono.js?v=13`
 - `modules/karaoke.js?v=41`
 - `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
