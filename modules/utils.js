@@ -11,7 +11,7 @@ const _safeAddRegistrado = new WeakMap();
 export function safeAdd(id, event, handler) {
   const el = $(id);
   if (!el) {
-    console.warn(`⚠️ No se encontr⚠️ el elemento con ID: ${id} para registrar el evento [${event}]`);
+    console.warn(`⚠️ No se encontró el elemento con ID: ${id} para registrar el evento [${event}]`);
     return;
   }
   let porEvento = _safeAddRegistrado.get(el);
