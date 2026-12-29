@@ -2,20 +2,20 @@ import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=2";
 import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=11";
 
 /**
- * M⏳ULO MANTENIMIENTO R2 — Auditor⏳ y limpieza de objetos hu⚠️rfanos/duplicados.
+ * MULO MANTENIMIENTO R2 — Auditor y limpieza de objetos hurfanos/duplicados.
  *
- * Compara los objetos del bucket R2 (v⚠️a Worker /api/list) con las referencias
+ * Compara los objetos del bucket R2 (va Worker /api/list) con las referencias
  * de la tabla `library` (file_path / file_url). Un objeto sin ninguna fila que
- * lo referencie es hu⚠️rfano y se puede borrar desde la pesta⚠️a Biblioteca.
+ * lo referencie es hurfano y se puede borrar desde la pestaa Biblioteca.
  */
 
 // Un objeto recií subido puede estar entre el PUT en R2 y el INSERT en
-// Supabase (o en plena compensaci⚠️n). No se marca como hu⚠️rfano hasta pasado
+// Supabase (o en plena compensacin). No se marca como hurfano hasta pasado
 // este margen para no borrar una subida en curso.
 const VENTANA_RECIENTE_MS = 10 * 60 * 1000;
-// Tope de seguridad al paginar /api/list (500 objetos por p✅ina).
+// Tope de seguridad al paginar /api/list (500 objetos por pina).
 const MAX_PAGINAS_LISTA = 100;
-// M✅imo de filas pintadas por seccií (el resumen siempre cuenta todo).
+// Mimo de filas pintadas por seccií (el resumen siempre cuenta todo).
 const MAX_FILAS_PINTADAS = 200;
 
 let auditoriaActual = null;
@@ -87,7 +87,7 @@ export function esClaveLegada(key) {
 }
 
 /**
- * Nombre l⚠️gico de un objeto para detectar re-subidas de la misma canci⚠️n:
+ * Nombre lgico de un objeto para detectar re-subidas de la misma cancin:
  * quita carpeta, timestamp, uuid y prefijo de tipo, y normaliza el resto.
  *   "voz/1796119457025-<uuid>_voz_Te necesito - Amaral.mp3"
  *   "1796119457025_voz_Te necesito - Amaral.mp3"
@@ -105,7 +105,7 @@ export function nombreLogicoDeClave(key) {
   }
   // Esquema actual del Worker: "<timestamp>-<uuid>_<tipo>_<nombre>"
   base = base.replace(/^\d{10,16}-[0-9a-fA-F-]{8,}_/, "");
-  // Esquema legado (ra⚠️z): "<timestamp>_<tipo>_<nombre>"
+  // Esquema legado (raz): "<timestamp>_<tipo>_<nombre>"
   base = base.replace(/^\d{10,16}_/, "");
   const mTipo = /^(audio|voz|pista|karaoke|grabacion)_/i.exec(base);
   const tipo = mTipo ? mTipo[1].toLowerCase() : carpeta;
@@ -150,13 +150,13 @@ async function listarTodosLosObjetosR2() {
 }
 
 /**
- * Lee la biblioteca (fresca, sin cach📁) y el bucket R2, y devuelve el reporte
+ * Lee la biblioteca (fresca, sin cach) y el bucket R2, y devuelve el reporte
  * de uso, huúfanos, duplicados y referencias rotas. Lanza si falla cualquiera
  * de las dos lecturas (nunca se calculan huúfanos con datos incompletos).
  */
 export async function auditarAlmacenamientoR2() {
-  // Forzar lectura fresca de Supabase: una cach⏳vieja podr⚠️a no conocer una
-  // fila reci⚠️n creada en otra pesta🔊a y marcar su audio como hu⚠️rfano.
+  // Forzar lectura fresca de Supabase: una cachvieja podra no conocer una
+  // fila recin creada en otra pestaa y marcar su audio como hurfano.
   invalidateLibraryCache();
   const filas = await getLibraryListItemsFromSupabase();
   const objetos = await listarTodosLosObjetosR2();
@@ -205,7 +205,7 @@ export async function auditarAlmacenamientoR2() {
     else huerfanos.push(item);
   }
 
-  // Duplicados por contenido: mismo ETag y mismo tama⚠️o en claves distintas.
+  // Duplicados por contenido: mismo ETag y mismo tamao en claves distintas.
   const porContenido = new Map();
   for (const obj of objetosPorClave.values()) {
     const etag = typeof obj.etag === "string" ? obj.etag.replace(/"/g, "").trim() : "";
@@ -216,7 +216,7 @@ export async function auditarAlmacenamientoR2() {
   }
   const duplicadosContenido = [...porContenido.values()].filter((grupo) => grupo.length > 1);
 
-  // Posibles duplicados por nombre l⚠️gico (misma canci⚠️n/tipo re-subida).
+  // Posibles duplicados por nombre lgico (misma cancin/tipo re-subida).
   const porNombre = new Map();
   for (const obj of objetosPorClave.values()) {
     const grupo = nombreLogicoDeClave(obj.key);
@@ -265,7 +265,7 @@ export async function auditarAlmacenamientoR2() {
 }
 
 // ============================================
-// ⚠️�️ INTERFAZ (pesta📁a Biblioteca)
+// � INTERFAZ (pestaa Biblioteca)
 // ============================================
 
 function setEstado(texto, tipo = "info") {
@@ -380,8 +380,8 @@ function pintarAuditoria(auditoria) {
     filaInformativa(obj.key, `${formatearBytes(obj.size)} � ${formatearFecha(obj.uploaded)} � excluido por ser reciente`, "")
   );
 
-  // Para duplicados: qu📁 registros de la biblioteca referencian cada copia,
-  // as📁 el usuario sabe cuú sobra y puede borrarlo desde "Archivos guardados".
+  // Para duplicados: qu registros de la biblioteca referencian cada copia,
+  // as el usuario sabe cuú sobra y puede borrarlo desde "Archivos guardados".
   const registrosQueReferencian = (clave) => {
     const filas = auditoria.referencias.get(clave) || [];
     return filas.map((f) => `"${f?.name || "s/n"}" #${f?.id ?? "?"}`).join(", ");
@@ -521,7 +521,7 @@ async function borrarHuerfanos(claves) {
   const lista = [...new Set(claves || [])].filter(Boolean);
   if (!lista.length) return;
 
-  // Solo se borran claves que la ✅tima auditor⏳ marc� como huérfanas.
+  // Solo se borran claves que la tima auditor marc� como huérfanas.
   const huerfanosValidos = new Set((auditoriaActual?.huerfanos || []).map((obj) => obj.key));
   const aBorrar = lista.filter((clave) => huerfanosValidos.has(clave));
   if (!aBorrar.length) {
@@ -578,13 +578,13 @@ async function borrarHuerfanos(claves) {
     toast(`Se borraron ${eliminados} objeto(s) de R2.`, fallidos.length ? "warn" : "ok");
   }
 
-  // Refrescar la auditor❌ para que la lista y el bot✅ reflejen lo que queda.
+  // Refrescar la auditor para que la lista y el bot reflejen lo que queda.
   try {
     auditoriaActual = await auditarAlmacenamientoR2();
     pintarAuditoria(auditoriaActual);
   } catch (error) {
     console.warn("No se pudo re-auditar tras borrar:", error);
-    // Sin re-auditor❌ fiable: ocultar hu⚠️rfanos para no reintentar con datos viejos.
+    // Sin re-auditor fiable: ocultar hurfanos para no reintentar con datos viejos.
     auditoriaActual = null;
     pintarAuditoria(null);
   }
@@ -610,7 +610,7 @@ async function borrarHuerfanos(claves) {
 
 /**
  * Elimina de Supabase un registro con referencia rota (su objeto R2 ya no
- * existe). No se toca R2: el binario desapareci⚠️. Reutiliza
+ * existe). No se toca R2: el binario desapareci. Reutiliza
  * deleteLibraryItemsFromSupabase, que ya conserva audios compartidos entre
  * filas y maneja textos planos.
  */
@@ -637,7 +637,7 @@ async function borrarRegistroRoto(id) {
     borrando = false;
   }
 
-  // Refrescar la auditor❌ para que la seccií refleje la realidad.
+  // Refrescar la auditor para que la seccií refleje la realidad.
   try {
     auditoriaActual = await auditarAlmacenamientoR2();
     pintarAuditoria(auditoriaActual);
@@ -654,7 +654,7 @@ async function borrarRegistroRoto(id) {
 export function initR2Maintenance() {
   const details = $("r2MaintenanceDetails");
   const results = $("r2MaintenanceResults");
-  if (!details || !$("r2AuditBtn")) return; // HTML no presente (versi⚠️n vieja)
+  if (!details || !$("r2AuditBtn")) return; // HTML no presente (versin vieja)
   if (details.dataset.r2Bound === "1") return;
   details.dataset.r2Bound = "1";
 
