@@ -234,6 +234,23 @@ export async function initSupabase() {
 } 
 
 /**
+ * Convierte un campo `lyrics`/`transcription` (array o JSON string) en un
+ * array. Devuelve [] si no hay contenido utilizable.
+ */
+function comoArrayLetras(valor) {
+  if (Array.isArray(valor)) return valor;
+  if (typeof valor === "string" && valor.trim()) {
+    try {
+      const parsed = JSON.parse(valor);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+  return [];
+}
+
+/**
  * Tabla COMPLETA (incluye lyrics, transcription y textoPlano). Reservada para
  * reprocesar, backups, auditoría y operaciones que necesitan el contenido.
  * Para listar o llenar selectores usar getLibraryListItemsFromSupabase().
@@ -280,6 +297,19 @@ export async function getAllLibraryItemsFromSupabase() {
         if (!data || data.length < PAGE) break;
         desde += PAGE;
       }
+      // Los karaokes derivados de "Cambiar tono" guardados antes de que el
+      // guardado escribiera `lyrics` solo traían `transcription`. La
+      // auditoría, el conversor "Convertir a palabra", los respaldos y el
+      // reproceso filtran por `lyrics`, así que esos ítems no aparecían.
+      // Se aplica aquí el mismo criterio de respaldo que loadKaraokeSong
+      // (lyrics → transcription). Solo se copian las filas que necesitan el
+      // relleno: el resto conserva su identidad en la caché.
+      todos = (todos || []).map((it) => {
+        if (!it || it.type !== "karaoke") return it;
+        if (comoArrayLetras(it.lyrics).length) return it;
+        const alternativa = comoArrayLetras(it.transcription);
+        return alternativa.length ? { ...it, lyrics: alternativa } : it;
+      });
       // Solo la última peticiín escribe el cache: una respuesta vieja que
       // llegue tarde tras invalidar no debe pisar datos más recientes.
       if (fetchSeq === libraryFetchSeq) {

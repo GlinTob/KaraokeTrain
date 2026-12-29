@@ -8,7 +8,7 @@ import {
   insertLibraryItemInSupabase,
   renderLibrary,
   escapeHTML
-} from './biblioteca.js?v=11';
+} from './biblioteca.js?v=12';
 import { noteToFrequency, frequencyToMidi, midiToNoteName, frequencyToNoteName } from "./afinador.js?v=3";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín del navegador (no se destruye en

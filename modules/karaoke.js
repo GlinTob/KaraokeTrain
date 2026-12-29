@@ -1,5 +1,5 @@
 import { $, toast, safeAdd } from "./utils.js?v=2";
-import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=11";
+import { getLibraryItemsByIdFromSupabase, getLibraryItemsByTypeFromSupabase, saveToLibrary } from "./biblioteca.js?v=12";
 // FIX #17: removido `destroyAudioController` del import. Se mantiene el
 // singleton vivo durante toda la sesiín (no se destruye en flujos normales)
 // para evitar romper las promesas en vuelo de otros consumidores (afinador).

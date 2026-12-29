@@ -14,7 +14,7 @@
 //   "DOMException: This name has already been used..."
 //
 // Además, las llamadas concurrentes a `addModule` desde dos módulos distintos
-// (p.ej. `cambiar-tono.js?v=10` y dependencias al navegar entre pestañas)
+// (p.ej. `cambiar-tono.js?v=12` y dependencias al navegar entre pestañas)
 // generaban una race condition: ambos esperan su propio `addModule`
 // y durante una fraccií de segundo los registros estén en vuelo.
 //

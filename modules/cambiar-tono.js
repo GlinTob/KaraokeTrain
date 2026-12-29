@@ -1,5 +1,5 @@
 import { $, toast, safeAdd } from "./utils.js?v=2";
-import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=11";
+import { getLibraryItemsByTypeFromSupabase, getLibraryItemsByIdFromSupabase, renderLibrary, invalidateLibraryCache } from "./biblioteca.js?v=12";
 import { loadKaraokeSong, loadTrackOptionsInKaraoke } from "./karaoke.js?v=41";
 import { loadPitchShifterProcessor } from "./worklets.js?v=7";
 import { getAudioController } from "./audio-controller.js?v=4";
@@ -85,16 +85,17 @@ let pitchLastSavedId = null;
 let pitchRenderSession = 0;
 
 function getNetSemitones() {
-  // Control �nico -12�+12. Se mantiene lectura de los selectores viejos por
-  // compatibilidad (si existieran, se suman como antes).
+  // Control único -5 a +5. Se mantiene lectura de los selectores viejos por
+  // compatibilidad (si existieran, se suman como antes y se acotan al rango).
+  const LIMITE = 5;
   const single = $("pitchSemitones");
   if (single) {
     const v = parseInt(single.value || "0", 10);
-    return Number.isFinite(v) ? Math.max(-12, Math.min(12, v)) : 0;
+    return Number.isFinite(v) ? Math.max(-LIMITE, Math.min(LIMITE, v)) : 0;
   }
   const up = parseInt(($("pitchUpSelect")?.value) || "0", 10);
   const down = parseInt(($("pitchDownSelect")?.value) || "0", 10);
-  return up - down;
+  return Math.max(-LIMITE, Math.min(LIMITE, up - down));
 }
 
 function getPitchRatio() {
@@ -496,6 +497,34 @@ export function audioBufferToWavBlob(buffer) {
   return new Blob([ab], { type: "audio/wav" });
 }
 
+/**
+ * Devuelve una COPIA de la transcripción con todas las notas MIDI trasladadas
+ * `semitones` semitonos (para que las notas del karaoke derivado coincidan con
+ * el audio ya transpuesto).
+ *
+ * - Nunca muta el array original: el karaoke de origen queda intacto.
+ * - Los `midi` no numéricos (null) se conservan tal cual.
+ * - El resultado se acota al rango MIDI válido (0-127).
+ */
+function trasponerNotasMidi(transcripcion, semitones) {
+  if (!Array.isArray(transcripcion) || !transcripcion.length) return [];
+  const shift = Number.isFinite(semitones) ? semitones : 0;
+  const acotar = (m) => Math.max(0, Math.min(127, m + shift));
+
+  return transcripcion.map((seg) => {
+    if (!seg || typeof seg !== "object") return seg;
+    const nuevo = { ...seg };
+    if (Number.isFinite(seg.midi)) nuevo.midi = acotar(seg.midi);
+    if (Array.isArray(seg.words)) {
+      nuevo.words = seg.words.map((w) => {
+        if (!w || typeof w !== "object") return w;
+        return Number.isFinite(w.midi) ? { ...w, midi: acotar(w.midi) } : { ...w };
+      });
+    }
+    return nuevo;
+  });
+}
+
 export async function savePitchShiftedToLibrary() {
   if (!pitchAudioBuffer) {
     toast("Primero carga un archivo karaoke desde Biblioteca.", "warn");
@@ -566,11 +595,29 @@ export async function savePitchShiftedToLibrary() {
       ? nameInput.value.trim()
       : `${baseName} (${signo}${semitones} semitonos)`;
 
+    // Notas al nuevo tono: se guarda una COPIA transpuesta de la transcripción
+    // (el karaoke original queda intacto en la biblioteca y en memoria; el
+    // nuevo registro es una fila aparte, no un reemplazo). El orden de las
+    // fuentes replica el de loadKaraokeSong: primero `lyrics`, luego
+    // `transcription`.
+    const fuenteNotas = (Array.isArray(pitchSelectedItem?.lyrics) && pitchSelectedItem.lyrics.length)
+      ? pitchSelectedItem.lyrics
+      : (Array.isArray(pitchSelectedItem?.transcription) ? pitchSelectedItem.transcription : []);
+    const transcriptionTranspuesta = trasponerNotasMidi(fuenteNotas, semitones);
+
     const resultadoSubida = await window.CloudflareStorage.saveLibraryItemToCloudflare({
       name: finalName,
       type: "karaoke",
       blob: wavBlob,
-      transcription: pitchSelectedItem?.transcription || [],
+      // Copia COMPLETA del original: además de las notas transpuestas, el
+      // karaoke derivado hereda lyrics, tapModeStyle y las banderas de
+      // sincronización para que sea tratado "como los demás" (aparezca en
+      // "Convertir a palabra", auditoría, respaldos, etc.).
+      lyrics: transcriptionTranspuesta,
+      transcription: transcriptionTranspuesta,
+      tapModeStyle: pitchSelectedItem?.tapModeStyle || null,
+      isSincronizada: pitchSelectedItem?.isSincronizada === true,
+      isReadyKaraoke: pitchSelectedItem?.isReadyKaraoke === true,
       metadata: {
         ...(pitchSelectedItem?.metadata || {}),
         pitchShiftedSemitones: semitones,
