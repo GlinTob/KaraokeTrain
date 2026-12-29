@@ -95,7 +95,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
   ])
     .then(() => {
       if (timeoutId) clearTimeout(timeoutId);
-      console.log(`✅[worklets] ${processorName} registrado.`);
+      console.log(`✅ [worklets] ${processorName} registrado.`);
     })
     .catch((err) => {
       if (timeoutId) clearTimeout(timeoutId);
@@ -105,7 +105,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
       const dup = err && /already *(been *)?used|already registered/i.test(err.message || "");
       if (!dup) perContextCache.delete(url);
       else console.log(`ℹ️ [worklets] ${processorName} ya estaba registrado; se reutiliza.`);
-      console.warn(`❌[worklets] Error cargando ${processorName}:`, err);
+      console.warn(`❌ [worklets] Error cargando ${processorName}:`, err);
       if (dup) return;
       throw err;
     });
