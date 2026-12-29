@@ -1,5 +1,5 @@
 // modules/audio-controller.js
-// PROCESADOR AC⏳TICO COMPARTIDO Y ENCODER WAV PCM
+// PROCESADOR ACTICO COMPARTIDO Y ENCODER WAV PCM
 
 export class AudioProcessorController {
   constructor(workerPath = new URL("./audio-processor-worker.js?v=4", import.meta.url)) {
@@ -7,7 +7,7 @@ export class AudioProcessorController {
     this.requestId = 0;
     this.isTerminated = false;
 
-    // Cambio cr⚠️tico: Worker cl�sico (sin { type: "module" }) para compatibilidad total
+    // Cambio crtico: Worker cl�sico (sin { type: "module" }) para compatibilidad total
     // (Firefox, Safari, WebViews, Electron antiguos, etc.)
     this.worker = new Worker(workerPath);
 
@@ -40,7 +40,7 @@ export class AudioProcessorController {
       console.error("Audio Worker Error:", error);
       this.rejectAllPending(new Error("El audio worker fall❌"));
       // El worker queda en estado roto: marcarlo terminado para que el
-      // pr⚠️ximo getAudioController() cree uno sano en vez de colgarse.
+      // prximo getAudioController() cree uno sano en vez de colgarse.
       try { this.worker.terminate(); } catch (e) {}
       this.isTerminated = true;
     };
@@ -82,14 +82,14 @@ export class AudioProcessorController {
         if (this.pendingRequests.has(id)) {
           this.pendingRequests.delete(id);
           // Dos timeouts seguidos = worker roto: terminarlo para que el
-          // pr⚠️ximo getAudioController() cree uno sano.
+          // prximo getAudioController() cree uno sano.
           this._timeoutStrikes = (this._timeoutStrikes || 0) + 1;
           if (this._timeoutStrikes >= 2 && !this.isTerminated) {
             this._timeoutStrikes = 0;
             try { this.worker.terminate(); } catch (e) {}
             this.isTerminated = true;
             // FIX: al dar por muerto al worker hay que rechazar YA el resto de
-            // peticiones pendientes; si no, cada una esperar⚠️a su propio
+            // peticiones pendientes; si no, cada una esperara su propio
             // timeout de 60 s con el worker ya inexistente (UI congelada).
             this.rejectAllPending(new Error("El audio worker fue terminado por timeout."));
           }
@@ -101,8 +101,8 @@ export class AudioProcessorController {
       this.pendingRequests.set(id, { resolve: wrappedResolve, reject: wrappedReject });
 
       // FIX #16: si el worker se destruye mientras la promesa está pendiente,
-      // onmessage ya habr❌llamado reject con "Audio worker terminado".
-      // Pero si postMessage falla s❌cronamente (p.ej. worker.terminate()
+      // onmessage ya habrllamado reject con "Audio worker terminado".
+      // Pero si postMessage falla scronamente (p.ej. worker.terminate()
       // justo antes), capturamos ese caso.
       try {
         this.worker.postMessage({ command, data, id }, transferables);
@@ -160,9 +160,9 @@ export class AudioProcessorController {
     if (!buffer) throw new Error("detectPitch requiere un buffer v❌ido.");
     if (!sampleRate) throw new Error("detectPitch requiere sampleRate.");
 
-    // FIX #16: si el controller fue terminado por otro m🎤dulo (p.ej. karaoke
-    // al detener grabaci🎤n), el singleton se recrea autom�ticamente v🔊a
-    // getAudioController(). Aqu🔊 solo verificamos que esta instancia siga
+    // FIX #16: si el controller fue terminado por otro mdulo (p.ej. karaoke
+    // al detener grabacin), el singleton se recrea autom�ticamente va
+    // getAudioController(). Aqu solo verificamos que esta instancia siga
     // viva antes de enviar el mensaje.
     if (this.isTerminated) {
       throw new Error("Audio controller terminado. Solicita uno nuevo con getAudioController().");
@@ -170,7 +170,7 @@ export class AudioProcessorController {
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
 
-    // Sin transferencia zero-copy a prop🎤sito: transferir DETACHA el buffer y
+    // Sin transferencia zero-copy a propsito: transferir DETACHA el buffer y
     // los llamadores (karaoke) reutilizan el suyo entre frames. Clonar 8 KB
     // por llamada es despreciable frente al costo de la autocorrelaciín.
     // O3: tope de 5 s. Este comando corre en el bucle de pitch (afinador y
@@ -329,13 +329,13 @@ export class AudioProcessorController {
 // El canal de tiempo real (detectPitch) y el canal offline (mezcla, WAV,
 // filtros, procesamiento por lotes) usan workers distintos para que una
 // tarea pesada no bloquee ni haga timeout al bucle de pitch.
-// La API p⚠️blica (getAudioController) no cambia.
+// La API pblica (getAudioController) no cambia.
 // ====================================================================
 const REALTIME_COMMANDS = new Set(["detectPitch"]);
 
 class AudioControllerRouter {
   constructor() {
-    // Creaci🔊n perezosa: cada canal se instancia en su primer uso.
+    // Creacin perezosa: cada canal se instancia en su primer uso.
     this._realtime = null;
     this._offline = null;
     this.isTerminated = false;
