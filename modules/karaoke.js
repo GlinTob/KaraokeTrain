@@ -159,8 +159,8 @@ export function toggleKaraokeDuoSplitMode() {
   const btn = $("karaokeDuoSplitToggleBtn");
   if (btn) {
     btn.textContent = karaokeDuoSplitMode
-      ? "🎤🎤 Modo D�o Split: ON (activo)"
-      : "👩🎤🧔 Modo D�o Split: Inactivo. Haz click aquú para activarlo.";
+      ? "🎤🎤 Modo Dúo Split: ON (activo)"
+      : "👩🎤🧔 Modo Dúo Split: Inactivo. Haz click aquú para activarlo.";
     btn.style.background = karaokeDuoSplitMode ? "#22c55e" : "#3b82f6";
   }
   const hint = $("karaokeDuoSplitHint");
@@ -170,7 +170,7 @@ export function toggleKaraokeDuoSplitMode() {
 
   drawKaraokeMonitor(0, -1, -1);
 
-  console.log("🎤 Modo D�o Split:", karaokeDuoSplitMode ? "ON" : "OFF");
+  console.log("🎤 Modo Dúo Split:", karaokeDuoSplitMode ? "ON" : "OFF");
 }
 
 function obtenerPaleta(hue = 0) {
@@ -1130,7 +1130,7 @@ function accumulateScore(quien, time, freq, tolCents) {
   // O-V-3: cachear texto del segmento al crear el slot para evitar lecturas repetidas
   let slot = scoreData[quien][hit.idx];
   if (!slot) {
-    const textoLinea = textSegments[hit.idx]?.text || `L�nea ${hit.idx + 1}`;
+    const textoLinea = textSegments[hit.idx]?.text || `Línea ${hit.idx + 1}`;
     slot = scoreData[quien][hit.idx] = { total: 0, ok: 0, text: textoLinea };
   }
   slot.total++;
@@ -1215,9 +1215,9 @@ function renderScoreboard() {
     if (!s) return "";
     // M-V-3/M-V-5: muestra palabras evaluadas cuando hay datos por palabra y
     // protege el acceso a best/worst (pueden ser null si no hubo l�neas válidas).
-    const unidad = s.words > 0 ? `${s.words} palabras` : `${s.n} l�neas`;
+    const unidad = s.words > 0 ? `${s.words} palabras` : `${s.n} líneas`;
     const detalleLineas = (s.best && s.worst)
-      ? `<br><small>✓ Mejor: ${escHtml(s.best.txt)} (${s.best.p}%) � ⚠️ A pulir: ${escHtml(s.worst.txt)} (${s.worst.p}%)</small>`
+      ? `<br><small>✓ Mejor: ${escHtml(s.best.txt)} (${s.best.p}%) ⚠️ A pulir: ${escHtml(s.worst.txt)} (${s.worst.p}%)</small>`
       : "";
     return `<div style="margin-top:8px;"><b>${tag}: ${s.pct}/100 ${starStr(s.pct)}</b> <span style="color:var(--text-muted);">(${unidad}, ${s.frames} frames evaluados)</span>${detalleLineas}</div>`;
   };
@@ -1232,7 +1232,7 @@ function renderScoreboard() {
     }
   }
   if (s1 && !s2) return `Puntaje: ${s1.pct}/100 ${starStr(s1.pct)}`;
-  if (s1 && s2) return `P1: ${s1.pct} � P2: ${s2.pct}`;
+  if (s1 && s2) return `P1: ${s1.pct}  P2: ${s2.pct}`;
   return "";
 }
 
@@ -1378,7 +1378,7 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
       g1 *= master;
       g2 *= master;
     } else {
-      console.warn("🎤🎤 Ambas voces bajo el piso de silencio: acerca los mics y sube el volumen de entrada en Windows.");
+      console.warn("Ambas voces bajo el piso de silencio: acerca los mics y sube el volumen de entrada en Windows.");
     }
     const HEADROOM = 0.8;
     // Duraciín (no muestras): las fuentes se remuestrean solas al rate del
@@ -1442,7 +1442,7 @@ async function combineDuoVoiceBlobs(blob1, blob2) {
     src1.start(0);
     src2.start(0);
     const rendered = await offline.startRendering();
-    console.log(`🎤🎤 D�o balanceado: rms1=${rms1.toFixed(4)} g1=${g1.toFixed(2)}, rms2=${rms2.toFixed(4)} g2=${g2.toFixed(2)} (gate por mic: ${duoGate1 && duoGate2 ? "s�" : "no"})`);
+    console.log(`Dúo balanceado: rms1=${rms1.toFixed(4)} g1=${g1.toFixed(2)}, rms2=${rms2.toFixed(4)} g2=${g2.toFixed(2)} (gate por mic: ${duoGate1 && duoGate2 ? "sí" : "no"})`);
     return await getAudioController().encodeWavToBlob(rendered);
   } finally {
     if (typeof decodeCtx.close === "function") {
@@ -1751,7 +1751,7 @@ async function tryFinalizeDuoVoice() {
       karaokeRecordedBlob = karaokeRecordedBlob2;
       karaokeDuoCombined = true;
       finalizada = true;
-      duoStatus(`⚠️ Solo lleg� la voz P2 (${karaokeRecordedBlob2.size} bytes). Revisa el mic 1 en Config. Esc�chala abajo.`);
+      duoStatus(`⚠️ Solo llegó la voz P2 (${karaokeRecordedBlob2.size} bytes). Revisa el mic 1 en Config. Escúchala abajo.`);
       publishVoicePreview(karaokeRecordedBlob2);
       return;
     }
@@ -1760,7 +1760,7 @@ async function tryFinalizeDuoVoice() {
       // P2 no aport� audio: se publica P1 con aviso en vez de silencio total.
       karaokeDuoCombined = true;
       finalizada = true;
-      duoStatus(`⚠️ Solo lleg� la voz P1 (${karaokeRecordedBlob.size} bytes). Revisa el mic 2 en Config. Esc�chala abajo.`);
+      duoStatus(`⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Revisa el mic 2 en Config. Escúchala abajo.`);
       publishVoicePreview(karaokeRecordedBlob);
       return;
     }
@@ -1776,7 +1776,7 @@ async function tryFinalizeDuoVoice() {
       karaokeRecordedBlob = combinado;
       karaokeDuoCombined = true;
       finalizada = true;
-      duoStatus(`✅D�o listo: P1+P2 combinadas (${combinado.size} bytes). Escucha tu voz abajo.`);
+      duoStatus(`✅ Dúo listo: P1+P2 combinadas (${combinado.size} bytes). Escucha tu voz abajo.`);
       publishVoicePreview(combinado);
     } catch (err) {
       if (myToken !== karaokeRec.token) return;
@@ -1817,7 +1817,7 @@ function scheduleFinalizeWatchdog() {
       // Tope agotado (~40 s): abort() invalida la finalizaci�n en vuelo
       // (token++) para que el resultado tard�o no publique, y cleanup() libera
       // streams/contexto y resuelve la promesa de stop.
-      duoStatus("⚠️ La combinaci�n del d�o tard� demasiado; se cancel� la toma. Revisa F12 → Consola (filtra 🎤).");
+      duoStatus("⚠️ La combinación del dúo tardó demasiado; se canceló la toma. Revisa F12 → Consola (filtra 🎤).");
       abort();
       cleanup();
       return;
@@ -1849,7 +1849,7 @@ function scheduleFinalizeWatchdog() {
     // avisar; si lleg�, el onstop ya lo hizo todo. cleanup() cierra recursos.
     if (!karaokeDuoSplitMode) {
       if (!karaokeRecordedBlob) {
-        duoStatus("❌No lleg� ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y env�ame lo que salga.");
+        duoStatus("❌ No llegó ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y envíame lo que salga.");
       }
       cleanup();
       return;
@@ -1863,8 +1863,8 @@ function scheduleFinalizeWatchdog() {
     if (karaokeRecordedBlob && !karaokeRecordedBlob2) {
       karaokeDuoCombined = true;
       const motivo = karaokeDuoP2Active
-        ? `⚠️ P2 no respondií tras ${karaokeWatchdogReintentos * 8} s; se publica la voz P1 (${karaokeRecordedBlob.size} bytes).`
-        : `⚠️ Solo lleg� la voz P1 (${karaokeRecordedBlob.size} bytes). Esc�chala abajo; revisa el mic 2.`;
+        ? `⚠️ P2 no respondió tras ${karaokeWatchdogReintentos * 8} s; se publica la voz P1 (${karaokeRecordedBlob.size} bytes).`
+        : `⚠️ Solo llegó la voz P1 (${karaokeRecordedBlob.size} bytes). Escúchala abajo; revisa el mic 2.`;
       duoStatus(motivo);
       publishVoicePreview(karaokeRecordedBlob);
       cleanup();
@@ -1874,13 +1874,13 @@ function scheduleFinalizeWatchdog() {
     if (!karaokeRecordedBlob && karaokeRecordedBlob2) {
       karaokeDuoCombined = true;
       karaokeRecordedBlob = karaokeRecordedBlob2;
-      duoStatus(`⚠️ Solo lleg� la voz P2 (${karaokeRecordedBlob2.size} bytes). Esc�chala abajo; revisa el mic 1.`);
+      duoStatus(`⚠️ Solo llegó la voz P2 (${karaokeRecordedBlob2.size} bytes). Escúchala abajo; revisa el mic 1.`);
       publishVoicePreview(karaokeRecordedBlob2);
       cleanup();
       return;
     }
     // No lleg� nada: limpiar y avisar (modo dúo y no-dúo).
-    duoStatus("❌No lleg� ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y env�ame lo que salga.");
+    duoStatus("❌ No llegó ninguna voz (0 chunks). Abre F12 → Consola, filtra 🎤 y envíame lo que salga.");
     cleanup();
   }, 8000);
 }
@@ -2199,8 +2199,8 @@ export async function startKaraokeRecording() {
         // En dúo el mic 2 es obligatorio: se aborta como antes.
         if (karaokeDuoSplitMode) {
           const statusEl = $("karaokeStatus");
-          if (statusEl) statusEl.textContent = "❌No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
-          toast("❌No se pudo abrir el micrófono 2. Revisa en Config que está conectado y permitido.");
+          if (statusEl) statusEl.textContent = "❌ No se pudo abrir el micrófono 2. Revisa Config y los permisos.";
+          toast("❌ No se pudo abrir el micrófono 2. Revisa en Config que está conectado y permitido.");
           throw karaokeHandledStartError();
         }
 
@@ -2295,7 +2295,7 @@ export async function startKaraokeRecording() {
             if (statusEl) statusEl.textContent = "🎤 Voz P1 lista… esperando la voz P2 para combinar.";
           }
         } else {
-          console.warn("🎤 No se capturaron chunks de voz P1 (grabación muy corta o chunk final vac�o).");
+          console.warn("🎤 No se capturaron chunks de voz P1 (grabación muy corta o chunk final vacío).");
         }
         // Si el onstop lleg� en plena grabación (el recorder se detuvo solo),
         // cerrar la toma igual que un stop normal; el slot P1 ya está libre.
@@ -2430,8 +2430,8 @@ export async function startKaraokeRecording() {
     const statusEl = $("karaokeStatus");
     if (statusEl) {
       statusEl.textContent = karaokeDuoSplitMode
-        ? "🎤🎤 �Grabando DÚO! Canta y sigue las notas."
-        : "🎤 �Grabando! Canta y sigue las notas.";
+        ? "🎤🎤 ¡Grabando DÚO! Canta y sigue las notas."
+        : "🎤 ¡Grabando! Canta y sigue las notas.";
     }
 
     karaokeLoopBusy = false;
@@ -2453,7 +2453,7 @@ export async function startKaraokeRecording() {
       if (!esAborto && !esManejado) {
         console.error("Error al iniciar karaoke:", err);
         const statusEl = $("karaokeStatus");
-        if (statusEl) statusEl.textContent = "❌Error al iniciar: " + (err?.message || err);
+        if (statusEl) statusEl.textContent = "❌ Error al iniciar: " + (err?.message || err);
       }
       if (track) { try { track.pause(); } catch (e) {} }
       cleanup();
@@ -2463,12 +2463,12 @@ export async function startKaraokeRecording() {
     if (esAborto) {
       // FIX #14: salir del tab a mitad del inicio NO es error de permisos:
       // limpieza en silencio (sin alert disparado desde otra pestaña).
-      console.log("👋 Inicio de grabación abortado: se cancel� o se salií de la pestaña Karaoke.");
+      console.log("Inicio de grabación abortado: se canceló o se salió de la pestaña Karaoke.");
       return;
     }
     if (esManejado) return;
     if (eraVigente) {
-      toast("❌No se pudo iniciar la grabación. Revisa que el micrófono está permitido.");
+      toast("❌ No se pudo iniciar la grabación. Revisa que el micrófono está permitido.");
     }
   }
 }
