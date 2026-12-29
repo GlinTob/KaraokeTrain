@@ -80,8 +80,8 @@ class AudioProcessor {
     let sum = 0;
     let maxVal = 0;
 
-    // Pasada ⚠️nica: RMS + Max Value (ignora no-finitos como el vocal-gate;
-    // un solo NaN pon⚠️a rms=NaN y devolv�a -1 todo el frame).
+    // Pasada nica: RMS + Max Value (ignora no-finitos como el vocal-gate;
+    // un solo NaN pona rms=NaN y devolv�a -1 todo el frame).
     for (let i = 0; i < len; i++) {
       const v = buffer[i];
       if (!Number.isFinite(v)) continue;
@@ -144,7 +144,7 @@ class AudioProcessor {
     // FIX sub-octava: el pico del fundamental suele ser M�S D�BIL que el de
     // sus arm�nicos, as� que el offset ganador tiende a 2x/3x el periodo real
     // (el punto cae una octava o m�s "hacia el suelo"). Preferimos el offset
-    // m⚠️s temprano cuya correlaci⚠️n sea >= 90% de la m�xima, si adem⚠️s forma
+    // ms temprano cuya correlacin sea >= 90% de la m�xima, si adems forma
     // un pico local. Si no hay candidato temprano fuerte, se conserva el mejor.
     let chosenOffset = bestOffset;
     for (let offset = minOffset; offset < bestOffset; offset++) {
@@ -160,10 +160,10 @@ class AudioProcessor {
     const chosenCorr = corrArr[chosenOffset];
 
     // FIX #17: OCTAVA ALTA EXIGENTE. El piso de ruido de un mic USB (espectro
-    // 1/f "rosa") produce una autocorrelaci🎤n que decae monñtonamente; su
+    // 1/f "rosa") produce una autocorrelacin que decae monñtonamente; su
     // pico cae casi siempre en el PRIMER lag (f ~ 1000 Hz, "B5") de forma
     // CONSTANTE de frame a frame — insostenible de filtrar solo en la app.
-    // Un tono/voz real (>630 Hz) vuelve a correlar fuerte en sus m⚠️ltiplos
+    // Un tono/voz real (>630 Hz) vuelve a correlar fuerte en sus mltiplos
     // (2x, 3x); el ruido rosa no (mide ~0.75/0.60 vs 0.90+ del tono real).
     // Se exige esa evidencia SOLO en esta octava alta; el resto del rango
     // (donde el ruido no correlaciona y la voz de karaoke vive) no se toca.
@@ -235,7 +235,7 @@ class AudioProcessor {
    */
   applyGain(buffer, gain = 1) {
     if (!buffer) throw new Error("Invalid buffer");
-    // Gain no-finito contaminar❌ todo el buffer: fallback a 1.
+    // Gain no-finito contaminar todo el buffer: fallback a 1.
     const g = Number.isFinite(gain) ? gain : 1;
 
     const result = new Float32Array(buffer.length);
@@ -326,7 +326,7 @@ class AudioProcessor {
 
   /**
    * Codifica AudioBuffer channels (Float32Array[]) a WAV PCM16 en un ArrayBuffer.
-   * Est⚠️reo si hay >= 2 canales, mono en caso contrario.
+   * Estreo si hay >= 2 canales, mono en caso contrario.
    */
   encodeWav(channels, sampleRate, numberOfChannels = (channels && channels.length) || 1) {
     if (!channels || !channels.length || !sampleRate || sampleRate <= 0) {
@@ -458,8 +458,8 @@ self.onmessage = function (event) {
 
       case "processChunks":
         result = processor.processAudioInChunks(data?.buffer, data?.chunkSize);
-        // processChunks devuelve array de Float32Arrays, no se puede transferir f⚠️cilmente el array padre
-        // pero los buffers internos s⚠️ son transferibles si el receptor lo espera.
+        // processChunks devuelve array de Float32Arrays, no se puede transferir fcilmente el array padre
+        // pero los buffers internos s son transferibles si el receptor lo espera.
         // Por simplicidad y compatibilidad, enviamos normal.
         self.postMessage({ id, result, success: true });
         break;
