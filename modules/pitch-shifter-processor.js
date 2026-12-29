@@ -178,7 +178,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
       if (peakIndexShifted >= magLen) break;
 
       let startIndex = 0;
-      // Tope en Nyquist (magLen): m🏆s all� solo hay espejo conjugado; sin
+      // Tope en Nyquist (magLen): ms all� solo hay espejo conjugado; sin
       // tope ese contenido se pliega al rango audible como aspereza met�lica.
       let endIndex = magLen;
       if (i > 0) {
@@ -268,9 +268,9 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
       ola[i] += (re[i] / N) * this.hann[i] * (BOOST / NB_OVERLAPS);
     }
 
-    // NOTA: timeCursor NO avanza aqu⚠️. Todos los canales comparten el mismo
+    // NOTA: timeCursor NO avanza aqu. Todos los canales comparten el mismo
     // cursor temporal; avanzarlo por canal (2�HOP por bloque en estáreo)
-    // romp�a la correcciín de fase e^{j�Δω�timeCursor} y el est⏳eo sonaba
+    // romp�a la correcciín de fase e^{j�Δω�timeCursor} y el esteo sonaba
     // entrecortado/vibrante. Avanza una vez por frame en process().
   }
 
@@ -331,7 +331,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
 
     // 2. Procesar frames completos (hop = block de Web Audio).
     // timeCursor avanza UNA vez por frame (no por canal): todos los canales
-    // comparten la misma referencia temporal para la correcci🏆n de fase.
+    // comparten la misma referencia temporal para la correccin de fase.
     while (this.frameStart + this.N <= headIn) {
       for (let c = 0; c < numCh; c++) this._processFrame(c, ratio);
       this.timeCursor += HOP_SIZE;
