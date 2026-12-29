@@ -4,7 +4,7 @@ export function $(id) {
 
 // safeAdd es idempotente por IDENTIDAD de handler (P5): un WeakMap por
 // elemento → Map<evento, Set<handler>>. Antes la clave era el texto de la
-// funci📝n (`handler.toString()`), as� que dos handlers distintos con el mismo
+// funcin (`handler.toString()`), as� que dos handlers distintos con el mismo
 // cuerpo sobre el mismo elemento se descartaba el segundo en silencio.
 const _safeAddRegistrado = new WeakMap();
 
@@ -47,9 +47,9 @@ export function safeAdd(id, event, handler) {
   el.addEventListener(event, paraEscuchar);
 }
 
-// Confirmaci⚠️n no bloqueante. Devuelve una Promise<boolean> y usa el mismo
+// Confirmacin no bloqueante. Devuelve una Promise<boolean> y usa el mismo
 // lenguaje visual que el resto de la app (evita confirm() nativo, que congela
-// el hilo y en m📝vil se ve fuera de contexto).
+// el hilo y en mvil se ve fuera de contexto).
 let confirmDialogSeq = 0;
 
 export function confirmDialog(message, { okText = "Aceptar", cancelText = "Cancelar", danger = false } = {}) {
