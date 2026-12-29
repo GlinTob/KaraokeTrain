@@ -5,7 +5,7 @@ import { loadPitchShifterProcessor } from "./worklets.js?v=7";
 import { getAudioController } from "./audio-controller.js?v=4";
 
 /**
- * M⚠️“DULO CAMBIAR TONO ⚠️€” Modulador de frecuencia por semitonos en archivos de audio decodificados
+ * M“DULO CAMBIAR TONO €” Modulador de frecuencia por semitonos en archivos de audio decodificados
  */
 
 export function initCambiarTono() {
@@ -49,7 +49,7 @@ export function destroyCambiarTono() {
   pitchLastSavedId = null;
 
   // B2: al re-entrar al tab los botones no deben quedar habilitados con
-  // buffer null (produc�an alerts "Primero carga un archivo⏳🔊").
+  // buffer null (produc�an alerts "Primero carga un archivo").
   const playBtn = $("pitchPlayBtn");
   if (playBtn) playBtn.disabled = true;
   const saveBtn = $("pitchSaveBtn");
@@ -127,7 +127,7 @@ export async function loadPitchKaraokeOptions() {
   if (!select) return;
 
   // B4: dos ejecuciones concurrentes hac�an innerHTML + appendChild a la vez
-  // ✅’ lista con opciones repetidas.
+  // ’ lista con opciones repetidas.
   if (pitchOptionsPending) return;
   pitchOptionsPending = true;
 
@@ -163,7 +163,7 @@ export async function loadPitchKaraokeOptions() {
 }
 
 // ====================================================================
-// �ŸŽ📁 SELECCIONAR Y DECODIFICAR AUDIO DESDE CLOUDFLARE STORAGE / SUPABASE
+// �ŸŽ SELECCIONAR Y DECODIFICAR AUDIO DESDE CLOUDFLARE STORAGE / SUPABASE
 // ====================================================================
 export async function loadSelectedPitchKaraoke() {
   const select = $("pitchKaraokeSelect");
@@ -175,7 +175,7 @@ export async function loadSelectedPitchKaraoke() {
     return;
   }
 
-  // T5: anti-reentrada ✅” doble clic en "Cargar" interleaveaba pitchAudioBuffer
+  // T5: anti-reentrada ” doble clic en "Cargar" interleaveaba pitchAudioBuffer
   // y pitchSelectedItem (se guardaba el audio con el nombre de OTRO �tem).
   if (pitchLoadPending) return;
   pitchLoadPending = true;
@@ -275,7 +275,7 @@ export async function loadSelectedPitchKaraoke() {
                     } catch (err) {
                       console.warn("No se pudo precargar el pitch worklet:", err);
                     }
-        // FIX #8: destroy durante la precarga del worklet ⚠️†’ no escribir m�s
+        // FIX #8: destroy durante la precarga del worklet †’ no escribir m�s
         // estado (pitchAudioBuffer ya es null y el status tirar�a TypeError).
         if (sesion !== pitchRenderSession) return;
 
@@ -299,7 +299,7 @@ export async function loadSelectedPitchKaraoke() {
 }
 
 // ====================================================================
-// 🔊Ÿ”Š REPRODUCCI🔊“N EN TIEMPO REAL UTILIZANDO AUDIO-WORKLET
+// Ÿ”Š REPRODUCCI“N EN TIEMPO REAL UTILIZANDO AUDIO-WORKLET
 // ====================================================================
 // FIX #28: AudioWorklet es obligatorio para este m�dulo (preview y render).
 // Sin este chequeo el usuario solo veéa "No se pudo cargar el procesador" sin
@@ -330,7 +330,7 @@ export async function playPitchShifted() {
   // pitchSourceNode apuntando solo al �ltimo (el otro quedaba huúrfano).
   if (pitchStartPending) return;
   if (pitchIsPlaying) return;
-  // B1: parar lo anterior ANTES de marcar pitchStartPending ⚠️€” si no,
+  // B1: parar lo anterior ANTES de marcar pitchStartPending €” si no,
   // stopPitchShifted() (de abajo) auto-abortar�a este mismo arranque.
   stopPitchShifted();
   pitchStartPending = true;
@@ -386,12 +386,12 @@ export async function playPitchShifted() {
         if (pitchIsPlaying) stopPitchShifted();
       };
 
-      // Reanudar el contexto DESPU📝‰S de stopPitchShifted() (que lo suspende)
+      // Reanudar el contexto DESPU‰S de stopPitchShifted() (que lo suspende)
       // y de armar el grafo, justo antes de reproducir, para que s� suene.
       if (pitchAudioContext.state === "suspended") {
         await pitchAudioContext.resume();
       }
-      // FIX #17: destroy durante el resume ⚠️†’ no hacer start() (el contexto y
+      // FIX #17: destroy durante el resume †’ no hacer start() (el contexto y
       // los nodos ya fueron destruidos por destroyCambiarTono).
       // B1: idem si se puls� "Detener" durante el resume.
       if (sesion !== pitchRenderSession || pitchAbortRequested) return;
