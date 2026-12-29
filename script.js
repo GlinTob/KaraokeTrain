@@ -39,7 +39,7 @@ async function cleanupTab(tabId, navAhora) {
   // navegación re-inicializó el mismo tab (Aâ†’Bâ†’A rápido = tab destruido en vivo).
   try {
     if (tabId === "karaoke") {
-      const { destroyKaraoke } = await import("./modules/karaoke.js?v=40");
+      const { destroyKaraoke } = await import("./modules/karaoke.js?v=41");
       if (navAhora !== navSeq) return;
       // M2: esperar a que termine la limpieza (detiene la toma en vuelo con
       // await stopKaraokeRecording). Sin await, la nueva pestaña se
@@ -192,7 +192,7 @@ export async function showTab(tabId) {
       if (typeof loadPitchKaraokeOptions === "function") await loadPitchKaraokeOptions();
     } else if (normalizedTabId === "karaoke") {
       console.log("ðŸŽ¤ [Lazy Load] Inicializando Canvas e Históricos de Canto...");
-      const { loadTrackOptionsInKaraoke, loadKaraokeSong } = await import("./modules/karaoke.js?v=40");
+      const { loadTrackOptionsInKaraoke, loadKaraokeSong } = await import("./modules/karaoke.js?v=41");
       const { inicializarEscenarioDesdeMemoria } = await import("./modules/config.js?v=18");
       if (navAhora !== navSeq) return;
 
@@ -223,7 +223,7 @@ export async function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2 
 
   // Cachear la referencia al renderizador para evitar un import dinámico por cada repintado
   if (!_karaokeRenderPincel) {
-    const { drawKaraokeMonitor: renderPincel } = await import('./modules/karaoke.js?v=40');
+    const { drawKaraokeMonitor: renderPincel } = await import('./modules/karaoke.js?v=41');
     _karaokeRenderPincel = renderPincel;
   }
   if (typeof _karaokeRenderPincel === "function") {
@@ -523,16 +523,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS KARAOKE ---
   safeAdd("karaokeTrackSelect", "change", async () => {
-    const { loadKaraokeSong } = await import("./modules/karaoke.js?v=40");
+    const { loadKaraokeSong } = await import("./modules/karaoke.js?v=41");
     const id = $("karaokeTrackSelect")?.value;
     if (id && typeof loadKaraokeSong === "function") loadKaraokeSong(id);
   });
   safeAdd("karaokeDuoSplitToggleBtn", "click", async () => {
-    const { toggleKaraokeDuoSplitMode } = await import("./modules/karaoke.js?v=40");
+    const { toggleKaraokeDuoSplitMode } = await import("./modules/karaoke.js?v=41");
     if (typeof toggleKaraokeDuoSplitMode === "function") toggleKaraokeDuoSplitMode();
   });
   safeAdd("karaokeStartBtn", "click", async () => {
-    const { startKaraokeRecording } = await import("./modules/karaoke.js?v=40");
+    const { startKaraokeRecording } = await import("./modules/karaoke.js?v=41");
     if (typeof startKaraokeRecording === "function") {
       const r = startKaraokeRecording();
       if (r && typeof r.catch === "function") r.catch((e) => console.error("Error al iniciar karaoke:", e));
@@ -542,7 +542,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // M4: manejo de errores idéntico al de "Iniciar"; sin esto un rechazo del
     // import() o de la función se convertía en un clic muerto para el usuario.
     try {
-      const { stopKaraokeRecording } = await import("./modules/karaoke.js?v=40");
+      const { stopKaraokeRecording } = await import("./modules/karaoke.js?v=41");
       if (typeof stopKaraokeRecording === "function") await stopKaraokeRecording();
     } catch (e) {
       console.error("Error al detener karaoke:", e);
@@ -550,11 +550,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
   safeAdd("karaokeRestartBtn", "click", async () => {
-    const { restartKaraokeRecording } = await import("./modules/karaoke.js?v=40");
+    const { restartKaraokeRecording } = await import("./modules/karaoke.js?v=41");
     if (typeof restartKaraokeRecording === "function") restartKaraokeRecording();
   });
   safeAdd("karaokeMixBtn", "click", async () => {
-    const { mixKaraoke } = await import("./modules/karaoke.js?v=40");
+    const { mixKaraoke } = await import("./modules/karaoke.js?v=41");
     if (typeof mixKaraoke === "function") mixKaraoke();
   });
 
