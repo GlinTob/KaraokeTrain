@@ -172,6 +172,11 @@ async function uploadFileToCloudflare(
 
 /**
  * Guarda item en Supabase + Cloudflare R2 (según tipo)
+ *
+ * `lyrics`, `tapModeStyle`, `isSincronizada` e `isReadyKaraoke` son opcionales
+ * y se usan en la rama de audio: permiten que un karaoke derivado (p. ej.
+ * "Cambiar tono") se guarde como copia COMPLETA del original, de modo que
+ * aparezca en "Convertir a palabra" y demás flujos que leen `lyrics`.
  */
 async function saveLibraryItemToCloudflare({
   name,
@@ -179,7 +184,11 @@ async function saveLibraryItemToCloudflare({
   blob,
   transcription = [],
   metadata = {},
-  textoPlano = null
+  textoPlano = null,
+  lyrics = [],
+  tapModeStyle = null,
+  isSincronizada = false,
+  isReadyKaraoke = false
 }) {
   const config = getCloudflareConfig();
 
@@ -282,7 +291,11 @@ async function saveLibraryItemToCloudflare({
     type,
     file_path: filePath,
     file_url: fileUrl,
+    lyrics: Array.isArray(lyrics) ? lyrics : [],
     transcription,
+    tapModeStyle: tapModeStyle || null,
+    isSincronizada: !!isSincronizada,
+    isReadyKaraoke: !!isReadyKaraoke,
     metadata,
     date: new Date().toISOString()
   };

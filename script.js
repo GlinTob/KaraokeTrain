@@ -51,7 +51,7 @@ async function cleanupTab(tabId, navAhora) {
       if (navAhora !== navSeq) return;
       if (typeof destroyAfinador === "function") destroyAfinador();
     } else if (tabId === "cambiar-tono") {
-      const { destroyCambiarTono } = await import("./modules/cambiar-tono.js?v=10");
+      const { destroyCambiarTono } = await import("./modules/cambiar-tono.js?v=12");
       if (navAhora !== navSeq) return;
       if (typeof destroyCambiarTono === "function") destroyCambiarTono();
     } else if (tabId === "config") {
@@ -69,7 +69,7 @@ async function cleanupTab(tabId, navAhora) {
       // V2: pausar las previews del módulo (revocan blob URLs y apagan el
       // flag de reproducción) además de pausar los <audio> del DOM.
       try {
-        const { pauseLibraryPreviews, cancelPendingSearch } = await import("./modules/biblioteca.js?v=11");
+        const { pauseLibraryPreviews, cancelPendingSearch } = await import("./modules/biblioteca.js?v=12");
         if (navAhora !== navSeq) return;
         if (typeof pauseLibraryPreviews === "function") pauseLibraryPreviews();
         if (typeof cancelPendingSearch === "function") cancelPendingSearch();
@@ -153,7 +153,7 @@ export async function showTab(tabId) {
       }
     } else if (normalizedTabId === "biblioteca") {
       console.log("ðŸ“ [Lazy Load] Cargando visor de Base de Datos...");
-      const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=11");
+      const { initBiblioteca, renderLibrary } = await import("./modules/biblioteca.js?v=12");
       if (navAhora !== navSeq) return;
       if (typeof initBiblioteca === "function" && initUnaVez("biblioteca")) {
         initBiblioteca();
@@ -183,7 +183,7 @@ export async function showTab(tabId) {
       if (typeof initAfinadorUI === "function") initAfinadorUI();
     } else if (normalizedTabId === "cambiar-tono") {
       console.log("ðŸŽ¼ [Lazy Load] Módulo Cambiar Tono listo.");
-      const { initCambiarTono, loadPitchKaraokeOptions } = await import("./modules/cambiar-tono.js?v=10");
+      const { initCambiarTono, loadPitchKaraokeOptions } = await import("./modules/cambiar-tono.js?v=12");
       if (navAhora !== navSeq) return;
       // T3: sin gate initUnaVez — destroyCambiarTono() (al salir del tab) limpia
       // los handlers (onchange = null); con el gate, la segunda entrada dejaba
@@ -309,7 +309,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     for (let i = 0; i < retries; i++) {
       if (window.supabase) {
         try {
-          const { initSupabase } = await import("./modules/biblioteca.js?v=11");
+          const { initSupabase } = await import("./modules/biblioteca.js?v=12");
           if (typeof initSupabase === "function") {
             await initSupabase();
             console.log("âœ… Supabase inicializado correctamente.");
@@ -468,31 +468,31 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Filtros de carpeta con safeAdd (idempotente, cumple AGENTS.md). Cada botón
   // tiene su propio ID para poder registrar el listener sin duplicación.
   safeAdd("folderBtnTodos", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof renderLibrary === "function") renderLibrary("todos");
   });
   safeAdd("folderBtnPista", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof renderLibrary === "function") renderLibrary("pista");
   });
   safeAdd("folderBtnVoz", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof renderLibrary === "function") renderLibrary("voz");
   });
   safeAdd("folderBtnGrabacion", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof renderLibrary === "function") renderLibrary("grabacion");
   });
   safeAdd("folderBtnKaraoke", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof renderLibrary === "function") renderLibrary("karaoke");
   });
   safeAdd("folderBtnLetra", "click", async () => {
-    const { renderLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { renderLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof renderLibrary === "function") renderLibrary("letra");
   });
   safeAdd("saveLibraryFileBtn", "click", async () => {
-    const { saveManualFileToLibrary } = await import("./modules/biblioteca.js?v=11");
+    const { saveManualFileToLibrary } = await import("./modules/biblioteca.js?v=12");
     if (typeof saveManualFileToLibrary === "function") saveManualFileToLibrary();
   });
   // B2/B3: el accept de `libraryFileType` lo gestiona SOLO biblioteca.js
@@ -501,23 +501,23 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // --- EVENTOS CAMBIAR TONO ---
   safeAdd("loadPitchKaraokeBtn", "click", async () => {
-    const { loadSelectedPitchKaraoke } = await import("./modules/cambiar-tono.js?v=10");
+    const { loadSelectedPitchKaraoke } = await import("./modules/cambiar-tono.js?v=12");
     if (typeof loadSelectedPitchKaraoke === "function") loadSelectedPitchKaraoke();
   });
   safeAdd("pitchPlayBtn", "click", async () => {
-    const { playPitchShifted } = await import("./modules/cambiar-tono.js?v=10");
+    const { playPitchShifted } = await import("./modules/cambiar-tono.js?v=12");
     if (typeof playPitchShifted === "function") playPitchShifted();
   });
   safeAdd("pitchStopBtn", "click", async () => {
-    const { stopPitchShifted } = await import("./modules/cambiar-tono.js?v=10");
+    const { stopPitchShifted } = await import("./modules/cambiar-tono.js?v=12");
     if (typeof stopPitchShifted === "function") stopPitchShifted();
   });
   safeAdd("pitchSaveBtn", "click", async () => {
-    const { savePitchShiftedToLibrary } = await import("./modules/cambiar-tono.js?v=10");
+    const { savePitchShiftedToLibrary } = await import("./modules/cambiar-tono.js?v=12");
     if (typeof savePitchShiftedToLibrary === "function") savePitchShiftedToLibrary();
   });
   safeAdd("pitchSendToKaraokeBtn", "click", async () => {
-    const { sendPitchShiftedToKaraokeMonitor } = await import("./modules/cambiar-tono.js?v=10");
+    const { sendPitchShiftedToKaraokeMonitor } = await import("./modules/cambiar-tono.js?v=12");
     if (typeof sendPitchShiftedToKaraokeMonitor === "function") sendPitchShiftedToKaraokeMonitor();
   });
 
