@@ -171,7 +171,7 @@ export async function playGuideTone(freq, seconds = 4.5) {
     osc.stop(t0 + seconds + 0.1);
     osc2.stop(t0 + seconds + 0.1);
     activeGuide = { oscs: [osc, osc2], gain };
-    console.log(`�⚠️ Tono gu⚠️a: ${frequencyToNoteName(freq)} (${freq.toFixed(1)} Hz, ${seconds}s)`);
+    console.log(`Tono guía: ${frequencyToNoteName(freq)} (${freq.toFixed(1)} Hz, ${seconds}s)`);
   } catch (e) {
     console.warn('No se pudo reproducir el tono guú:', e);
   }
@@ -315,7 +315,7 @@ export function noteToFrequency(noteName) {
   const notes = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
   const match = noteName.match(/^([A-G]#?)(\d)$/);
   if (!match) {
-    console.warn(`Nota inv⚠️lida para el afinador: "${noteName}". Se asume E2 (82.41 Hz).`);
+    console.warn(`Nota inválida para el afinador: "${noteName}". Se asume E2 (82.41 Hz).`);
     return 82.41;
   }
   const key = match[1];
@@ -932,7 +932,7 @@ export async function toggleRecording() {
       btn.setAttribute('aria-pressed', 'false');
 
       // H23: toast() en vez de alert() (bloqueante).
-      toast('❌No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
+      toast('❌ No se pudo iniciar el micrófono del afinador: ' + (error?.message || 'Error desconocido'), 'error');
       stopAfinador();
     } finally {
       afinadorStartInFlight = false;
@@ -1045,7 +1045,7 @@ async function startAfinador() {
     });
   } catch (err) {
     if (micId && (err?.name === "OverconstrainedError" || err?.name === "NotFoundError")) {
-      console.warn("Afinador: el micrófono guardado no est⚠️ disponible, usando el predeterminado:", err?.message || err);
+      console.warn("Afinador: el micrófono guardado no está disponible, usando el predeterminado:", err?.message || err);
       nuevoStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
     } else {
       throw err;
@@ -1123,7 +1123,7 @@ export function initAfinadorUI() {
 export function destroyAfinador() {
   // Sin early-return: aunque no haya micro ni visual, pudo quedar sonando el
   // tono gua (p. ej. tras pulsar "Repetir sonido") y hay que detenerlo.
-  console.log("🔊🎤 Saliendo del afinador: deteniendo mic y gu🎤a.");
+  console.log("Saliendo del afinador: deteniendo mic y guía.");
   state.isRecording = false;
   recordingSession++;
   // A7: quitar el listener de visibilidad (y olvidar los últimos args del
@@ -1385,7 +1385,7 @@ async function runPitchDetectionLoop(pitchBuffer, session = recordingSession, pi
         return;
       }
       // Tope agotado: salir y esperar a que startAfinador() recree el controller.
-      console.warn('Afinador: worker terminado tras 3 reintentos; se detiene el bucle de detecci🎤n.');
+      console.warn('Afinador: worker terminado tras 3 reintentos; se detiene el bucle de detección.');
       return;
     }
   }
