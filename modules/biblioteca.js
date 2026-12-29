@@ -75,7 +75,7 @@ export function invalidateLibraryCache() {
 // Audio en reproducciín (solo uno a la vez en Biblioteca).
 let libraryAudioPlayer = null;
 let libraryPlayingItemId = null;
-// H21: se eliminñ la bandera `libraryStoppingIntencionalmente` ❌” el handler
+// H21: se eliminñ la bandera `libraryStoppingIntencionalmente` ” el handler
 // "error" ahora usa identidad (`libraryAudioPlayer !== audio`) para ignorar el
 // error falso de vaciar el src (ver playLibraryItem).
 
@@ -121,7 +121,7 @@ export function escapeHTML(text) {
 } 
 
 export function initBiblioteca() {
-  console.log("[biblioteca.js] Inicializado con éxito");
+  console.log("[biblioteca.js] Inicializado con 📁‰xito");
 
   const fileInput = $("libraryFileInput");
   const selectBtn = $("selectLibraryFileBtn");
@@ -183,7 +183,7 @@ export function initBiblioteca() {
     });
   }
 
-  // ✅ Mantenimiento R2 (auditoría de huúrfanos/duplicados): carga perezosa
+  // Mantenimiento R2 (auditoría de huúrfanos/duplicados): carga perezosa
   // para no acoplar el módulo principal y mantener el coste solo al entrar.
   import("./mantenimiento-r2.js?v=4")
     .then((mod) => {
@@ -193,7 +193,7 @@ export function initBiblioteca() {
 }
 
 // ============================================
-// ☁️ INTERACCIONES DIRECTAS CON SUPABASE Y R2
+// INTERACCIONES DIRECTAS CON SUPABASE Y R2
 // ============================================ 
 
 export async function initSupabase() {
@@ -466,7 +466,7 @@ export async function deleteLibraryItemsFromSupabase(id) {
       return;
     }
 
-    // 1. Si otra fila usa el mismo audio (karaoke ↔ pista), conservar el
+    // 1. Si otra fila usa el mismo audio (karaoke pista), conservar el
     // binario y borrar solo este registro. Si la comprobaciín falla, abortar
     // para no dejar a la otra fila sin audio.
     const compartido = await tieneAudioCompartidoEnBiblioteca(id, item);
@@ -544,7 +544,7 @@ export async function getLibraryItemsByTypeFromSupabase(type) {
   // Generación actual: solo cambia al invalidar (invalidateLibraryCache).
   const miTurno = libraryByTypeFetchSeq;
   try {
-    // ✅ PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
+    // PERMISOS FLEXIBLES: Si el frontend pide "texto", buscamos tanto "texto" como "letra" en Supabase.
     // Los selectores solo necesitan columnas de lista, no letras ni transcripciones.
     // Se paginan en bloques de 500 para no traer miles de registros de golpe (M1).
     const PAGE = 500;
@@ -688,7 +688,7 @@ export async function saveLibraryItemToSupabase({ name, type, blob, transcriptio
 }
 
 // FIX #10: contrato explícito { ok, item, error }. Antes retornaba undefined
-// en fallo y el llamador (mezcla karaoke) mostraba "✅ Guardado" igual, con el
+// en fallo y el llamador (mezcla karaoke) mostraba " Guardado" igual, con el
 // botón clavado en deshabilitado.
 export async function saveToLibrary(blob, options = {}) {
   if (!blob) {
@@ -725,7 +725,7 @@ export async function saveToLibrary(blob, options = {}) {
 } 
 
 // ============================================
-// 🎨 RENDERIZADO Dinñmico de la Interfaz
+// RENDERIZADO Dinámico de la Interfaz
 // ============================================ 
 
 export async function renderLibrary(filter = "todos") {
@@ -753,15 +753,15 @@ export async function renderLibrary(filter = "todos") {
     // tarde no agregue sus tarjetas sobre las del render nuevo.
     container.innerHTML = "";
 
-    // Mapa id 📁†’ item para delegaciín de eventos (sin consultas extra a Supabase)
+    // Mapa id †’ item para delegaciín de eventos (sin consultas extra a Supabase)
     const itemMap = new Map();
     (library || []).forEach(it => itemMap.set(String(it.id), it));
     // A3: el listener de delegación se registra UNA sola vez, pero este Map
     // se recrea en cada render. Sin exponerlo en el contenedor, el handler
-    // leía el Map del PRIMER render y los botones ▶/⏸/⏹/⬇/"Cantar" de los
+    // leía el Map del PRIMER render y los botones ////"Cantar" de los
     // ítems nuevos no hacían nada en silencio.
     container.__itemMap = itemMap;
-    // ✅ CORRECCIÓN DE FILTRO: Mapeamos los filtros visuales con los datos reales
+    // CORRECCIÓN DE FILTRO: Mapeamos los filtros visuales con los datos reales
     const filteredItems = library.filter(item => {
       if (filter === "todos") return true;
   
@@ -783,13 +783,13 @@ export async function renderLibrary(filter = "todos") {
       return item.type === filter;
     });
 
-    // 🔍 Buscador por nombre (insensible a mayúsculas y tildes).
+    // Buscador por nombre (insensible a mayúsculas y tildes).
     const consulta = normalizarBusqueda(librarySearchText).trim();
     const searchedItems = consulta
       ? filteredItems.filter(item => normalizarBusqueda(item.name).includes(consulta))
       : filteredItems;
 
-    // ✅ CONTADOR: Refleja el nñmero de archivos según la carpeta activa
+    // CONTADOR: Refleja el nñmero de archivos según la carpeta activa
     const countEl = document.getElementById("libraryCount");
     if (countEl) countEl.textContent = String(searchedItems.length);
 
@@ -817,7 +817,7 @@ export async function renderLibrary(filter = "todos") {
         iconoVisual = "🎧";
       }
 
-      // 2. ✅ COMPROBACIÍN CRÍTICA: Si el archivo ya está sincronizado por Taps, 
+      // 2. COMPROBACIÍN CRÍTICA: Si el archivo ya está sincronizado por Taps, 
       // preparamos el botón rosa de exportaciín al monitor de canto
       let botonCantarHTML = "";
         if (item.isSincronizada || item.type === "karaoke" || filter === "karaoke") {
@@ -853,7 +853,7 @@ export async function renderLibrary(filter = "todos") {
 
       // (el clic de "Cantar" se maneja por delegaciín al final de renderLibrary)
 
-      // ✅ NUEVO: Botón Reproducir para ítems con audio (grabaciones, pistas, voces, etc.)
+      // NUEVO: Botón Reproducir para ítems con audio (grabaciones, pistas, voces, etc.)
       if (tieneAudio) {
         // (los clics de audio se manejan por delegaciín al final de renderLibrary)
       }
@@ -941,7 +941,7 @@ export async function playLibraryItem(item) {
   }
   try {
     // Si hay otro audio sonando, lo detenemos antes de iniciar este.
-    // H21: sin bandera ❌” el handler "error" del viejo se ignora por identidad.
+    // H21: sin bandera ” el handler "error" del viejo se ignora por identidad.
     if (libraryAudioPlayer) {
       libraryAudioPlayer.pause();
       libraryAudioPlayer.src = "";
@@ -954,7 +954,7 @@ export async function playLibraryItem(item) {
     libraryPlayingItemId = item.id;
 
     audio.addEventListener("ended", () => {
-      // M4: identidad ⚠️€” el "ended" TARDÍO de una preview vieja no debe apagar
+      // M4: identidad €” el "ended" TARDÍO de una preview vieja no debe apagar
       // el reproductor nuevo (dejaba libraryAudioPlayer en null con otro sonando).
       if (libraryAudioPlayer !== audio) return;
       libraryAudioPlayer = null;
@@ -965,7 +965,7 @@ export async function playLibraryItem(item) {
 
     audio.addEventListener("error", (err) => {
       // H21: identidad en vez de bandera `libraryStoppingIntencionalmente`.
-      // Al detener, libraryAudioPlayer ya es null/otro ❌’ el "error" falso que
+      // Al detener, libraryAudioPlayer ya es null/otro ’ el "error" falso que
       // dispara el navegador al vaciar el src se ignora SOLO. Y un error REAL
       // del reproductor vigente sí se muestra (antes la bandera podía quedar
       // en true y tragarse el siguiente fallo real, sin toast).
@@ -1027,7 +1027,7 @@ export function stopLibraryAudio() {
     toast("No hay audio reproduciíndose.", "info");
     return;
   }
-  // H21: sin bandera ❌” al poner libraryAudioPlayer = null, el "error" falso
+  // H21: sin bandera ” al poner libraryAudioPlayer = null, el "error" falso
   // del src vacío se ignora por identidad en el handler.
   libraryAudioPlayer.pause();
   libraryAudioPlayer.src = "";
@@ -1074,14 +1074,14 @@ export async function saveManualFileToLibrary() {
     return;
   }
 
-  // ✅ CORRECCIÓN 1: Homologar los tipos de texto para que coincidan con la validaciín
+  // CORRECCIÓN 1: Homologar los tipos de texto para que coincidan con la validaciín
   const validation = validateFilesForUpload(files, type);
   if (!validation.valid) {
     toast("⚠️ " + validation.error, "warn");
     return;
   }
 
-  // BUG-H: guarda de reentrada ❌” si ya hay una subida en curso, ignorar el clic.
+  // BUG-H: guarda de reentrada ” si ya hay una subida en curso, ignorar el clic.
   if (subidaManualEnCurso) return;
 
   if (!window.CloudflareStorage?.getCloudflareConfig) {
@@ -1148,7 +1148,7 @@ export async function saveManualFileToLibrary() {
       const file = files[i];
       const tamMB = (file.size / 1024 / 1024).toFixed(1);
       const base = `⏳ Subiendo ${i + 1}/${totalFiles}: ${file.name} (${tamMB} MB)`;
-      // ✅ CORRECCIÓN 2: Pasar el índice 'i' para evitar conflictos de ID duplicados
+      // CORRECCIÓN 2: Pasar el índice 'i' para evitar conflictos de ID duplicados
       updateUploadProgress(uploadedCount, totalFiles, base);
       const text = document.getElementById("uploadProgressText");
       if (text) {
@@ -1195,7 +1195,7 @@ export async function saveManualFileToLibrary() {
         if (textOk) textOk.dataset.subiendo = "0";
         updateUploadProgress(uploadedCount, totalFiles, `✅ ${uploadedCount}/${totalFiles} enviados`);
 
-        // 🔄 AUTO-CARGA EN ESTUDIO: refrescar y cargar el ítem reciín guardado
+        // AUTO-CARGA EN ESTUDIO: refrescar y cargar el ítem reciín guardado
         try {
           const estudio = await import("./estudio.js?v=21");
           if (typeof estudio.autoLoadSelectedInEstudio === "function") {
@@ -1355,7 +1355,7 @@ function handleFileSelection(e) {
 }
 
 // ============================================
-// 📊 COMPONENTES DE SEGUIMIENTO DE PROGRESO
+// COMPONENTES DE SEGUIMIENTO DE PROGRESO
 // ============================================ 
 
 export function addFileToUploadList(container, fileName, status, index = 0) {
@@ -1414,7 +1414,7 @@ export function showStatus(message, type) {
     el.style.display = "block";
   }
 
-  // ✅ Auto-ocultar la confirmación de éxito tras unos segundos
+  // Auto-ocultar la confirmación de éxito tras unos segundos
   clearTimeout(window.__uploadStatusTimer);
   if (type === "success") {
     window.__uploadStatusTimer = setTimeout(() => {
