@@ -3539,7 +3539,7 @@ export async function mixKaraoke() {
         saveBtn.onclick = async () => {
           saveBtn.textContent = "Guardando...";
           saveBtn.disabled = true;
-          // FIX #10: verificar el resultado. Antes se mostraba "✅Guardado"
+          // FIX #10: verificar el resultado. Antes se mostraba "Guardado"
           // aunque saveToLibrary hubiera fallado, y el bot�n quedaba para
           // siempre deshabilitado sin posibilidad de reintentar.
           const r = await saveToLibrary(finalWavBlob, {
