@@ -16,7 +16,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Componentes:**
 - Overlay de bienvenida interactivo (tour guiado de 5 pasos para primeros usuarios).
-- Barra lateral de navegación (`.sidebar`) con botones: Config, Biblioteca, Estudio, Afinador, Cambiar Tono, Karaoke.
+- Barra lateral de navegación (`.sidebar`) con botones: Config, Biblioteca, Estudio, Afinador, Cambiar Tono, Karaoke. Cada botón incluye un icono decorativo `<span class="nav-icon" aria-hidden="true">` (solo `<span>` interno); los ids de los botones no cambian porque los referencia el enrutador en `script.js`.
 - Contenedores de pestañas (`.tab`) para cada módulo funcional.
 - Canvas principal de monitoreo para Karaoke (`#karaokeCanvas`) y Afinador (`#agujaCanvas`).
 - Carga diferida de scripts principales y configuración runtime para Supabase y Cloudflare R2.
@@ -42,7 +42,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Supabase CDN (UMD, `defer`).
 - `supabase-config.js?v=3` — configuración de cliente Supabase (módulo).
 - `modules/worklets.js?v=7` — cargador centralizado de AudioWorklet (módulo).
-- `script.js?v=26` — enrutador y punto de entrada principal (módulo).
+- `script.js?v=28` — enrutador y punto de entrada principal (módulo).
 
 ---
 
@@ -91,8 +91,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/utils.js?v=2` (`$`, `toast`, `confirmDialog`)
 - `modules/biblioteca.js?v=11` (funciones de Supabase)
 - `modules/afinador.js?v=3` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
-- `modules/audio-controller.js?v=3` (`getAudioController`)
-- `modules/karaoke.js?v=37` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/audio-controller.js?v=4` (`getAudioController`)
+- `modules/karaoke.js?v=41` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -164,9 +164,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`)
 - `modules/biblioteca.js?v=11` (`getLibraryItemsByIdFromSupabase`, `getLibraryItemsByTypeFromSupabase`, `saveToLibrary`)
-- `modules/audio-controller.js?v=3` (`getAudioController`)
+- `modules/audio-controller.js?v=4` (`getAudioController`)
 - `modules/worklets.js?v=7` (`loadVocalGateProcessor`, `createVocalGateNode`)
-- `modules/config.js?v=15` (`getSelectedMicId`, `getPentagramTolerance`)
+- `modules/config.js?v=18` (`getSelectedMicId`, `getPentagramTolerance`)
 - `modules/afinador.js?v=3` (`midiToNoteName`)
 - `modules/karaoke-timings.js?v=6` (`computeTextLineTimings`)
 - `modules/karaoke-scoring.js?v=1` (`evaluatePitchFrame`)
@@ -261,9 +261,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Propósito:** Afinador vocal en tiempo real con aguja visual basada en Canvas y sonidos guía.
 
 **Imports:**
-- `modules/audio-controller.js?v=3` (`getAudioController`)
+- `modules/audio-controller.js?v=4` (`getAudioController`)
 - `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
-- `modules/config.js?v=15` (`getSelectedMicId`)
+- `modules/config.js?v=18` (`getSelectedMicId`)
 
 **Estado:**
 - `state.isRecording`, `afinadorVisual`, `pitchLoopTimeout`, `pitchLoopRetries`, `audioContext`, `analyser`, `stream`, `recordingSession`, `afinadorStartInFlight`.
@@ -305,9 +305,9 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=11` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=37` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=41` (`loadKaraokeSong`)
 - `modules/worklets.js?v=7` (`loadPitchShifterProcessor`)
-- `modules/audio-controller.js?v=3` (`getAudioController`)
+- `modules/audio-controller.js?v=4` (`getAudioController`)
 
 **Estado de control de audio:**
 - `pitchAudioContext`, `pitchAudioBuffer`, `pitchSelectedItem`, `pitchWorkletNode`, `pitchSourceNode`, `pitchGainNode`, `pitchIsPlaying`, `pitchStartPending`, `pitchAbortRequested`, `pitchLoadPending`, `pitchOptionsPending`, `sendPending`, `pitchLastSavedId`, `pitchRenderSession` (token anti-zombi).
@@ -585,11 +585,16 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ### 3.1 `style.css`
 
-**Propósito:** Hoja de estilos global de KaraokeTrain.
+**Propósito:** Hoja de estilos global de KaraokeTrain (dirección visual "Escenario/Concierto": negro carbón + oro + magenta).
 
-**Contenido:** Variables CSS (`--bg-main`, `--bg-sidebar`, `--bg-card`, `--text-main`, `--text-muted`, `--accent`, `--danger`, `--border`, fuentes unificadas `--font-display`, `--font-ui`, etc.), estilos del afinador (`.afinador-hero`, `.aguja-canvas`, `.current-note` con estados `state-on`/`state-flat`/`state-sharp`/`state-idle`, `.cents-display`, `.guide-text`, animación `note-pop`), componentes de biblioteca, estudio, karaoke, cambiar-tono, temas visuales, avatar y escenarios de karaoke.
+**Contenido:**
+- **Variables (`:root`):** `--bg-main`, `--bg-sidebar`, `--bg-card` (glass), `--text-main`, `--text-muted`, `--accent` (oro `#f5b942`) + **`--btn-on-accent`** (texto oscuro sobre oro, contraste AA), `--accent-secondary` (magenta `#e84393`) con sus variantes, `--danger`, `--border`, `--input-bg` (inputs hundidos) y fuentes unificadas `--font-display` (Orbitron, solo títulos), `--font-ui` (Space Grotesk, cuerpo).
+- **Componentes:** sidebar plano con indicador activo en degradado oro→magenta (borde inferior en móvil), tarjetas glassmorphism (`.card`, `.welcome-card`, `.upload-card`) con `backdrop-filter`, botones genéricos en oro + `.btn-danger`, inputs con focus dorado, scrollbars, `:focus-visible`, animación de entrada `tabEntrar` y bloque `prefers-reduced-motion` al final.
+- **Fondos por pestaña:** 6 mosaicos SVG inline (data-URI, sin archivos nuevos) aplicados con `.content:has(#<pestaña>.active)` — Afinador, Estudio, Biblioteca, Karaoke, Cambiar Tono y Config; cada uno con vocabulario de formas propio para que no se repitan (ver regla 4.5 de `AGENTS.md`).
+- Estilos del afinador (`.afinador-hero`, `.aguja-canvas`, `.current-note` con estados `state-on`/`state-flat`/`state-sharp`/`state-idle`, `.cents-display`, `.guide-text`, animación `note-pop`), componentes de biblioteca, estudio, karaoke, cambiar-tono, temas visuales, avatar y escenarios de karaoke.
+- **Temas alternativos:** bloques `claro`/`neon`/`otono` (vía `data-theme`) que solo sobreescriben variables y detalles (p. ej. `.card` sólido en claro); el tema por defecto es `oscuro` (`:root`).
 
-**Conexiones:** Importada en `index.html` como `style.css?v=10`. `AfinadorVisual` lee `--bg-main` mediante `getComputedStyle` en `updateThemeColors()`.
+**Conexiones:** Importada en `index.html` como `style.css?v=14`. `AfinadorVisual` lee `--bg-main` mediante `getComputedStyle` en `updateThemeColors()`. Cualquier cambio visual debe actualizar también el mapa de versiones (`AGENTS.md`/`ARQUITECTURA.md`) vía `scripts/bump-version.ps1` y pasar `npm test`.
 
 ---
 
@@ -687,23 +692,23 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 Todas las referencias locales a módulos llevan `?v=N`, con una única versión por archivo en todo el frontend. `scripts/bump-version.ps1` sube la versión también en imports pelados y en `AGENTS.md`/`ARQUITECTURA.md`; `node scripts/check-versions.cjs` verifica la coherencia (código y ambos documentos).
 
-- `style.css?v=10`
+- `style.css?v=14`
 - `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
-- `script.js?v=26`
+- `script.js?v=28`
 - `modules/utils.js?v=2`
-- `modules/audio-controller.js?v=3`
+- `modules/audio-controller.js?v=4`
 - `modules/audio-processor-worker.js?v=4`
 - `modules/worklets.js?v=7`
 - `modules/pitch-shifter-processor.js?v=13`
 - `modules/vocal-gate-processor.js?v=6`
-- `modules/config.js?v=15`
+- `modules/config.js?v=18`
 - `modules/biblioteca.js?v=11`
 - `modules/estudio.js?v=21`
 - `modules/afinador.js?v=3`
 - `modules/cambiar-tono.js?v=10`
-- `modules/karaoke.js?v=37`
+- `modules/karaoke.js?v=41`
 - `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=4`

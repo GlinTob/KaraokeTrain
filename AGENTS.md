@@ -15,26 +15,58 @@
 ## 3. Mapa de Versiones de Caché (`?v=`) en Imports Dinámicos e Inclusiones
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)` y `src`/`href` en `index.html`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
 
-- `style.css?v=10`
+- `style.css?v=14`
 - `cloudflare-storage.js?v=6`
 - `supabase-config.js?v=3`
 - `env-config.js?v=1`
-- `script.js?v=26`
+- `script.js?v=28`
 - `modules/utils.js?v=2`
-- `modules/audio-controller.js?v=3`
+- `modules/audio-controller.js?v=4`
 - `modules/audio-processor-worker.js?v=4`
 - `modules/worklets.js?v=7`
 - `modules/pitch-shifter-processor.js?v=13`
 - `modules/vocal-gate-processor.js?v=6`
-- `modules/config.js?v=15`
+- `modules/config.js?v=18`
 - `modules/biblioteca.js?v=11`
 - `modules/estudio.js?v=21`
 - `modules/afinador.js?v=3`
 - `modules/cambiar-tono.js?v=10`
-- `modules/karaoke.js?v=37`
+- `modules/karaoke.js?v=41`
 - `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=4`
 
+## 4. Dirección Visual — Rediseño "Escenario/Concierto"
+
+Todo el aspecto de la app sigue la dirección visual **Escenario/Concierto** (negro carbón + oro de foco + magenta de cortina). Está implementada íntegramente en `style.css?v=14` + `index.html`; la lógica de audio y funciones no se toca.
+
+### 4.1 Paleta (variables en `:root`)
+- `--bg-main: #0c0a10` (negro carbón), `--bg-sidebar: #110e16`, `--bg-card: rgba(255,255,255,0.045)` (glass).
+- `--accent: #f5b942` (oro) con `--accent-hover` y **`--btn-on-accent: #1a1206`** — todo botón con fondo `--accent` debe llevar `color: var(--btn-on-accent)` (contraste AA con texto oscuro).
+- `--accent-secondary: #e84393` (magenta de cortina) con sus variantes `-hover`, `-border`, `-shadow`.
+- `--danger: #ef476f`, `--input-bg: rgba(0,0,0,0.35)` (inputs "hundidos" en tarjetas glass).
+- **Prohibido** reintroducir colores hardcodeados de la paleta vieja (`#3b82f6`, `#60a5fa`, `#2563eb`, `#8b5cf6`, `#6366f1`, `#22c55e` en UI, etc.): usar siempre variables CSS para que los 4 temas funcionen.
+
+### 4.2 Tipografía
+- `--font-display: 'Orbitron'` solo para títulos (`h1–h4`, `.tab h1`); `--font-ui: 'Space Grotesk'` para el cuerpo. `body` **no** usa Orbitron global.
+- Los títulos de pestaña (`.tab h1`) llevan barra de luz dorada a la izquierda.
+
+### 4.3 Sidebar
+- Plano (sin degradados), hover con `translateX`, estado activo con borde dorado e **indicador en degradado oro→magenta** (`.sidebar button.active::before`); en móvil (<768px) el indicador pasa al borde inferior.
+- Iconos: `<span class="nav-icon" aria-hidden="true">` **solo con `<span>` interno** (sin `<i>`, sin clases de librerías). Los botones conservan sus ids (`btnConfig`, `btnBiblioteca`, `btnEstudio`, `btnAfinador`, `btnCambiarTono`, `btnKaraoke`) porque los referencia el JS.
+
+### 4.4 Componentes
+- **Tarjetas:** glassmorphism (`.card`, `.welcome-card`, `.upload-card`) con `backdrop-filter: blur`; en el tema `claro` se reemplazan por fondo sólido blanco.
+- **Botones:** genéricos en oro; existe `.btn-danger` (rojo `--danger`) para acciones destructivas — usarlo en vez de dejarlo con el estilo normal.
+- **Inputs:** fondo `--input-bg`, focus con anillo dorado (`:focus-visible`).
+- Microinteracciones: animación de entrada `tabEntrar` al cambiar de pestaña, scrollbars personalizadas, `prefers-reduced-motion` respetado al final del archivo.
+
+### 4.5 Fondos decorativos por pestaña
+- Son **6 mosaicos SVG inline (data-URI)** aplicados sobre `.content` con `.content:has(#<pestaña>.active)` — sin JS, cubren el padding y funcionan en los 4 temas porque el fondo del tema sigue siendo la base.
+- Cada pestaña tiene su **propio vocabulario de formas** para que no se repitan entre sí: Afinador (círculos con puntos grises, triángulos, rombos punteados/sólidos, esferas), Estudio (hexágonos, anillos, ecualizador), Biblioteca (arcos, lomos de libros, círculos punteados), Karaoke (estrellas, ondas, barras), Cambiar Tono (faders, medios círculos, triángulos), Config (cruces, cuadrados redondeados, retículas de puntos).
+- Regla al agregar una pestaña nueva: crear su bloque `.content:has(#nueva.active)` con formas **distintas** a las existentes y opacidades bajas (0.06–0.22) para no competir con el texto. No reutilizar el mismo motivo en dos pestañas.
+
+### 4.6 Temas alternativos
+- Los 4 temas (`oscuro`/`claro`/`neon`/`otono` vía `data-theme`, gestionados en `modules/config.js`) siguen funcionando: cada tema solo **sobreescribe** variables y detalles (sidebar plano, `.card` sólido en claro, etc.). Cualquier cambio visual nuevo debe incluir su variante para `claro` al menos cuando el elemento use transparencias o colores claros sobre fondo oscuro.
 
 
