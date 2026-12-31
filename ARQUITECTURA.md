@@ -157,7 +157,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - El resumen final lista cada palabra que requiere revisión manual con su **línea (renglón)**, texto y tipo de problema (`requierenRevisionManual`), dentro de un diálogo `confirmDialog` con contenedor scrollable (máx. 300 px, `overflow-y: auto`) para que el listado completo sea legible aunque sea largo.
 - No se desplazan taps vecinos para resolver estos problemas: requieren re-sincronización manual del usuario.
 
-**Correcciones aplicadas (auditoría de `modules/estudio.js`):** Se restauró la codificación UTF-8 de comentarios y textos (237 caracteres de reemplazo y mojibake extendido en 379 líneas), se corrigieron textos visibles (`reproducción`, `duración inválida`, `corrección`, `Sesión`, `¿Analizar...?`, etc.) y se retiraron los 65 emojis y símbolos decorativos de strings de UI/consola: `refreshStudioChecklist()` usa `Listo`/`Pendiente`, el botón Auto-scroll usa `Auto-scroll: ON` y `forzarDesc` usa texto plano (`tap a tap`). No cambia la API exportada ni la lógica de audio; la versión de caché sube a `?v=22`.
+**Correcciones aplicadas (auditoría de `modules/estudio.js`):** Se restauró la codificación UTF-8 de comentarios y textos (237 caracteres de reemplazo y mojibake extendido en 379 líneas), se corrigieron textos visibles (`reproducción`, `duración inválida`, `corrección`, `Sesión`, `¿Analizar...?`, etc.) y se retiraron los 65 emojis y símbolos decorativos de strings de UI/consola: `refreshStudioChecklist()` usa `Listo`/`Pendiente`, el botón Auto-scroll usa `Auto-scroll: ON` y `forzarDesc` usa texto plano (`tap a tap`). En la auditoría de archivos raíz (31/12/2026) se corrigieron además 3 colores hardcodeados de la paleta vieja prohibidos en `AGENTS.md` §4.1: `#22c55e` (estado pista cargada) → `var(--accent-secondary)`, `#3b82f6` (botón "Seleccionar todos" del modal de conversión) → `#e84393`, `#22c55e` (modo Palabra del selector) → `#e84393`. No cambia la API exportada ni la lógica de audio; la versión de caché se mantiene en `?v=22`.
 
 ---
 
@@ -396,6 +396,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Funciones puras exportadas (testeables):** `formatearBytes`, `claveDesdeUrlArchivo`, `clavesDeFila`, `esClaveLegada`, `nombreLogicoDeClave`.
 
 **Conexiones:** Cargado perezosamente por `biblioteca.js`; usa `window.CloudflareStorage` (`listFilesFromCloudflare`, `deleteFileFromCloudflare`).
+
+**Correcciones aplicadas (auditoría de `modules/mantenimiento-r2.js`):** Se corrigieron 149 ocurrencias de caracteres corruptos y palabras mal escritas que impedían la ejecución del módulo: imports rotos (`getLibraryListItemsFromSupabase`, `deleteLibraryItemsFromSupabase`), función `toast`, métodos `String` (`toLowerCase`, `lastIndexOf`), atributos DOM (`class`, `dataset`), estilo CSS (`margin-bottom`), y docstrings/UI con `í`/`á` corruptas. La versión de caché se mantiene en `?v=4`.
 
 ---
 

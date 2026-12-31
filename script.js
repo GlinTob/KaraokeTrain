@@ -19,7 +19,7 @@ new URL("./modules/pitch-shifter-processor.js?v=13", import.meta.url);
 // o reimportaciones del módulo.
 
 // ============================================
-// ðŸš€ ENRUTADOR DINÁMICO Y DESCARGA BAJO DEMANDA (LAZY IMPORT)
+// ENRUTADOR DINÁMICO Y DESCARGA BAJO DEMANDA (LAZY IMPORT)
 // ============================================
 // Limpieza al salir de un tab: detiene audios/mics/renders que de otro modo
 // seguirían vivos en segundo plano (grabación karaoke, mic del afinador,
@@ -36,7 +36,7 @@ const tabsIniciados = new Set();
 async function cleanupTab(tabId, navAhora) {
   // V3: recibe el token de navegación. Si durante los awaits de abajo arranca
   // otra navegación, NO ejecutar el destroy: llegaría DESPUÉS de que la nueva
-  // navegación re-inicializó el mismo tab (Aâ†’Bâ†’A rápido = tab destruido en vivo).
+  // navegación re-inicializó el mismo tab (A→B→A rápido = tab destruido en vivo).
   try {
     if (tabId === "karaoke") {
       const { destroyKaraoke } = await import("./modules/karaoke.js?v=42");
@@ -139,7 +139,7 @@ export async function showTab(tabId) {
 
   try {
     if (normalizedTabId === "config") {
-      console.log("âš™ï¸ [Lazy Load] Cargando configuraciones de hardware...");
+      console.log("[Lazy Load] Cargando configuraciones de hardware...");
       const { initSettings } = await import("./modules/config.js?v=18");
       if (navAhora !== navSeq) return;
       // P3: initSettings() cablea listeners una vez y refresca la lista de
@@ -232,7 +232,7 @@ export async function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2 
 }
 
 // ============================================
-// ðŸ‘‹ BIENVENIDA (pantalla completa, primera vez)
+// BIENVENIDA (pantalla completa, primera vez)
 // ============================================
 const WELCOME_KEY = "karaokeTrain_bienvenidaVista";
 
@@ -312,7 +312,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           const { initSupabase } = await import("./modules/biblioteca.js?v=12");
           if (typeof initSupabase === "function") {
             await initSupabase();
-            console.log("âœ… Supabase inicializado correctamente.");
+            console.log("Supabase inicializado correctamente.");
             return true;
           }
         } catch (err) {

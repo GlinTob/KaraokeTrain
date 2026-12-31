@@ -402,6 +402,22 @@ Se revisaron los archivos de raíz excluidos de la auditoría previa de `modules
 
 ## 20. Refuerzo visual de tipo de ítem en Biblioteca (31/12/2026)
 
+**Resultado visual:** cada tarjeta en Biblioteca muestra un borde izquierdo de color y un círculo de fondo detrás del emoji, permitiendo distinguir pista de voz a simple vista sin añadir texto como "(Pista)" o "(Voz)".
+
+---
+
+## 21. Colores hardcodeados corregidos en `modules/estudio.js` (31/12/2026)
+
+**Problema:** 3 colores hardcodeados de la paleta vieja prohibidos en `AGENTS.md` §4.1 (`#22c55e`, `#3b82f6`) aparecían en UI de Estudio, rompiendo los 4 temas (`oscuro`/`claro`/`neon`/`otono`).
+
+| Archivo | Línea | Color antes | Color después | Contexto |
+|---------|-------|-------------|---------------|----------|
+| `modules/estudio.js` | 628 | `#22c55e` | `var(--accent-secondary)` | Estado "pista cargada" en `status.innerHTML` (atributo `style` HTML, soporta `var()`). |
+| `modules/estudio.js` | 4567 | `#3b82f6` | `#e84393` + `color:#ffffff` | Fondo del botón "Seleccionar todos" del modal dinámico de conversión (JS `element.style`, usa hex). |
+| `modules/estudio.js` | 4603 | `#22c55e` | `#e84393` | Texto del modo "Palabra" en el selector de karaokes del modal (JS `element.style`, usa hex). |
+
+**Verificación:** `node --check modules/estudio.js` → sintaxis OK. No se introdujeron emojis ni caracteres corruptos.
+
 **Problema:** En la carpeta "Todos" de Biblioteca, los archivos `.mp3` de pista y voz se veían idénticos salvo por el emoji pequeño de `.item-icon`, dificultando distinguir cuál borrar.
 
 **Solución (sin tocar `modules/biblioteca.js`):**
@@ -415,4 +431,36 @@ Se revisaron los archivos de raíz excluidos de la auditoría previa de `modules
 
 ---
 
+## 21. Colores hardcodeados corregidos en `modules/estudio.js` (31/12/2026)
+
+**Problema:** 3 colores hardcodeados de la paleta vieja prohibidos en `AGENTS.md` §4.1 (`#22c55e`, `#3b82f6`) aparecían en UI de Estudio, rompiendo los 4 temas (`oscuro`/`claro`/`neon`/`otono`).
+
+| Archivo | Línea | Color antes | Color después | Contexto |
+|---------|-------|-------------|---------------|----------|
+| `modules/estudio.js` | 628 | `#22c55e` | `var(--accent-secondary)` | Estado "pista cargada" en `status.innerHTML` (atributo `style` HTML, soporta `var()`). |
+| `modules/estudio.js` | 4567 | `#3b82f6` | `#e84393` + `color:#ffffff` | Fondo del botón "Seleccionar todos" del modal dinámico de conversión (JS `element.style`, usa hex). |
+| `modules/estudio.js` | 4603 | `#22c55e` | `#e84393` | Texto del modo "Palabra" en el selector de karaokes del modal (JS `element.style`, usa hex). |
+
+**Verificación:** `node --check modules/estudio.js` → sintaxis OK. No se introdujeron emojis ni caracteres corruptos.
+
+---
+
 **Cambios en la UI (index.html):** Se movió el botón "Cancelar" (`pitchCancelBtn`) de la segunda tarjeta (Ajustar el tono) a la tercera tarjeta (Guarda el archivo con el tono modificado) de la pestaña Cambiar Tono, alineando la acción de cancelación con el flujo de guardado.
+
+---
+
+## 22. Codificación corrupta corregida en `modules/mantenimiento-r2.js` (31/12/2026)
+
+**Problema:** El archivo contenía más de 149 ocurrencias de caracteres corruptos y palabras mal escritas que impedían su ejecución: imports inexistentes (`getLibraryListItemsFromSupabasíe`, `deleteLibraryItemsFromSupabasíe`), función `toast` inexistente (`toasít`), métodos `String` rotos (`toLowerCasíe`, `lasítIndexOf`), atributos DOM inválidos (`clasís`, `datasíet`), estilo CSS roto (`margin-botóntom`), y docstrings/UI con `í`/`á` corruptas en comentarios, mensajes de estado y tarjetas HTML.
+
+| Categoría | Corrección |
+|-----------|------------|
+| Imports | `getLibraryListItemsFromSupabasíe` → `getLibraryListItemsFromSupabase`; `deleteLibraryItemsFromSupabasíe` → `deleteLibraryItemsFromSupabase` |
+| Función UI | `toasít` → `toast` |
+| Métodos String | `toLowerCasíe` → `toLowerCase`; `lasítIndexOf` → `lastIndexOf` |
+| Atributos DOM | `clasís` → `class`; `datasíet` → `dataset` |
+| CSS inline | `margin-botóntom` → `margin-bottom` |
+| Variables | `auditóríaia` → `auditoría`; `filasí` → `filas`; `referenciasí` → `referencias`; `Supabasíe` → `Supabase` |
+| Comentarios/UI | 100+ palabras con `í`/`á` corruptas (ej. `MULO`→`MÓDULO`, `compensacin`→`compensación`, `hasíta`→`hasta`, `canciín`→`canción`, `raá`→`raíz`, etc.) |
+
+**Verificación:** `node --check modules/mantenimiento-r2.js` → sintaxis OK. `grep` de caracteres corruptos (`supabasíe`, `toasít`, `toLowerCasíe`, `lasítIndexOf`, `clasís`, `datasíet`, `auditóríaia`, `filasí`, `referenciasí`, `MULO`, `compensacin`, `hasíta`, `pasíado`, `quéita`, `re-subidasí`, `Esquéema`, `esquéema`, `páginasí`, `canciín`, `raá`) → sin coincidencias. No se introdujeron caracteres de reemplazo (`U+FFFD`) ni mojibake.

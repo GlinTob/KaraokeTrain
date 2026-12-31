@@ -214,7 +214,7 @@
             <div id="tapSyncSection" style="margin-top: 20px; padding: 15px; background: linear-gradient(160deg, rgba(232, 67, 147, 0.10) 0%, rgba(255, 255, 255, 0.03) 100%); border-radius: 14px; border: 1px solid rgba(232, 67, 147, 0.45);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                 <h4 style="margin: 0; color: #ffc9e6;">Sincronización manual con taps</h4>
-                <button id="toggleAutoScrollBtn" type="button" style="background: #f59e0b; font-size: 12px; padding: 5px 10px;">🔒 Auto-scroll: ON</button>
+                <button id="toggleAutoScrollBtn" type="button" style="background: #f59e0b; font-size: 12px; padding: 5px 10px;">Auto-scroll: ON</button>
               </div>
               <div style="margin-bottom: 20px;">
                 <label for="tapSyncMethodSelect" style="font-size: 18px; color: #f472b6; display: block; margin-bottom: 5px; font-weight: bold;">
@@ -229,9 +229,9 @@
                     Fuente de audio para los taps:
                   </label>
                   <select id="tapSyncSourceSelect" style="width: 100%; padding: 8px; background: var(--bg-main); border: 1px solid rgba(232, 67, 147, 0.5); color: white; border-radius: 4px;">
-                    <option value="auto">🤖 Auto (voz cargada → pista)</option>
-                    <option value="voz">🎤 Solo Voz</option>
-                    <option value="pista">🎵 Solo Pista</option>
+                    <option value="auto">Auto (voz cargada → pista)</option>
+                    <option value="voz">Solo Voz</option>
+                    <option value="pista">Solo Pista</option>
                   </select>
                 </div>
                 <p id="tapSyncStatus" style="font-size: 14px; color: #f472b6; font-weight: bold; margin: 0 0 15px 0;">Sincronización lista.</p>
@@ -269,17 +269,17 @@
                     <p style="font-size: 15px; color: var(--text-muted); margin: 0 0 10px 0;">Elemento actual:</p>
                     <p id="tapCurrentLine" style="font-size: 20px; font-weight: bold; color: #facc15; margin: 0 0 15px 0;">---</p>
                     <p style="font-size: 14px; color: var(--text-muted); margin: 0 0 5px 0;">Progreso:</p>
-                    <p id="tapProgress" style="font-size: 16px; color: #22c55e; margin: 0;">0 / 0 elementos</p>
+                    <p id="tapProgress" style="font-size: 16px; color: var(--accent-secondary); margin: 0;">0 / 0 elementos</p>
                   </div>
-                  <button id="tapBeatBtn" type="button" style="width: 100%; padding: 30px; font-size: 24px; background: linear-gradient(135deg, #22c55e, #16a34a); color: white; border-radius: 12px;">
+                  <button id="tapBeatBtn" type="button" style="width: 100%; padding: 30px; font-size: 24px; background: linear-gradient(135deg, var(--accent-secondary), var(--accent-secondary-hover)); color: white; border-radius: 12px;">
                     TAP (Presiona la barra espaciadora)
                   </button>
 
                 </div>
-                <div id="tapSyncResult" style="display: none; margin-top: 15px; padding: 15px; background: #14532d; border-radius: 8px; border: 1px solid #22c55e;">
-                  <p style="color: #22c55e; font-weight: bold; margin: 0 0 10px 0;">Los TAPS han sido guardados!</p>
+                <div id="tapSyncResult" style="display: none; margin-top: 15px; padding: 15px; background: var(--bg-main); border-radius: 8px; border: 1px solid var(--accent-secondary);">
+                  <p style="color: var(--accent-secondary); font-weight: bold; margin: 0 0 10px 0;">Los TAPS han sido guardados!</p>
                   <div class="studio-controls">
-                    <button id="applyTapSyncBtn" type="button" style="background: #22c55e;">Aplicar TAPS para terminar la sincronización</button>
+                    <button id="applyTapSyncBtn" type="button" style="background: var(--accent-secondary);">Aplicar TAPS para terminar la sincronización</button>
                     <button id="redoTapSyncBtn" type="button" style="background: #f59e0b;">Reintentar con los taps guardados</button>
                     <button id="resetTapSyncBtn" type="button" style="background: #64748b; color: white; margin-left: 8px;">Empezar de cero</button>
                   </div>
@@ -287,7 +287,7 @@
               </div>
             </div>
           <div class="card" style="margin-top: 20px;">
-            <h3>🔄 Convertir karaokes existentes (línea → palabra)</h3>
+            <h3>Convertir karaokes existentes (línea → palabra)</h3>
             <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 12px;">
               Analiza los karaokes guardados en modo Línea y les asigna tiempos exactos por palabra usando la voz. No requiere hacer taps manuales. Se descarga una copia de seguridad antes de modificar.
             </p>
@@ -470,7 +470,7 @@
           </div>
 
           <div class="card config-section">
-            <h2>🚀 Primeros pasos</h2>
+            <h2>Primeros pasos</h2>
             <p class="section-desc">Tu ruta para crear y cantar un karaoke:</p>
             <div class="studio-controls" style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" data-go="biblioteca">1. Sube archivos en Biblioteca</button>

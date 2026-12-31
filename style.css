@@ -878,8 +878,8 @@ audio {
   font-family: var(--font-mono);
 }
 .file-status.status-success {
-  color: #22c55e;
-  background: rgba(34, 197, 94, 0.15);
+  color: var(--accent-secondary);
+  background: var(--accent-secondary-border);
 }
 
 .file-status.status-error {
@@ -924,9 +924,9 @@ audio {
 }
 
 .upload-status.success {
-  color: #22c55e;
-  background: rgba(34, 197, 94, 0.15);
-  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: var(--accent-secondary);
+  background: var(--accent-secondary-border);
+  border: 1px solid var(--accent-secondary-border);
 }
 
 .upload-status.warning {
@@ -1522,13 +1522,13 @@ audio {
 
 .mic-level-fill {
   height: 100%;
-  background-color: #22c55e;
+  background-color: var(--accent-secondary);
   width: 0%;
   transition: width 0.1s ease;
 }
 
 /* M-N4 / M-N5: colores de nivel de mic (verde = bajo, amarillo = medio, rojo = alto/ruido). */
-.mic-level-fill.level-low { background-color: #22c55e; }
+.mic-level-fill.level-low { background-color: var(--accent-secondary); }
 .mic-level-fill.level-mid { background-color: #eab308; }
 .mic-level-fill.level-high { background-color: #ef4444; }
 
@@ -1756,8 +1756,8 @@ body[data-theme="otono"] {
   --bg-card: #1e293b;
   --text-main: #f1f5f9;
   --text-muted: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
   --danger: #ef4444;
   --border: #334155;
 }
@@ -1846,7 +1846,7 @@ body[data-theme="otono"] {
 ========================================== */
 .karaoke-lyrics.theme-clasico { background: transparent; }
 .karaoke-lyrics.theme-clasico .karaoke-live-line.active { background: transparent; }
-.karaoke-lyrics.theme-clasico .karaoke-palabra-actual { color: #3b82f6; }
+.karaoke-lyrics.theme-clasico .karaoke-palabra-actual { color: var(--accent-secondary); }
 
 .karaoke-lyrics.theme-moderno { background: transparent; }
 .karaoke-lyrics.theme-moderno .karaoke-live-line.active { background: transparent; }
@@ -1873,7 +1873,7 @@ body[data-theme="otono"] {
 ========================================== */
 
 .theme-preview.clasico { background: linear-gradient(135deg, #111827 0%, #0f172a 100%); }
-.theme-preview.clasico .pv-bar:nth-child(1) { background: #3b82f6; }
+.theme-preview.clasico .pv-bar:nth-child(1) { background: var(--accent-secondary); }
 .theme-preview.clasico .pv-bar:nth-child(2) { background: #334155; }
 .theme-preview.clasico .pv-bar:nth-child(3) { background: #1e293b; }
 .theme-preview.clasico .pv-line:nth-child(1) { background: #f1f5f9; }
@@ -2360,8 +2360,8 @@ body[data-theme="otono"] {
   z-index: 10;
   transform: translateX(-50%) scale(1);
   opacity: 1;
-  border-color: #3b82f6;
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.35);
+  border-color: var(--accent-secondary);
+  box-shadow: 0 0 20px rgba(232, 67, 147, 0.35);
 }
 
 .avatar-deck-card:not(.active) {

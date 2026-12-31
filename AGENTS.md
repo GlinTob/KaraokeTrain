@@ -27,6 +27,8 @@
 | `style.css` | Colores hardcodeados de la paleta vieja reemplazados por variables CSS (`#22c55e` → `var(--accent-secondary)`, `#3b82f6` → `var(--accent-secondary)`, `#60a5fa` → `var(--accent-secondary)`, `#2563eb` → `var(--accent-secondary)`). Añadidos estilos `.tap-chip` y `.nav-icon-*::before`. |
 | `cloudflare-storage.js` | Emojis de consola (`⚠️`, `❌`, `☁️`, `📊`, `📡`, `⏱️`, `📦`, `🗑️`, `✅`) reemplazados por texto plano entre corchetes. |
 | `supabase-config.js` | Emoji `❌` de consola reemplazado por `[Error]`. |
+| `modules/estudio.js` | Colores hardcodeados de la paleta vieja reemplazados: `#22c55e` (estado pista cargada, línea 628) → `var(--accent-secondary)`; `#3b82f6` (botón "Seleccionar todos" del modal de conversión, línea 4567) → `#e84393` + texto blanco; `#22c55e` (modo Palabra del selector, línea 4603) → `#e84393`. |
+| `modules/mantenimiento-r2.js` | 149 reemplazos de caracteres corruptos y palabras mal escritas: imports rotos (`getLibraryListItemsFromSupabase`, `deleteLibraryItemsFromSupabase`), `toast`, métodos `String` (`toLowerCase`, `lastIndexOf`), atributos DOM (`class`, `dataset`), estilos CSS (`margin-bottom`), variables con `í`/`á` corruptas (`auditoría`, `filas`, `referencias`, `Supabase`), y docstrings/UI (comentarios, mensajes de estado, tarjetas HTML). |
 
 ## 3. Mapa de Versiones de Caché (`?v=`) en Imports Dinámicos e Inclusiones
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)` y `src`/`href` en `index.html`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
