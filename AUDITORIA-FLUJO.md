@@ -126,3 +126,21 @@ Orden seguro (crítico → simple), probar uno por uno. Tras completar, actualiz
 - `npm test`: ✅ suite completa pasa.
 
 **Exclusiones respetadas:** `separador/`, `.git/`, `.opencode/`, `.env` no fueron tocados.
+
+---
+
+## 4. Correcciones Aplicadas — Auditoría de `modules/config.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/config.js` (versión `?v=18`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron caracteres de reemplazo (�) y mojibake en comentarios: `Módulo`, `Lógica`, `módulos`, `más`, `aquí`, `navegación`, `cambió`, `sesión`, `traído`, `opción`. |
+| Texto de UI | Tarjeta de escenario: `♪ La canciín ♪` → `La canción` (texto plano, sin símbolos `♪`). |
+| Emojis removidos | Categorías de avatar: `icon` vacío en Superhéroes y Personajes (se removieron `🦸` y `🎭`). |
+| Símbolo decorativo | Indicador de tema activo: `"✓ Activo"` → `"Activo"` en las 4 tarjetas de tema. |
+
+**Impacto:** Ninguno en la API exportada ni en el comportamiento de la app. Solo limpieza de codificación y removido de adornos innecesarios en strings de JS.
+
+**Verificación:** `grep` de caracteres corruptos (`�`, `opciín`, `canciín`, `🦸`, `🎭`, `✓`) en `modules/config.js` → sin coincidencias.

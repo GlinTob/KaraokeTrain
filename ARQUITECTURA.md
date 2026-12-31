@@ -364,6 +364,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Conexiones:** `config.js` es importado por `afinador.js`, `karaoke.js`, `estudio.js` (indirecto) y `script.js`. Provee `getPentagramTolerance()` para el scoring y `getSelectedMicId()` para afinador y karaoke.
 
+**Correcciones aplicadas (auditoría de config.js):** Se limpió la codificación del archivo (caracteres de reemplazo / mojibake en comentarios: `Módulo`, `Lógica`, `módulos`, `más`, `aquí`, `navegación`, `cambió`, `sesión`, `traído`, `opción`), se corrigió el texto de la tarjeta de escenario (`La canción` sin símbolos `♪`), se removieron los emojis innecesarios de las categorías de avatar (`icon` vacío en Superhéroes y Personajes) y se eliminó el símbolo `✓` del indicador de tema activo (`"Activo"`). Estos cambios no afectan la API exportada ni el mapa de versiones `?v=18`.
+
 ---
 
 ### 1.9 `modules/mantenimiento-r2.js` (596 líneas)
@@ -378,7 +380,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - Duplicados: por contenido (mismo ETag + tamaño) y por nombre lógico (quita carpeta, timestamp, uuid y prefijo de tipo; detecta re-subidas de la misma canción/tipo).
 - `ejecutarAuditoria()` / `borrarHuerfanos(claves)`: pintan resumen + listas (máx. 200 filas por sección); el borrado exige `confirmDialog`, solo acepta claves marcadas como huérfanas en la última auditoría, borra secuencialmente con `deleteFileFromCloudflareDetailed` (si existe; fallback al booleano) y re-audita. Cada fallo se muestra con su motivo exacto (HTTP status + mensaje del Worker: 400 clave inválida, 401 token, 404 ruta no encontrada, 500 binding, etc.) en la tarjeta y en la consola.
 - `borrarRegistroRoto(id)`: elimina de Supabase un registro con referencia rota (su objeto R2 ya no existe; no se toca R2). Reutiliza `deleteLibraryItemsFromSupabase` (conserva audio compartido entre filas y maneja textos planos) y re-audita. En "Duplicados" (contenido y nombre), cada copia en uso muestra el/los registro(s) que la referencian (`"nombre" #id`) para poder borrar el sobrante desde la lista de la biblioteca.
-- `initR2Maintenance()`: engancha botones (idempotente con `dataset.r2Bound` y `safeAdd`) y delegación para el botón ðŸ—‘ por fila.
+- `initR2Maintenance()`: engancha botones (idempotente con `dataset.r2Bound` y `safeAdd`) y delegación para el botón de eliminar por fila.
 
 **Funciones puras exportadas (testeables):** `formatearBytes`, `claveDesdeUrlArchivo`, `clavesDeFila`, `esClaveLegada`, `nombreLogicoDeClave`.
 
