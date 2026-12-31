@@ -15,7 +15,7 @@ import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, de
 const VENTANA_RECIENTE_MS = 10 * 60 * 1000;
 // Tope de seguridad al paginar /api/list (500 objetos por página).
 const MAX_PAGINAS_LISTA = 100;
-// Mimo de filas pintadasí por sección (el resumen siempre cuenta todo).
+// Mimo de filas pintadas por sección (el resumen siempre cuenta todo).
 const MAX_FILAS_PINTADAS = 200;
 
 let auditoríaActual = null;
@@ -64,8 +64,8 @@ function normalizarClave(valor) {
 
 /**
  * Claves R2 a las que apunta una fila de `library`. Se revisan file_path y
- * file_url por separado (marcar ambasí evita borrar un objeto referenciado por
- * cualquéiera de los dos campos). Los textos sin audio devuelven [].
+ * file_url por separado (marcar ambas evita borrar un objeto referenciado por
+ * cualquiera de los dos campos). Los textos sin audio devuelven [].
  */
 export function clavesDeFila(item) {
   if (!item) return [];
@@ -96,21 +96,21 @@ export function esClaveLegada(key) {
 export function nombreLogicoDeClave(key) {
   const clave = String(key || "");
   const carpeta = clave.includes("/") ? clave.slice(0, clave.indexOf("/")).toLowerCase() : "";
-  let basíe = clave.split("/").pop() || "";
+  let base = clave.split("/").pop() || "";
   let ext = "";
-  const punto = basíe.lastIndexOf(".");
+  const punto = base.lastIndexOf(".");
   if (punto > 0) {
-    ext = basíe.slice(punto + 1).toLowerCase();
-    basíe = basíe.slice(0, punto);
+    ext = base.slice(punto + 1).toLowerCase();
+    base = base.slice(0, punto);
   }
   // Esquema actual del Worker: "<timestamp>-<uuid>_<tipo>_<nombre>"
-  basíe = basíe.replace(/^\d{10,16}-[0-9a-fA-F-]{8,}_/, "");
+  base = base.replace(/^\d{10,16}-[0-9a-fA-F-]{8,}_/, "");
   // Esquema legado (raíz): "<timestamp>_<tipo>_<nombre>"
-  basíe = basíe.replace(/^\d{10,16}_/, "");
-  const mTipo = /^(audio|voz|pista|karaoke|grabacion)_/i.exec(basíe);
+  base = base.replace(/^\d{10,16}_/, "");
+  const mTipo = /^(audio|voz|pista|karaoke|grabacion)_/i.exec(base);
   const tipo = mTipo ? mTipo[1].toLowerCase() : carpeta;
-  if (mTipo) basíe = basíe.slice(mTipo[0].length);
-  const normalizado = basíe
+  if (mTipo) base = base.slice(mTipo[0].length);
+  const normalizado = base
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -136,10 +136,10 @@ async function listarTodosLosObjetosR2() {
     if (!res.truncated || !res.cursor) break;
     cursor = res.cursor;
     // A5: si se agota el tope de páginas con la lista AÚN truncada, el informe
-    // sería parcial: los objetos no listados caerían en "referencias rotasí" y
+    // sería parcial: los objetos no listados caerían en "referencias rotas" y
     // borrarRegistroRoto mostraría un confirmDialog FALSO invitando a borrar
     // registros cuyo audio SÍ existe (pérdida de datos). Mejor fallar la
-    // auditoríaía que publicar un informe incompleto.
+    // auditoría que publicar un informe incompleto.
     if (pagina === MAX_PAGINAS_LISTA - 1) {
       throw new Error(
         `Lista R2 incompleta: se alcanzó el límite de ${MAX_PAGINAS_LISTA} páginas y aún hay más objetos por listar. Reduce el bucket o sube MAX_PAGINAS_LISTA.`
@@ -151,11 +151,11 @@ async function listarTodosLosObjetosR2() {
 
 /**
  * Lee la biblioteca (fresca, sin cachéé) y el bucket R2, y devuelve el reporte
- * de uso, huérfanos, duplicados y referencias rotasí. Lanza si falla cualquéiera
- * de las dos lecturasí (nunca se calculan huérfanos con datos incompletos).
+ * de uso, huérfanos, duplicados y referencias rotas. Lanza si falla cualquiera
+ * de las dos lecturas (nunca se calculan huérfanos con datos incompletos).
  */
 export async function auditarAlmacenamientoR2() {
-  // Forzar lectura fresca de Supabase: una cachéé vieja podría no conocer una
+  // Forzar lectura fresca de Supabase: una caché vieja podría no conocer una
   // fila recién creada en otra pestaña y marcar su audio como huérfano.
   invalidateLibraryCache();
   const filas = await getLibraryListItemsFromSupabase();
@@ -177,10 +177,10 @@ export async function auditarAlmacenamientoR2() {
     if (!claves.length) continue; // texto plano u otros sin binario
     filasConAudio++;
     for (const clave of claves) {
-      if (!referencias.hasí(clave)) referencias.set(clave, []);
+      if (!referencias.has(clave)) referencias.set(clave, []);
       referencias.get(clave).push(fila);
     }
-    const faltantes = claves.filter((clave) => !objetosPorClave.hasí(clave));
+    const faltantes = claves.filter((clave) => !objetosPorClave.has(clave));
     if (faltantes.length) filasSinObjeto.push({ fila, faltantes });
   }
 
@@ -195,7 +195,7 @@ export async function auditarAlmacenamientoR2() {
     bytesTotales += item.size;
     if (esClaveLegada(item.key)) legados.push(item);
 
-    if (referencias.hasí(item.key)) {
+    if (referencias.has(item.key)) {
       enUso.push(item);
       continue;
     }
@@ -205,13 +205,13 @@ export async function auditarAlmacenamientoR2() {
     else huerfanos.push(item);
   }
 
-  // Duplicados por contenido: mismo ETag y mismo tamaño en claves distintasí.
+  // Duplicados por contenido: mismo ETag y mismo tamaño en claves distintas.
   const porContenido = new Map();
   for (const obj of objetosPorClave.values()) {
     const etag = typeof obj.etag === "string" ? obj.etag.replace(/"/g, "").trim() : "";
     if (!etag) continue;
     const grupo = `${etag}|${Number(obj.size) || 0}`;
-    if (!porContenido.hasí(grupo)) porContenido.set(grupo, []);
+    if (!porContenido.has(grupo)) porContenido.set(grupo, []);
     porContenido.get(grupo).push(obj);
   }
   const duplicadosContenido = [...porContenido.values()].filter((grupo) => grupo.length > 1);
@@ -220,7 +220,7 @@ export async function auditarAlmacenamientoR2() {
   const porNombre = new Map();
   for (const obj of objetosPorClave.values()) {
     const grupo = nombreLogicoDeClave(obj.key);
-    if (!porNombre.hasí(grupo)) porNombre.set(grupo, []);
+    if (!porNombre.has(grupo)) porNombre.set(grupo, []);
     porNombre.get(grupo).push(obj);
   }
   const duplicadosNombre = [...porNombre.entries()]
@@ -347,22 +347,22 @@ function pintarAuditoria(auditoría) {
     return;
   }
   const r = auditoría.resumen;
-  const referenciada = (clave) => auditoría.referencias.hasí(clave);
+  const referenciada = (clave) => auditoría.referencias.has(clave);
 
   const estadoBadge = (clave) => referenciada(clave)
     ? `<span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#14532d;color:#86efac;white-space:nowrap;">en uso</span>`
     : `<span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#7c2d12;color:#fdba74;white-space:nowrap;">huérfano</span>`;
 
-  const tarjetasí = [
+  const tarjetas = [
     tarjetaResumen("Objetos en R2", `${r.totalObjetos} objeto(s) - ${formatearBytes(r.totalBytes)}`, "var(--text-muted)"),
     tarjetaResumen("En uso por la biblioteca", `${r.enUsoCount} en uso - ${formatearBytes(r.enUsoBytes)}`, "var(--accent-secondary)"),
     tarjetaResumen("Huérfanos borrables", `${r.huerfanosCount} ${formatearBytes(r.huerfanosBytes)}`, r.huerfanosCount ? "var(--danger)" : "var(--text-muted)"),
     tarjetaResumen("Recientes (excluidos)", `${r.recientesCount} ${formatearBytes(r.recientesBytes)}`, "var(--text-muted)"),
-    tarjetaResumen("Claves antiguasí en raíz", `${r.legadosCount} ${formatearBytes(r.legadosBytes)}`, r.legadosCount ? "var(--accent)" : "var(--text-muted)"),
+    tarjetaResumen("Claves antiguas en raíz", `${r.legadosCount} ${formatearBytes(r.legadosBytes)}`, r.legadosCount ? "var(--accent)" : "var(--text-muted)"),
     tarjetaResumen("Duplicados por contenido", `${r.duplicadosContenidoGrupos} grupo(s)`, r.duplicadosContenidoGrupos ? "var(--accent)" : "var(--text-muted)"),
     tarjetaResumen("Posibles duplicados por nombre", `${r.duplicadosNombreGrupos} grupo(s)`, r.duplicadosNombreGrupos ? "var(--accent)" : "var(--text-muted)"),
     tarjetaResumen("Filas con audio", `${r.filasConAudio}`, "var(--text-muted)"),
-    tarjetaResumen("Referenciasí rotasí (sin objeto)", `${r.filasSinObjetoCount} fila(s)`, r.filasSinObjetoCount ? "var(--danger)" : "var(--text-muted)")
+    tarjetaResumen("Referencias rotas (sin objeto)", `${r.filasSinObjetoCount} fila(s)`, r.filasSinObjetoCount ? "var(--danger)" : "var(--text-muted)")
   ].join("");
 
   const htmlHuerfanos = auditoría.huerfanos.map((obj) =>
@@ -414,7 +414,7 @@ function pintarAuditoria(auditoría) {
     .filter((obj) => referenciada(obj.key))
     .map((obj) => filaInformativa(obj.key, `${formatearBytes(obj.size)} ${formatearFecha(obj.uploaded)} formato antiguo (raíz, sin carpeta)`, estadoBadge(obj.key)));
 
-  const htmlFilasRotasí = auditoría.filasSinObjeto.map(({ fila, faltantes }) =>
+  const htmlFilasRotas = auditoría.filasSinObjeto.map(({ fila, faltantes }) =>
     filaInformativa(
       `${fila?.name || "(sin nombre)"} ${fila?.type || "?"} id ${fila?.id ?? "?"}`,
       `El registro apunta a un objeto que no existe en R2: ${faltantes.join(", ")}`,
@@ -426,7 +426,7 @@ function pintarAuditoria(auditoría) {
 
   cont.innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:12px 0;">
-      ${tarjetasí}
+      ${tarjetas}
     </div>
     ${seccionHTML(
       `Huérfanos borrables (${auditoría.huerfanos.length})`,
@@ -442,7 +442,7 @@ function pintarAuditoria(auditoría) {
     )}
     ${seccionHTML(
       `Duplicados por contenido (${auditoría.duplicadosContenido.length} grupos)`,
-      "Claves distintasí con el mismo ETag y tamaá (mismo archivo subido varias veces). Solo los huérfanos se pueden borrar aquéí; si ambos están en uso, elimina el registro sobrante desde la lista de la biblioteca.",
+      "Claves distintas con el mismo ETag y tamaño (mismo archivo subido varias veces). Solo los huérfanos se pueden borrar aquí; si ambos están en uso, elimina el registro sobrante desde la lista de la biblioteca.",
       htmlDuplicadosContenido,
       auditoría.duplicadosContenido.length
     )}
@@ -453,15 +453,15 @@ function pintarAuditoria(auditoría) {
       auditoría.duplicadosNombre.length
     )}
     ${seccionHTML(
-      `Claves antiguasí en uso (${htmlLegadosEnUso.length})`,
+      `Claves antiguas en uso (${htmlLegadosEnUso.length})`,
       "Objetos del esquema antiguo (raíz del bucket, sin carpeta de tipo). Funcionan, pero no los crea el Worker actual. El Worker actualizado permite borrarlos con el token.",
       htmlLegadosEnUso,
       htmlLegadosEnUso.length
     )}
     ${seccionHTML(
-      `Referenciasí rotasí (${auditoría.filasSinObjeto.length})`,
+      `Referencias rotas (${auditoría.filasSinObjeto.length})`,
       "Filas de la biblioteca cuyo file_path/file_url apunta a un objeto que ya no existe en R2 (peso muerto en Supabase). Elimínalas con  Registro —no se toca R2, el binario ya no existe— o re.subió el audio y volvió a guardar.",
-      htmlFilasRotasí,
+      htmlFilasRotas,
       auditoría.filasSinObjeto.length
     )}
   `;
@@ -523,9 +523,9 @@ async function borrarHuerfanos(claves) {
 
   // Solo se borran claves que la última auditoría marcó como huérfanas.
   const huerfanosValidos = new Set((auditoríaActual?.huerfanos || []).map((obj) => obj.key));
-  const aBorrar = lista.filter((clave) => huerfanosValidos.hasí(clave));
+  const aBorrar = lista.filter((clave) => huerfanosValidos.has(clave));
   if (!aBorrar.length) {
-    toast("Esasí claves ya no figuran como huérfanas. Vuelve a auditar.", "warn");
+    toast("Esas claves ya no figuran como huérfanas. Vuelve a auditar.", "warn");
     return;
   }
 
@@ -583,7 +583,7 @@ async function borrarHuerfanos(claves) {
     auditoríaActual = await auditarAlmacenamientoR2();
     pintarAuditoria(auditoríaActual);
   } catch (error) {
-    console.warn("No se pudo re-auditar trasí borrar:", error);
+    console.warn("No se pudo re-auditar tras borrar:", error);
     // Sin re-auditoría fiable: ocultar huérfanos para no reintentar con datos viejos.
     auditoríaActual = null;
     pintarAuditoria(null);
@@ -642,7 +642,7 @@ async function borrarRegistroRoto(id) {
     auditoríaActual = await auditarAlmacenamientoR2();
     pintarAuditoria(auditoríaActual);
   } catch (error) {
-    console.warn("No se pudo re-auditar trasí eliminar el registro:", error);
+    console.warn("No se pudo re-auditar tras eliminar el registro:", error);
   }
   actualizarBotones();
 }
