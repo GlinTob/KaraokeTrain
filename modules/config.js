@@ -1,9 +1,9 @@
 import { $, toast, safeAdd } from "./utils.js?v=2";
 
 /**
- * M�dulo de Configuración.
+ * Módulo de Configuración.
  * Gestiona preferencias locales, tema/escenario, micrófonos y avatares.
- * (L�gica base traída del repo antiguo y adaptada a la arquitectura actual.)
+ * (Lógica base traída del repo antiguo y adaptada a la arquitectura actual.)
  */
 
 // -------------------------------------------------------------------
@@ -50,12 +50,12 @@ let activeAvatarUser = "P1";
 const deckIndex = {};
 
 // -------------------------------------------------------------------
-// AVATARES (traádo del config antiguo)
+// AVATARES (traído del config antiguo)
 // -------------------------------------------------------------------
 const AVATAR_CATEGORIES = {
   superheroes: {
     name: "Superhéroes",
-    icon: "🦸",
+    icon: "",
     color: "#FF6B6B",
     characters: [
       { id: "batman", name: "Batman", img: "../assets/avatares/batman.png" },
@@ -89,7 +89,7 @@ const AVATAR_CATEGORIES = {
   },
   personajes: {
     name: "Personajes",
-    icon: "🎭",
+    icon: "",
     color: "#AB8CFF",
     characters: [
       { id: "anonymous", name: "Anonymous", img: "../assets/avatares/anonymous.png" },
@@ -186,7 +186,7 @@ function syncAppThemeCard(theme) {
     card.classList.toggle("active", on);
     card.setAttribute("aria-pressed", on ? "true" : "false");
     const check = card.querySelector(".theme-card-check");
-    if (check) check.textContent = on ? "✓ Activo" : "";
+    if (check) check.textContent = on ? "Activo" : "";
   });
 }
 
@@ -221,7 +221,7 @@ export function renderAppThemeGrid() {
         </div>
       </div>
       <div class="theme-card-name">${theme.name}</div>
-      <span class="theme-card-check">${isActive ? "✓ Activo" : ""}</span>
+      <span class="theme-card-check">${isActive ? "Activo" : ""}</span>
     `;
     const selectTheme = () => {
       safeSetItem("karaokeTrain_theme", theme.id);
@@ -244,7 +244,7 @@ function syncKaraokeThemeCard(stageId) {
     card.classList.toggle("active", on);
     card.setAttribute("aria-pressed", on ? "true" : "false");
     const check = card.querySelector(".theme-card-check");
-    if (check) check.textContent = on ? "✓ Activo" : "";
+    if (check) check.textContent = on ? "Activo" : "";
   });
 }
 
@@ -283,14 +283,14 @@ export function renderKaraokeThemeGrid() {
           <div class="pv-bar" style="background: ${stage.pv.texto};"></div>
         </div>
         <div class="pv-content">
-          <div class="pv-lyric" style="color: ${stage.pv.texto}; background: ${stage.pv.linea};">♪ La canciín ♪</div>
+          <div class="pv-lyric" style="color: ${stage.pv.texto}; background: ${stage.pv.linea};">La canción</div>
           <div class="pv-line" style="background: ${stage.pv.texto};"></div>
           <div class="pv-line short" style="background: ${stage.pv.linea};"></div>
           <div class="pv-block" style="background: ${stage.pv.texto};"></div>
         </div>
       </div>
       <div class="theme-card-name">${stage.name}</div>
-      <span class="theme-card-check">${isActive ? "✓ Activo" : ""}</span>
+      <span class="theme-card-check">${isActive ? "Activo" : ""}</span>
     `;
     card.addEventListener("click", () => selectKaraokeStage(stage.id));
     card.addEventListener("keydown", (e) => {
@@ -308,7 +308,7 @@ export function inicializarEscenarioDesdeMemoria() {
 }
 
 // -------------------------------------------------------------------
-// API usada por otros m�dulos (compat)
+// API usada por otros módulos (compat)
 // -------------------------------------------------------------------
 export function getSelectedMicId(micNum = 1) {
   const select = $(micNum === 2 ? "mic2Select" : "mic1Select");
@@ -374,12 +374,12 @@ export function getMicCount() {
   return safeGetItem("karaokeTrain_micCount") === "2" ? "2" : "1";
 }
 
-// Dificultad de karaoke (pentagrama): la app actual usa una sola opciín efectiva.
+// Dificultad de karaoke (pentagrama): la app actual usa una sola opción efectiva.
 export function getPentagramDifficultyLevelLabel() {
   return "Fácil (3 semitonos)";
 }
 
-// Dificultad del afinador: la app actual usa una sola opciín efectiva.
+// Dificultad del afinador: la app actual usa una sola opción efectiva.
 export function getDifficultyLevel() { return 1; }
 export function getDifficultyLevelLabel() { return "Medio (30)"; }
 
@@ -897,7 +897,7 @@ function wireSettingsOnce() {
   window.addEventListener("pagehide", handleSettingsPageHide);
   window.addEventListener("storage", handleStorageSync);
 
-  // Mic count / gain sliders se cablean aquú por si initSettings se llama m�s de una vez.
+  // Mic count / gain sliders se cablean aquí por si initSettings se llama más de una vez.
   const micCountSel = $("micCount");
   if (micCountSel) {
     safeAdd("micCount", "change", (e) => {
@@ -925,7 +925,7 @@ function wireSettingsOnce() {
     });
   });
 
-  // Botones "Primeros pasos" / navegaciín declarativa.
+  // Botones "Primeros pasos" / navegación declarativa.
   document.querySelectorAll("[data-go]").forEach((btn) => {
     if (!(btn instanceof HTMLElement)) return;
     if (btn.dataset.goBound === "true") return;
@@ -955,7 +955,7 @@ export async function initSettings() {
   }
   toggleMic2Visibility();
 
-  // Sliders de ganancia (por si cambií en otra sesiín antes de montar listeners).
+  // Sliders de ganancia (por si cambió en otra sesión antes de montar listeners).
   [1, 2].forEach((micNum) => {
     const slider = $(`mic${micNum}Gain`);
     const valEl = $(`mic${micNum}GainVal`);
