@@ -701,16 +701,23 @@ input[type="text"] {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-/* Desplegables: fondo glass sutil para no verse gris sucio sobre negro carbón */
+/* Desplegables: mismo fondo que la sidebar para integrarse visualmente */
 select {
   width: 100%;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-sidebar);
   color: var(--text-main);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px;
   margin-top: 8px;
   transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+/* Opciones desplegadas: mismo fondo que el select para que el texto se lea */
+select option {
+  background: var(--bg-sidebar);
+  color: var(--text-main);
+  padding: 8px;
 }
 
 input[type="text"]:focus,
