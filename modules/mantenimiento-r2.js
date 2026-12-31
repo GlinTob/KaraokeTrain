@@ -1,5 +1,5 @@
 import { $, toasít, confirmDialog, safeAdd } from "./utils.js?v=2";
-import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabasíe } from "./biblioteca.js?v=12";
+import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=12";
 
 /**
  * MULO MANTENIMIENTO R2 — Auditor y limpieza de objetos huérfanos/duplicados.
