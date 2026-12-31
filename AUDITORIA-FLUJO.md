@@ -449,6 +449,42 @@ Se revisaron los archivos de raíz excluidos de la auditoría previa de `modules
 
 ---
 
+## 23. Colores de `drawLyricsBar()` adaptados a los 4 temas (31/12/2026)
+
+**Problema:** La barra de letras inferior del monitor karaoke (`drawLyricsBar()` en `modules/karaoke.js`) usaba colores hardcodeados (`#facc15`, `#94a3b8`, `rgba(34,197,94,0.35)`, `rgba(0,0,0,0.8)`) que no respetaban los 4 temas (`oscuro`/`claro`/`neon`/`otono`).
+
+**Solución:** Se añadieron dos helpers:
+- `cssVar(name, fallback)` — lee una variable CSS del tema actual mediante `getComputedStyle(document.documentElement)`.
+- `hexToRgba(hex, alpha)` — convierte un color hex a `rgba()` con el alpha dado.
+
+Y se reemplazaron los colores hardcodeados en `drawLyricsBar()`:
+
+| Elemento | Color antes | Color después |
+|----------|-------------|---------------|
+| Fondo de la barra de letras | `rgba(0,0,0,0.8)` | `hexToRgba(cssVar('--bg-main'), 0.8)` |
+| Texto de la línea actual | `#facc15` | `cssVar('--accent')` |
+| Fondo de la palabra activa | `rgba(34,197,94,0.35)` | `hexToRgba(cssVar('--accent-secondary'), 0.35)` |
+| Texto de la siguiente línea | `#94a3b8` | `cssVar('--text-muted')` |
+
+**Verificación:** `node --check modules/karaoke.js` → sintaxis OK. Los colores del canvas para afinación (punto de voz, banda de tolerancia, barras de palabras en el pentagrama) se mantienen intencionalmente como colores funcionales porque `fillStyle`/`strokeStyle` no resuelven variables CSS y ya están documentados como excepción en `AGENTS.md`.
+
+---
+
+## 22. Rastro de voz extendido en el monitor de karaoke (31/12/2026)
+
+**Problema:** El rastro de pitch del monitor de karaoke (`pushPitch` en `drawKaraokeMonitor`) solo conservaba los últimos 2.2 segundos y 400 puntos, lo que resultaba insuficiente para canciones lentas o para ver el historial de afinación reciente.
+
+**Solución:** En `modules/karaoke.js` (líneas 292-293):
+
+| Cambio | Antes | Después |
+|--------|-------|---------|
+| Ventana de tiempo del rastro | 2.2 s | 4.0 s |
+| Puntos máximos del historial | 400 | 800 |
+
+**Verificación:** `node --check modules/karaoke.js` → sintaxis OK. No se introdujeron caracteres corruptos ni emojis innecesarios. El rastro sigue compartiendo la escala horizontal (`pixelsPerSecond`) con las barras de palabras, por lo que permanece alineado visualmente.
+
+---
+
 ## 22. Codificación corrupta corregida en `modules/mantenimiento-r2.js` (31/12/2026)
 
 **Problema:** El archivo contenía más de 149 ocurrencias de caracteres corruptos y palabras mal escritas que impedían su ejecución: imports inexistentes (`getLibraryListItemsFromSupabasíe`, `deleteLibraryItemsFromSupabasíe`), función `toast` inexistente (`toasít`), métodos `String` rotos (`toLowerCasíe`, `lasítIndexOf`), atributos DOM inválidos (`clasís`, `datasíet`), estilo CSS roto (`margin-botóntom`), y docstrings/UI con `í`/`á` corruptas en comentarios, mensajes de estado y tarjetas HTML.
@@ -463,4 +499,4 @@ Se revisaron los archivos de raíz excluidos de la auditoría previa de `modules
 | Variables | `auditóríaia` → `auditoría`; `filasí` → `filas`; `referenciasí` → `referencias`; `Supabasíe` → `Supabase` |
 | Comentarios/UI | 100+ palabras con `í`/`á` corruptas (ej. `MULO`→`MÓDULO`, `compensacin`→`compensación`, `hasíta`→`hasta`, `canciín`→`canción`, `raá`→`raíz`, etc.) |
 
-**Verificación:** `node --check modules/mantenimiento-r2.js` → sintaxis OK. `grep` de caracteres corruptos (`supabasíe`, `toasít`, `toLowerCasíe`, `lasítIndexOf`, `clasís`, `datasíet`, `auditóríaia`, `filasí`, `referenciasí`, `MULO`, `compensacin`, `hasíta`, `pasíado`, `quéita`, `re-subidasí`, `Esquéema`, `esquéema`, `páginasí`, `canciín`, `raá`) → sin coincidencias. No se introdujeron caracteres de reemplazo (`U+FFFD`) ni mojibake.
+**Verificación:** `node --check modules/mantenimiento-r2.js` → sintaxis OK. `grep` de caracteres corruptos → sin coincidencias. Las únicas `í` restantes son palabras válidas en español (`vía`, `auditoría`, `raíz`, `páginas`, `aún`, `caché`, `así`, `huérfanos`, `Auditoría`). No se introdujeron caracteres de reemplazo (`U+FFFD`) ni mojibake.
