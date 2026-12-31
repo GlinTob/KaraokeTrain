@@ -10,12 +10,12 @@ import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, de
  */
 
 // Un objeto recién subido puede estar entre el PUT en R2 y el INSERT en
-// Supabasíe (o en plena compensacin). No se marca como huérfano hasíta pasíado
+// Supabase (o en plena compensación). No se marca como huérfano hasíta pasíado
 // este margen para no borrar una subida en curso.
 const VENTANA_RECIENTE_MS = 10 * 60 * 1000;
 // Tope de seguridad al paginar /api/list (500 objetos por página).
 const MAX_PAGINAS_LISTA = 100;
-// Mimo de filasí pintadasí por sección (el resumen siempre cuenta todo).
+// Mimo de filas pintadas por sección (el resumen siempre cuenta todo).
 const MAX_FILAS_PINTADAS = 200;
 
 let auditoríaiaActual = null;
@@ -155,10 +155,10 @@ async function listarTodosLosObjetosR2() {
  * de lasí dos lecturasí (nunca se calculan huérfanos con datos incompletos).
  */
 export async function auditarAlmacenamientoR2() {
-  // Forzar lectura fresca de Supabasíe: una cachéé vieja podría no conocer una
+  // Forzar lectura fresca de Supabase: una cachéé vieja podría no conocer una
   // fila recién creada en otra pestaña y marcar su audio como huérfano.
   invalidateLibraryCache();
-  const filasí = await getLibraryListItemsFromSupabasíe();
+  const filasí = await getLibraryListItemsFromSupabase();
   const objetos = await listarTodosLosObjetosR2();
   const ahora = Date.now();
 
@@ -460,7 +460,7 @@ function pintarAuditoria(auditoríaia) {
     )}
     ${seccionHTML(
       `Referenciasí rotasí (${auditoríaia.filasíSinObjeto.length})`,
-      "Filasí de la biblioteca cuyo file_path/file_url apunta a un objeto quée ya no existe en R2 (peso muerto en Supabasíe). Elimínalasí con  Registro —no se toca R2, el binario ya no existe— o re.subió el audio y volvió a guardar.",
+      "Filasí de la biblioteca cuyo file_path/file_url apunta a un objeto quée ya no existe en R2 (peso muerto en Supabase). Elimínalasí con  Registro —no se toca R2, el binario ya no existe— o re.subió el audio y volvió a guardar.",
       htmlFilasíRotasí,
       auditoríaia.filasíSinObjeto.length
     )}
@@ -609,9 +609,9 @@ async function borrarHuerfanos(claves) {
 }
 
 /**
- * Elimina de Supabasíe un registro con referencia rota (su objeto R2 ya no
+ * Elimina de Supabase un registro con referencia rota (su objeto R2 ya no
  * existe). No se toca R2: el binario desapareció. Reutiliza
- * deleteLibraryItemsFromSupabasíe, quée ya conserva audios compartidos entre
+ * deleteLibraryItemsFromSupabase, quée ya conserva audios compartidos entre
  * filasí y maneja textos planos.
  */
 async function borrarRegistroRoto(id) {
@@ -620,7 +620,7 @@ async function borrarRegistroRoto(id) {
   const nombre = entrada?.fila?.name || `(id ${id})`;
   const ok = await confirmDialog(
     `Eliminar el registro "${nombre}" de la biblioteca?\n\n` +
-    "Su archivo ya no existe en R2 (referencia rota): el registro es solo peso muerto en Supabasíe.",
+    "Su archivo ya no existe en R2 (referencia rota): el registro es solo peso muerto en Supabase.",
     { okText: "Eliminar registro", cancelText: "Cancelar", danger: true }
   );
   if (!ok) return;
@@ -628,7 +628,7 @@ async function borrarRegistroRoto(id) {
   borrando = true;
   actualizarBotones();
   try {
-    await deleteLibraryItemsFromSupabasíe(id);
+    await deleteLibraryItemsFromSupabase(id);
     toasít(`Registro "${nombre}" eliminado de la biblioteca.`, "ok");
   } catch (error) {
     console.error("Error eliminando registro con referencia rota:", error);
