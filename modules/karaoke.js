@@ -289,8 +289,8 @@ export function drawKaraokeMonitor(currentTime, currentFreq, currentFreq2) {
       if (currentTime < lastT - 0.5) hist.length = 0;
     }
     hist.push({ f: f > 0 ? f : null, t: currentTime });
-    while (hist.length && (currentTime - hist[0].t) > 2.2) hist.shift();
-    if (hist.length > 400) hist.splice(0, hist.length - 400);
+    while (hist.length && (currentTime - hist[0].t) > 4.0) hist.shift();
+    if (hist.length > 800) hist.splice(0, hist.length - 800);
   };
 
   if (karaokeDuoSplitMode) {
@@ -912,6 +912,28 @@ function getActiveSegmentIndex(segments, currentTime) {
   return idx;
 }
 
+// Lee una variable CSS del tema actual para usarla en el canvas.
+// fillStyle/strokeStyle no resuelven variables CSS directamente, así que se
+// resuelven aquí una vez por frame (o por cambio de tema).
+function cssVar(name, fallback = '') {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+// Convierte un color hex (#RRGGBB o #RGB) a rgba con alpha dada.
+function hexToRgba(hex, alpha) {
+  let h = hex.replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function drawLyricsBar(canvas, ctx, currentTime) {
   // K3: ya no se exige el flag de grabación. El monitor de letras debe pintar
   // también en modo preview/monitor (antes quedaba en blanco hasta empezar a
@@ -929,12 +951,12 @@ function drawLyricsBar(canvas, ctx, currentTime) {
   const lyricH = Math.max(60, canvas.height * 0.14);
   const lyricY = canvas.height - lyricH;
 
-  ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+  ctx.fillStyle = hexToRgba(cssVar('--bg-main', '#0c0a10'), 0.8);
   ctx.fillRect(0, lyricY, canvas.width, lyricH);
 
   // Texto de la línea actual: más grande y en amarillo
   ctx.textAlign = "center";
-  ctx.fillStyle = "#facc15";
+  ctx.fillStyle = cssVar('--accent', '#f5b942');
   ctx.font = "bold 30px Arial";
   ctx.textBaseline = "alphabetic";
   ctx.fillText(seg.text || "", canvas.width / 2, lyricY + lyricH * 0.35);
@@ -967,7 +989,7 @@ function drawLyricsBar(canvas, ctx, currentTime) {
       }
       if (encontrado && palabraAncho > 0) {
         const pad = 4;
-        ctx.fillStyle = "rgba(34, 197, 94, 0.35)";
+        ctx.fillStyle = hexToRgba(cssVar('--accent-secondary', '#e84393'), 0.35);
         const bx = x - pad;
         const by = lyricY + lyricH * 0.35 - 26;
         ctx.fillRect(bx, by, palabraAncho + pad * 2, 32);
@@ -978,7 +1000,7 @@ function drawLyricsBar(canvas, ctx, currentTime) {
   // Siguiente línea (opcional: un poco de contexto)
   const next = textSegments[currentIdx + 1];
   if (next) {
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = cssVar('--text-muted', '#c3b6cf');
     ctx.font = "italic 20px Arial";
     ctx.fillText(next.text || "", canvas.width / 2, lyricY + lyricH * 0.82);
   }
