@@ -690,10 +690,21 @@ button:disabled {
 ========================================== */
 input[type="file"],
 input[type="password"],
-select,
 input[type="text"] {
   width: 100%;
   background: var(--input-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  margin-top: 8px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+/* Desplegables: fondo glass sutil para no verse gris sucio sobre negro carbón */
+select {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
   color: var(--text-main);
   border: 1px solid var(--border);
   border-radius: 10px;
