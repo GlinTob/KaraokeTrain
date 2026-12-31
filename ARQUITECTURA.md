@@ -16,7 +16,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Componentes:**
 - Overlay de bienvenida interactivo (tour guiado de 5 pasos para primeros usuarios).
-- Barra lateral de navegación (`.sidebar`) con botones: Config, Biblioteca, Estudio, Afinador, Cambiar Tono, Karaoke. Cada botón incluye un icono decorativo `<span class="nav-icon" aria-hidden="true">` (solo `<span>` interno); los ids de los botones no cambian porque los referencia el enrutador en `script.js`.
+- Barra lateral de navegación (`.sidebar`) con botones: Config, Biblioteca, Estudio, Afinador, Cambiar Tono, Karaoke. Cada botón incluye un icono `<span class="nav-icon nav-icon-*" aria-hidden="true"></span>` (solo `<span>` interno, vacío; el dibujo se resuelve con CSS `::before` y no lleva emoji). Los ids de los botones no cambian porque los referencia el enrutador en `script.js`.
 - Contenedores de pestañas (`.tab`) para cada módulo funcional.
 - Canvas principal de monitoreo para Karaoke (`#karaokeCanvas`) y Afinador (`#agujaCanvas`).
 - Carga diferida de scripts principales y configuración runtime para Supabase y Cloudflare R2.
@@ -31,7 +31,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `window.VITE_SUPABASE_URL` — URL del proyecto Supabase.
 - `window.VITE_SUPABASE_ANON_KEY` — clave anónima de Supabase (pública por diseño; la protección real es RLS).
 - `window.VITE_CLOUDFLARE_R2_BASE_URL` — base URL del Worker de Cloudflare R2.
-- `window.CLOUDFLARE_UPLOAD_TOKEN` — token Bearer para `/api/upload`, `/api/delete` y `/api/list`. âš ï¸ Ver nota de seguridad abajo.
+- `window.CLOUDFLARE_UPLOAD_TOKEN` — token Bearer para `/api/upload`, `/api/delete` y `/api/list`. Aviso: ver nota de seguridad abajo.
 - `window.CLOUDFLARE_R2_CONFIG` — configuración de subida a R2.
 
 **Nota de seguridad (token R2 expuesto):** `CLOUDFLARE_UPLOAD_TOKEN` viaja en un archivo estático público, así que cualquier visitante puede leerlo y subir/borrar objetos del bucket (el propio `wrangler.toml` lo llama SECRETO). Mitigación a corto plazo: rotarlo periódicamente con `npx wrangler secret put UPLOAD_TOKEN` y actualizar `env-config.js`. Solución de fondo: que el Worker autentique con el JWT de sesión de Supabase del usuario (o proxy serverless en Vercel) en lugar de un token fijo compartido con el navegador.
@@ -46,9 +46,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 1.2 `script.js` (641 líneas)
+### 1.2 `script.js` (665 líneas)
 
 **Propósito:** Enrutador dinámico (`showTab`), gestor de carga perezosa (lazy load) de pestañas con control de secuencia anti-carreras (`navSeq`), limpieza al salir de pestañas (`cleanupTab`) y punto de entrada (`DOMContentLoaded`).
+
+**Limpieza de codificación:** Los mensajes de consola con mojibake (secuencias UTF-8 malinterpretadas en `console.log`/`console.warn`/`console.error`) se sustituyeron por texto plano entre corchetes (ej. `[Navegación]`, `[Error]`, `[Lazy Load]`). Los `toast()` de error y el `textContent` del botón Auto-scroll se corrigieron a texto plano sin símbolos corruptos.
 
 **Estado global:**
 - `state` — `{ instrumentalUrl, letraLrc, isRecording }`.
@@ -66,8 +68,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `iniciarAplicacion()` | Muestra la bienvenida si no se ha visto (`karaokeTrain_bienvenidaVista`) y llama a `showTab("Config")`. |
 
 **Eventos globales registrados con `safeAdd` (idempotentes):**
-- Sidebar: `btnConfig`, `btnBiblioteca`, `btnEstudio`, `btnAfinador`, `btnCambiarTono`, `btnKaraoke` â†’ `showTab`.
-- Afinador: `recordBtn` â†’ `toggleRecording()`.
+- Sidebar: `btnConfig`, `btnBiblioteca`, `btnEstudio`, `btnAfinador`, `btnCambiarTono`, `btnKaraoke` → `showTab`.
+- Afinador: `recordBtn` → `toggleRecording()`.
 - Estudio: todos los botones de taps, cargas de pista/voz/letra, auto-scroll, conversión de karaokes, auditoría.
 - Biblioteca: `saveLibraryFileBtn`, filtros de carpeta.
 - Cambiar tono: `loadPitchKaraokeBtn`, `pitchPlayBtn`, `pitchStopBtn`, `pitchSaveBtn`, `pitchSendToKaraokeBtn`.
@@ -83,7 +85,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 1.3 `modules/estudio.js` (1372 líneas)
+### 1.3 `modules/estudio.js` (4749 líneas)
 
 **Propósito:** Entorno de mezcla, sincronización manual con taps (`TapSyncManager`), edición de letras y conversión de formatos.
 
@@ -92,7 +94,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - `modules/biblioteca.js?v=12` (funciones de Supabase)
 - `modules/afinador.js?v=3` (`noteToFrequency`, `frequencyToMidi`, `midiToNoteName`, `frequencyToNoteName`)
 - `modules/audio-controller.js?v=4` (`getAudioController`)
-- `modules/karaoke.js?v=41` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
+- `modules/karaoke.js?v=42` (`renderKaraokeLyrics`) — import estático para evitar depender de `window`.
 
 **Variables de estado:**
 - `textSegments`, `autoScrollEnabled`, `studioTrackBlob`, `studioTrackId`, `trackLoadSeq`, `selectedVoiceBlob`, `selectedVoiceId`, `selectedTextId`, `voiceLoadSeq`, `textLoadSeq`.
@@ -123,7 +125,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 |---|---|
 | `initEstudio()` | Adjunta listener de `storage` para tap-sync, refresca checklist. No pobla selects (se hace en `script.js` tras el lazy load). |
 | `destroyEstudio()` | Incrementa `trackLoadSeq`/`voiceLoadSeq`/`textLoadSeq` (invalida cargas en vuelo), quita listener de teclado, desadjunta listener de `storage`, pausa reproductores del Estudio (`player`, `selectedVoicePlayer`, `window.activeTapPlayer`). No toca `<audio>` de Karaoke. |
-| `refreshStudioChecklist()` | Actualiza los indicadores visuales de pista, voz y letra cargadas. |
+| `refreshStudioChecklist()` | Actualiza los indicadores visuales de pista, voz y letra cargadas en texto plano (`Listo`/`Pendiente`). |
 | `refreshStudioSelectors()` | Refresca los 3 selects (pista, voz, letra) en paralelo con `Promise.allSettled`. |
 | `loadTrackOptionsInStudio()` | Llena `studioTrackSelect` con ítems tipo "pista" de Supabase. |
 | `loadSelectedTrackFromLibraryStudio()` | Descarga el blob de la pista, crea object URL, asigna a `player`. Usa `trackLoadSeq` como token anti-carrera. Asigna `studioTrackId` solo en el punto de commit (después de verificar blob). Revoca object URLs previas (FIX #26). |
@@ -155,9 +157,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 - El resumen final lista cada palabra que requiere revisión manual con su **línea (renglón)**, texto y tipo de problema (`requierenRevisionManual`), dentro de un diálogo `confirmDialog` con contenedor scrollable (máx. 300 px, `overflow-y: auto`) para que el listado completo sea legible aunque sea largo.
 - No se desplazan taps vecinos para resolver estos problemas: requieren re-sincronización manual del usuario.
 
+**Correcciones aplicadas (auditoría de `modules/estudio.js`):** Se restauró la codificación UTF-8 de comentarios y textos (237 caracteres de reemplazo y mojibake extendido en 379 líneas), se corrigieron textos visibles (`reproducción`, `duración inválida`, `corrección`, `Sesión`, `¿Analizar...?`, etc.) y se retiraron los 65 emojis y símbolos decorativos de strings de UI/consola: `refreshStudioChecklist()` usa `Listo`/`Pendiente`, el botón Auto-scroll usa `Auto-scroll: ON` y `forzarDesc` usa texto plano (`tap a tap`). No cambia la API exportada ni la lógica de audio; la versión de caché sube a `?v=22`.
+
 ---
 
-### 1.4 `modules/karaoke.js` (1187 líneas)
+### 1.4 `modules/karaoke.js` (3684 líneas)
 
 **Propósito:** Núcleo de grabación sincronizada, renderizado gráfico del monitor en Canvas y mezcla final.
 
@@ -187,6 +191,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `obtenerPaleta(hue)` | Retorna configuración de colores por tema (clasico, moderno, disco, acustico, fiesta, retrowave). Usa `karaokeStageThemeCache`. |
 | `drawKaraokeMonitor(currentTime, currentFreq, currentFreq2)` | Renderiza el canvas del monitor karaoke: pentagrama (notas naturales C2-C6), barras de palabras, rastro de pitch, punto de voz, línea de disparo, letras activas. Salta repintado si `document.hidden` o canvas no visible (P15). Usa `getPentagramTolerance()` una vez por frame. |
 | `drawRegion(...)` | Dibuja una región del pentagrama (solo o dúo): clave de sol, etiquetas de notas, barras de palabras con banda de tolerancia, rastro de pitch, punto actual, línea de disparo. |
+| `drawAvatarBlock(pTop, pBottom, parte, avatarBlockW, ctx)` | Dibuja el nombre y el avatar del cantante en el monitor. Si no hay avatar elegido o la imagen falla, dibuja una silueta de persona (cabeza y hombros) en el canvas con el color del rastro: `#38bdf8` para P1 y `#fb923c` para P2. |
 | `drawLyricsBar(canvas, ctx, currentTime)` | Dibuja la barra de letra actual y la siguiente en la parte inferior del canvas. |
 | `startKaraokePreviewLoop()` / `stopKaraokePreviewLoop()` | Loop de rAF para repintar el monitor mientras la pista suena (fuera de grabación). |
 | `buildMicConstraints(micId)` | Constraints agnósticos: sin eco, sin supresión de ruido, sin AGC. |
@@ -199,7 +204,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `renderVoicePreview(ctx, decoded, withGate)` | Renderiza vista previa de voz con normalización, EQ y opcionalmente vocal-gate. |
 | `applyVoiceCleanupToBlob(blob)` | Aplica limpieza a un blob de voz y devuelve WAV encodificado. |
 | `accumulateScore(quien, time, freq)` | Acumula puntuación de afinación por frase usando `evaluatePitchFrame` en cents. El silencio cuenta como fallo si hay nota objetivo. |
-| `summarizeScore(quien)` / `renderScoreboard()` | Resumen de puntuación con estrellas y mejor/peor línea. |
+| `summarizeScore(quien)` / `renderScoreboard()` | Resumen de puntuación con estrellas de 0 a 5 (0 por debajo de 20%, 1 desde 20%, 2 desde 40%, 3 desde 60%, 4 desde 75%, 5 desde 90%) y mejor/peor línea. |
 | `startKaraokeRecording()` / `stopKaraokeRecording()` / `restartKaraokeRecording()` | Inicia/detiene/reinicia grabación con MediaRecorder (P1 y opcional P2), máquina de estados `karaokeRec`, tokens por toma, watchdog para dúo. |
 | `mixKaraoke()` | Mezcla final: voz + pista, normalización estática, encode WAV. |
 
@@ -208,9 +213,11 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Prevención de barras largas en el canvas:**
 - `normalizeKaraokeSegments()` → una palabra sin `end` válido usa `start + 0.3 s` en vez de heredar el `segEnd` del segmento padre (evita que una última palabra larga infle las barras de palabras previas del mismo segmento).
 
+**Correcciones aplicadas (auditoría de `modules/karaoke.js`):** Se restauró la codificación UTF-8 (238 líneas con 277 caracteres de reemplazo y mojibake extendido; 426 palabras corregidas) y se limpiaron textos de UI y consola (`aquí`, `Línea`, `configuración`, `abrió`, `continúa`, `éxito`, `detectó`, `Aún`, `Código`, `normalización`, `Falló`, `Canción`, etc.). Se retiraron todos los emojis y símbolos decorativos de strings de UI/consola (`⚠️`, `❌`, `✅`, `🎤`, `🎧`, `⏱️`, `👋`, `🏆`, `✓`, `📼`, `📝`, `💾`, `📁`, `⏳`); `starStr()` conserva `★`/`☆` y ahora permite 0 estrellas por debajo de 20% (1 desde 20%, 2 desde 40%, 3 desde 60%, 4 desde 75%, 5 desde 90%). `drawAvatarBlock()` sustituye los emojis de respaldo `🤖`/`🦸🏽` por una silueta dibujada con `ctx.arc`/`ctx.fill` en `#38bdf8` (P1) o `#fb923c` (P2). Se reemplazaron los colores hardcodeados de la paleta vieja en controles y resultado de mezcla (`#22c55e` → `var(--accent)`/`var(--accent-secondary)`, `#3b82f6` → estilo por defecto, `#ef4444` → `var(--danger)`); en el canvas se conservan los colores funcionales de afinación y línea actual porque `fillStyle`/`strokeStyle` no resuelven variables CSS. No cambia la API exportada ni la lógica de audio; la versión de caché sube a `?v=42`.
+
 ---
 
-### 1.5 `modules/biblioteca.js` (1414 líneas)
+### 1.5 `modules/biblioteca.js` (1525 líneas)
 
 **Propósito:** Gestor de almacenamiento remoto en Supabase y subida de archivos binarios a Cloudflare R2.
 
@@ -252,11 +259,13 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `saveManualFileToLibrary()` | Subida manual de archivos con validación, progreso, temporizador visible, auto-carga en Estudio, bloqueo `subidaManualEnCurso`. |
 | `enviarAlMonitorKaraoke(karaokeItem)` | Envía un karaoke al monitor de karaoke (requiere `file_url`). |
 
+**Textos e iconos:** Los iconos de tipo de ítem de `renderLibrary()` (`iconoVisual`: 🎵 audio, 📝 letra, 🎸 pista, 🎤 voz, 🎙️ grabación, 🎧 karaoke) se conservan porque identifican el tipo de archivo. Los botones de acción (`Reproducir`, `Pausar`, `Detener`, `Descargar`, `Eliminar`), estados de subida, progreso, toasts y errores usan texto plano, sin emojis ni símbolos decorativos.
+
 **Conexiones:** `biblioteca.js` es el núcleo de datos. Es importado por `estudio.js`, `karaoke.js`, `cambiar-tono.js`, `script.js` y `cloudflare-storage.js`. Dispara evento `libraryChanged` para que otros módulos refresquen selectores sin recargar pestaña.
 
 ---
 
-### 1.6 `modules/afinador.js` (1312 líneas)
+### 1.6 `modules/afinador.js` (1402 líneas)
 
 **Propósito:** Afinador vocal en tiempo real con aguja visual basada en Canvas y sonidos guía.
 
@@ -280,7 +289,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 | `destroyAfinador()` | Detiene micrófono, cierra `sfxCtx` (contexto de efectos), resetea UI, incrementa `recordingSession`. |
 | `playGuideTone(freq, seconds)` | Reproduce tono guía (seno + octava suave) durante 4.5 s con envolvente de entrada/salida. |
 | `playCheckSound()` | Dos blips ascendentes al afinar correctamente. |
-| `repeatGuideSound()` | Flujo completo: mensaje â†’ retraso 600 ms â†’ tono guía. |
+| `repeatGuideSound()` | Flujo completo: mensaje → retraso 600 ms → tono guía. |
 | `noteToFrequency(noteName)` / `frequencyToMidi(freq)` / `midiToNoteName(midi)` / `frequencyToNoteName(freq)` | Utilidades musicales convertidas entre nota, frecuencia y MIDI. |
 
 **Clase `AfinadorVisual`:**
@@ -296,16 +305,18 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Conexiones:** `afinador.js` provee utilidades musicales a `estudio.js` y `karaoke.js`. Usa `audio-controller.js` para detección de pitch en worker. Es limpiado por `script.js` al salir del tab (`destroyAfinador`).
 
+**Correcciones aplicadas (auditoría de afinador.js):** Se restauraron tildes y eñes perdidas o corruptas en comentarios y textos de UI (`sesión`, `módulo`, `eléctrico`, `explosión`, `posición`, `partículas`, `pestaña`, `tamaño`, `micrófono`, `detección`, `guía`, `indicación`, `también`, `después`, `próximo`, `así`, `únicamente`, `vacíos`, `huérfano`, `animación`, `núcleo`, `LÓGICA`, `Líneas`, `Decoración`, `GRABACIÓN`, entre otros) y se corrigieron caracteres corruptos en comentarios (`0×0` en `resize()`, `punto neón`, `ídem playGuideTone`). Se removieron 5 emojis de textos de UI: `❌`, `🔊`, `✅`, `⬆️` y `⬇️` (toast de error, display de cents, indicador `Afinado`, `Sube la voz` y `Baja la voz`). Estos cambios no afectan la API exportada, la lógica de audio ni el mapa de versiones `?v=3`.
+
 ---
 
-### 1.7 `modules/cambiar-tono.js` (732 líneas)
+### 1.7 `modules/cambiar-tono.js` (879 líneas)
 
 **Propósito:** Modificador de frecuencia por semitonos (-5 a +5) para pistas y karaokes.
 
 **Imports:**
 - `modules/utils.js?v=2` (`$`, `toast`, `safeAdd`)
 - `modules/biblioteca.js?v=12` (funciones de Supabase, `renderLibrary`, `invalidateLibraryCache`)
-- `modules/karaoke.js?v=41` (`loadKaraokeSong`)
+- `modules/karaoke.js?v=42` (`loadKaraokeSong`)
 - `modules/worklets.js?v=7` (`loadPitchShifterProcessor`)
 - `modules/audio-controller.js?v=4` (`getAudioController`)
 
@@ -339,7 +350,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 1.8 `modules/config.js` (220 líneas)
+### 1.8 `modules/config.js` (977 líneas)
 
 **Propósito:** Configuración de hardware (selección y pruebas de micrófonos), tolerancia del pentagrama, temas visuales.
 
@@ -368,7 +379,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 1.9 `modules/mantenimiento-r2.js` (596 líneas)
+### 1.9 `modules/mantenimiento-r2.js` (685 líneas)
 
 **Propósito:** Auditoría y limpieza de objetos huérfanos/duplicados en Cloudflare R2 desde la tarjeta "Mantenimiento de almacenamiento (R2)" de la pestaña Biblioteca (`#r2MaintenanceCard` en `index.html`).
 
@@ -392,7 +403,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.1 `modules/audio-controller.js` (494 líneas)
+### 2.1 `modules/audio-controller.js` (501 líneas)
 
 **Propósito:** Controlador maestro para comunicación asíncrona con Web Workers de procesamiento de audio.
 
@@ -421,7 +432,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.2 `modules/audio-processor-worker.js` (478 líneas)
+### 2.2 `modules/audio-processor-worker.js` (482 líneas)
 
 **Propósito:** Web Worker clásico para procesamiento de audio en segundo plano (no bloquea el hilo principal).
 
@@ -447,7 +458,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.3 `modules/worklets.js` (168 líneas)
+### 2.3 `modules/worklets.js` (156 líneas)
 
 **Propósito:** Cargador centralizado e idempotente de módulos `AudioWorklet`.
 
@@ -468,7 +479,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.4 `modules/pitch-shifter-processor.js` (357 líneas)
+### 2.4 `modules/pitch-shifter-processor.js` (364 líneas)
 
 **Propósito:** Procesador DSP en AudioWorklet para cambio de tono mediante Phase Vocoder (Laroche-Dolson region shift).
 
@@ -478,8 +489,8 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 |---|---|
 | `parameterDescriptors` | `pitchRatio` (default 1.0, rango 0.5-2.0, k-rate). |
 | `FFTImpl` | Implementación FFT interna (bit-reversal, tablas de coseno/seno). |
-| `process(inputs, outputs, parameters)` | Loop principal: appende entrada al anillo, procesa frames completos (hop 128), salida OLA, acota contadores `headIn`/`frameStart` cada `2^31` (P14, B9). Bypass directo si `ratio â‰ˆ 1.0` con purga total de anillos y OLA. |
-| `_processFrame(ch, ratio)` | STFT con ventana Hann, `findPeaks`, `shiftPeaks` con corrección de fase `e^{j·dÎ©·timeCursor}`, IFFT, OLA acumulada. `timeCursor` avanza una vez por frame (compartido por todos los canales). |
+| `process(inputs, outputs, parameters)` | Loop principal: appende entrada al anillo, procesa frames completos (hop 128), salida OLA, acota contadores `headIn`/`frameStart` cada `2^31` (P14, B9). Bypass directo si `ratio ≈ 1.0` con purga total de anillos y OLA. |
+| `_processFrame(ch, ratio)` | STFT con ventana Hann, `findPeaks`, `shiftPeaks` con corrección de fase `e^{j·dΩ·timeCursor}`, IFFT, OLA acumulada. `timeCursor` avanza una vez por frame (compartido por todos los canales). |
 | `computeMagnitudes()`, `findPeaks()`, `shiftPeaks(pitchFactor)` | Análisis de espectro, detección de picos locales, desplazamiento de regiones con corrección de fase. |
 
 **Constantes:** `BLOCK_SIZE=2048`, `HOP_SIZE=128`, `NB_OVERLAPS=16`, `RING_IN=2176`, `SOURCE_LEN=1920`, `BOOST=2.0`, `COUNTER_WRAP_THRESHOLD=2^31`.
@@ -512,7 +523,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.5 `modules/vocal-gate-processor.js` (139 líneas)
+### 2.5 `modules/vocal-gate-processor.js` (149 líneas)
 
 **Propósito:** Procesador DSP en AudioWorklet para limpieza automática de voz (expansor descendente continuo por RMS con hold y ataque rápido).
 
@@ -530,7 +541,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 ---
 
-### 2.6 `modules/utils.js` (132 líneas)
+### 2.6 `modules/utils.js` (153 líneas)
 
 **Propósito:** Utilidades globales y componentes visuales no bloqueantes.
 
@@ -614,7 +625,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 |---|---|---|
 | `/` | GET | Estado + versión del Worker (`WORKER_VERSION`) y lista de endpoints. Único endpoint sin auth; permite verificar despliegues desde el dashboard (antes la raíz daba 404 y la prueba del Worker Previews parecía un fallo). |
 | `/api/upload` | POST | Sube archivo a R2. Exige `Authorization: Bearer <env.UPLOAD_TOKEN>`. Límite 100 MB (rechaza antes de consumir body). Allowlist MIME: `audio/*`, `text/plain`, `application/octet-stream`. Guarda la clave como `<tipo>/<timestamp>-<uuid>_<nombre saneado>`. Retorna `{ success, filePath, fileUrl, fileName }`. |
-| `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`) o que sea una clave legada de la raíz con formato `<timestamp>_<tipo>_<nombre>` (`LEGACY_ROOT_KEY_PATTERN`: tipo = cualquier palabra minúscula de 1-20 caracteres, para cubrir legados como `sync`; el prefijo de timestamp garantiza que la clave salió del flujo legado), no contenga `..` ni inicie con `/`. Clave inválida â†’ 400. El borrado es idempotente (200 aunque el objeto no exista); el cliente NO trata 404 como éxito. |
+| `/api/delete/<key>` | DELETE | Borra objeto de R2. Exige auth. Valida que la clave empiece por prefijo permitido (`audio/`, `voz/`, `pista/`, `karaoke/`, `grabacion/`) o que sea una clave legada de la raíz con formato `<timestamp>_<tipo>_<nombre>` (`LEGACY_ROOT_KEY_PATTERN`: tipo = cualquier palabra minúscula de 1-20 caracteres, para cubrir legados como `sync`; el prefijo de timestamp garantiza que la clave salió del flujo legado), no contenga `..` ni inicie con `/`. Clave inválida → 400. El borrado es idempotente (200 aunque el objeto no exista); el cliente NO trata 404 como éxito. |
 | `/api/list` | GET | Lista objetos del bucket (paginado por `cursor`, `limit` 1–1000, `prefix` opcional). Exige auth. Retorna `{ success, objects: [{key, size, uploaded, etag}], truncated, cursor }`. Lo usa la auditoría de R2 de la Biblioteca. |
 | `/api/file/<key>` | GET | Descarga/streaming de archivo. Soporte `Range` (206) para `<audio>` seeking. Respuesta 200 incluye `Content-Length` y `X-Content-Type-Options: nosniff`. |
 
@@ -653,10 +664,10 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 **Propósito:** Pruebas unitarias automatizadas para funciones de audio puras. Correr con `node scripts/test-audio.mjs`.
 
 **Tests (24/24):**
-- `afinador.js`: `noteToFrequency` (A4=440, E2â‰ˆ82.41, nota inválidaâ†’E2), `frequencyToMidi` (440â†’69, 0/negativo/NaNâ†’null), `midiToNoteName` (69â†’A4), `frequencyToNoteName` (440â†’A4).
-- `karaoke.js`: `rmsOfAudioBuffer` (silencio=0, tono 0.5=0.5), `computeVoiceNormGain` (silencio=1, voz baja saturada ×16, voz normalâ‰ˆ0.06/rms), `peakOfBuffer` (pico absoluto), `applyStaticGain` (in-place, gain=1 sin cambios).
+- `afinador.js`: `noteToFrequency` (A4=440, E2≈82.41, nota inválida→E2), `frequencyToMidi` (440→69, 0/negativo/NaN→null), `midiToNoteName` (69→A4), `frequencyToNoteName` (440→A4).
+- `karaoke.js`: `rmsOfAudioBuffer` (silencio=0, tono 0.5=0.5), `computeVoiceNormGain` (silencio=1, voz baja saturada ×16, voz normal≈0.06/rms), `peakOfBuffer` (pico absoluto), `applyStaticGain` (in-place, gain=1 sin cambios).
 - `karaoke-timings.js`: `computeTextLineTimings` (letra plana sin words[], words vacío, tiempos reales por palabra, reparte palabras sin tiempos, sin duración válida retorna misma referencia).
-- `karaoke-scoring.js`: `evaluatePitchFrame` (440 Hz vs A4 afinado, tolerancia en cents no semitonos, objetivo no finitoâ†’null, silencioâ†’null).
+- `karaoke-scoring.js`: `evaluatePitchFrame` (440 Hz vs A4 afinado, tolerancia en cents no semitonos, objetivo no finito→null, silencio→null).
 
 ---
 
@@ -674,7 +685,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Pruebas:**
 - Pitch-shifter: seno 440 Hz a 48000 Hz, ratio +1 semitono, verifica pitch dentro de ±4 Hz, coherencia L/R (max|L-R| < 1e-6), ausencia de NaN.
-- Vocal-gate: ruido bajo + tono fuerte, verifica que el tono pase con ganancia â‰¥10× sobre el ruido y ausencia de NaN.
+- Vocal-gate: ruido bajo + tono fuerte, verifica que el tono pase con ganancia ≥10× sobre el ruido y ausencia de NaN.
 
 ---
 
@@ -682,7 +693,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Verificador de versionado `?v=N` en referencias locales del frontend (`index.html`, `script.js`, `modules/*.js`, `cloudflare-storage.js`, `supabase-config.js`) y de coherencia con los mapas de `AGENTS.md` y `ARQUITECTURA.md`. Se ejecuta en `npm test` y falla si falta una versión, si un módulo usa versiones divergentes o si el mapa está desactualizado.
 
-**Resultado actual:** 91 referencias locales, 19 módulos versionados, mapas coherentes.
+**Resultado actual:** 97 referencias locales, 20 módulos versionados, mapas coherentes.
 
 ---
 
@@ -690,7 +701,7 @@ Cada pestaña de la app tiene su propio módulo bajo `modules/` y se carga de fo
 
 **Propósito:** Reporte técnico de auditoría de flujo, detección de bugs, riesgos de audio/memoria, propuestas de mejoras seguras y plan de acción para KaraokeTrain.
 
-**Contenido:** 8 fases documentadas (Fases 1-3 aplicadas en disco, Fase 4 — Cambiar tono aplicada con hallazgos C1-C6). Incluye verificación automática (`check-versions.cjs`, `test-audio.mjs`, `pitch-harness.cjs`) y plan de acción manual para pruebas en navegador.
+**Contenido:** 8 fases documentadas (Fases 1-3 aplicadas en disco, Fase 4 — Cambiar tono aplicada con hallazgos C1-C6) y secciones de correcciones aplicadas (config, afinador, biblioteca, estudio y karaoke). Incluye verificación automática (`check-versions.cjs`, `test-audio.mjs`, `pitch-harness.cjs`) y plan de acción manual para pruebas en navegador.
 
 ---
 
@@ -711,17 +722,17 @@ Todas las referencias locales a módulos llevan `?v=N`, con una única versión 
 - `modules/vocal-gate-processor.js?v=6`
 - `modules/config.js?v=18`
 - `modules/biblioteca.js?v=12`
-- `modules/estudio.js?v=21`
+- `modules/estudio.js?v=22`
 - `modules/afinador.js?v=3`
 - `modules/cambiar-tono.js?v=13`
-- `modules/karaoke.js?v=41`
+- `modules/karaoke.js?v=42`
 - `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=4`
 
 ---
 
-**Estado del documento:** Actualizado tras la Fase 4 — Cambiar tono (C1-C6) y tras añadir la auditoría/limpieza de R2 (`modules/mantenimiento-r2.js`, `/api/list` y borrado de claves legadas en `cloudflare-worker.js`). Verificación: `npm test` OK (check-syntax, check-versions 19 módulos, pitch-harness).
+**Estado del documento:** Actualizado tras la Fase 4 — Cambiar tono (C1-C6), tras añadir la auditoría/limpieza de R2 (`modules/mantenimiento-r2.js`, `/api/list` y borrado de claves legadas en `cloudflare-worker.js`), tras la limpieza de codificación y textos de `modules/biblioteca.js`, tras la limpieza de codificación y textos de `modules/estudio.js` (versión `?v=22`) y tras la limpieza de codificación, textos, emojis y avatares de `modules/karaoke.js` (versión `?v=42`). Verificación: `npm test` OK (check-syntax 19 archivos, check-versions 97 referencias y 20 módulos, pitch-harness).
 
 
 

@@ -20,29 +20,29 @@
         <p id="welcomeContador" class="welcome-contador" aria-live="polite">Paso 1 de 5</p>
         <div class="welcome-pasos">
           <section class="welcome-step" data-paso="0">
-            <h1 id="welcomeTitle">🎤 Bienvenido a KaraokeTrain</h1>
+            <h1 id="welcomeTitle">Bienvenido a KaraokeTrain</h1>
             <p class="welcome-sub">Tu app para practicar canto y armar karaokes con hasta 2 micrófonos. Te limpiamos la voz automáticamente en la mezcla final.</p>
             <p class="welcome-sub">Te guiamos en 1 minuto por las 4 pestañas clave. Usa Siguiente para avanzar.</p>
           </section>
           <section class="welcome-step" data-paso="1" hidden>
-            <h1>1️⃣ Biblioteca</h1>
+            <h1>1. Biblioteca</h1>
             <p class="welcome-sub">Aquí empieza todo: sube tu pista instrumental, tu voz de referencia y la letra de la canción.</p>
             <p class="welcome-sub">Todo queda guardado para usarlo en Estudio y Karaoke.</p>
           </section>
           <section class="welcome-step" data-paso="2" hidden>
-            <h1>2️⃣ Estudio</h1>
+            <h1>2. Estudio</h1>
             <p class="welcome-sub">Arma la canción y sincroniza la letra con la música marcando el ritmo (tap sync).</p>
             <p class="welcome-sub">Si la letra queda movida, aquí la corriges antes de cantar.</p>
           </section>
           <section class="welcome-step" data-paso="3" hidden>
-            <h1>3️⃣ Afinador / Cambiar tono</h1>
+            <h1>3. Afinador / Cambiar tono</h1>
             <p class="welcome-sub">Practica tu afinación con la aguja en vivo o ajusta el tono de la pista a tu voz.</p>
             <p class="welcome-sub">Así no forzas la garganta: la canción se adapta a ti.</p>
           </section>
           <section class="welcome-step" data-paso="4" hidden>
-            <h1>4️⃣ Karaoke: a cantar</h1>
+            <h1>4. Karaoke: a cantar</h1>
             <p class="welcome-sub">Elige la canción, conecta tus micrófonos, canta con la letra en pantalla y mezcla tu voz con la pista.</p>
-            <p class="welcome-tip">🎧 Tip: permite el micrófono cuando el navegador lo pida y prueba tu nivel en Configuración antes de grabar.</p>
+            <p class="welcome-tip">Tip: permite el micrófono cuando el navegador lo pida y prueba tu nivel en Configuración antes de grabar.</p>
           </section>
         </div>
         <div class="welcome-dots" aria-hidden="true">
@@ -66,12 +66,12 @@
       <nav class="sidebar">
         <h2>KaraokeTrain</h2>
         
-        <button id="btnConfig" type="button"><span class="nav-icon" aria-hidden="true">⚙️</span> Config</button>
-        <button id="btnBiblioteca" type="button"><span class="nav-icon" aria-hidden="true">📁</span> Biblioteca</button>
-        <button id="btnEstudio" type="button"><span class="nav-icon" aria-hidden="true">🎛️</span> Estudio</button>
-        <button id="btnAfinador" type="button"><span class="nav-icon" aria-hidden="true">🎵</span> Afinador</button>
-        <button id="btnCambiarTono" type="button"><span class="nav-icon" aria-hidden="true">🎚️</span> Cambiar Tono</button>
-        <button id="btnKaraoke" type="button"><span class="nav-icon" aria-hidden="true">🎤</span> Karaoke</button>
+        <button id="btnConfig" type="button"><span class="nav-icon nav-icon-config" aria-hidden="true"></span> Config</button>
+        <button id="btnBiblioteca" type="button"><span class="nav-icon nav-icon-biblioteca" aria-hidden="true"></span> Biblioteca</button>
+        <button id="btnEstudio" type="button"><span class="nav-icon nav-icon-estudio" aria-hidden="true"></span> Estudio</button>
+        <button id="btnAfinador" type="button"><span class="nav-icon nav-icon-afinador" aria-hidden="true"></span> Afinador</button>
+        <button id="btnCambiarTono" type="button"><span class="nav-icon nav-icon-cambiar-tono" aria-hidden="true"></span> Cambiar Tono</button>
+        <button id="btnKaraoke" type="button"><span class="nav-icon nav-icon-karaoke" aria-hidden="true"></span> Karaoke</button>
       </nav>
       
       <!-- CONTENIDO -->
@@ -138,11 +138,11 @@
 
               <footer class="afinador-footer">
                 <button id="repeatGuideBtn" class="btn-guide" type="button" title="Escuchar de nuevo el tono de la nota objetivo">
-                  <span class="btn-icon">🔊</span>
+                  <span class="btn-icon btn-icon-sonido" aria-hidden="true"></span>
                   <span class="btn-text">Repetir sonido</span>
                 </button>
                 <button id="recordBtn" type="button" class="btn-record" aria-pressed="false">
-                  <span class="btn-icon">🎤</span>
+                  <span class="btn-icon btn-icon-microfono" aria-hidden="true"></span>
                   <span class="btn-text">Iniciar</span>
                 </button>
               </footer>
@@ -155,11 +155,11 @@
           <h1>ESTUDIO: Mezcla y sincroniza archivos para crear un Karaoke</h1>
 
           <div class="card" id="studioChecklistCard">
-            <h3>✅ Para crear tu karaoke necesitas</h3>
+            <h3>Para crear tu karaoke necesitas</h3>
             <ul style="list-style: none; padding: 0; margin: 0 0 10px 0;">
-              <li id="checkPista">⬜ Pista cargada</li>
-              <li id="checkVoz">⬜ Voz cargada</li>
-              <li id="checkLetra">⬜ Letra cargada</li>
+              <li id="checkPista">Pista cargada</li>
+              <li id="checkVoz">Voz cargada</li>
+              <li id="checkLetra">Letra cargada</li>
             </ul>
             <p style="color: var(--text-muted); margin: 0;">Cuando las tres estén listas, ve a la sincronización con taps abajo.</p>
           </div>
@@ -171,7 +171,7 @@
             </select>
             
             <div class="studio-controls" style="margin-bottom: 20px;">
-              <button id="loadStudioTrackBtn" type="button" style="margin-top: 15px">Cargar pista ↩️</button>
+              <button id="loadStudioTrackBtn" type="button" style="margin-top: 15px">Cargar pista</button>
             </div>
             
             <audio id="player" controls crossorigin="anonymous"></audio>
@@ -185,7 +185,7 @@
               <option value="">Selecciona un archivo</option>
             </select>
             <div class="studio-controls">
-              <button id="loadSelectedVoiceBtn" type="button" style="margin-top: 15px">Cargar voz ↩️</button>
+              <button id="loadSelectedVoiceBtn" type="button" style="margin-top: 15px">Cargar voz</button>
             </div>
             <audio id="selectedVoicePlayer" controls crossorigin="anonymous"></audio>
             <p id="selectedVoiceStatus">Estado: ninguna voz seleccionada</p>
@@ -198,7 +198,7 @@
               <option value="">Selecciona un archivo</option>
             </select>
             <div class="studio-controls">
-              <button id="loadSelectedTextBtn" type="button">Cargar letra ↩️</button>
+              <button id="loadSelectedTextBtn" type="button">Cargar letra</button>
             </div>
             <div id="selectedTextContainer" style="margin: 15px 0;"></div>
             <p id="selectedTextStatus">Estado: ningún texto seleccionado</p>
@@ -207,18 +207,18 @@
             <h3>EDITOR: Corrije la letra</h3>
             <textarea id="lyricsText" rows="7" placeholder="Pega la letra de la canción..."></textarea>
             <div class="studio-controls">
-              <button id="applyCorrectedLyricsBtn" type="button" style="margin-top: 15px">Aplicar cambios 📝</button>
+              <button id="applyCorrectedLyricsBtn" type="button" style="margin-top: 15px">Aplicar cambios</button>
             </div>
 
             <!-- SINCRONIZACIÓN MANUAL CON TAPS -->
             <div id="tapSyncSection" style="margin-top: 20px; padding: 15px; background: linear-gradient(160deg, rgba(232, 67, 147, 0.10) 0%, rgba(255, 255, 255, 0.03) 100%); border-radius: 14px; border: 1px solid rgba(232, 67, 147, 0.45);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                <h4 style="margin: 0; color: #ffc9e6;">Sincronización manual con taps 🎯</h4>
+                <h4 style="margin: 0; color: #ffc9e6;">Sincronización manual con taps</h4>
                 <button id="toggleAutoScrollBtn" type="button" style="background: #f59e0b; font-size: 12px; padding: 5px 10px;">🔒 Auto-scroll: ON</button>
               </div>
               <div style="margin-bottom: 20px;">
                 <label for="tapSyncMethodSelect" style="font-size: 18px; color: #f472b6; display: block; margin-bottom: 5px; font-weight: bold;">
-                  ✍🏼 Opciones de sincronización manual:
+                  Opciones de sincronización manual:
                 </label>
                 <select id="tapSyncMethodSelect" style="width: 100%; padding: 8px; background: var(--bg-main); border: 1px solid rgba(232, 67, 147, 0.5); color: white; border-radius: 4px;">
                   <option value="linea"> Línea por lí­nea: (Recomendada)</option>
@@ -226,7 +226,7 @@
                 </select>
                 <div style="margin-bottom: 15px;">
                   <label for="tapSyncSourceSelect" style="font-size: 16px; color: #f472b6; display: block; margin-bottom: 5px; font-weight: bold;">
-                    🎚️ Fuente de audio para los taps:
+                    Fuente de audio para los taps:
                   </label>
                   <select id="tapSyncSourceSelect" style="width: 100%; padding: 8px; background: var(--bg-main); border: 1px solid rgba(232, 67, 147, 0.5); color: white; border-radius: 4px;">
                     <option value="auto">🤖 Auto (voz cargada → pista)</option>
@@ -234,7 +234,7 @@
                     <option value="pista">🎵 Solo Pista</option>
                   </select>
                 </div>
-                <p id="tapSyncStatus" style="font-size: 14px; color: #f472b6; font-weight: bold; margin: 0 0 15px 0;">⏳ Sincronización lista.</p>
+                <p id="tapSyncStatus" style="font-size: 14px; color: #f472b6; font-weight: bold; margin: 0 0 15px 0;">Sincronización lista.</p>
                 <p style="font-size: 19px; color: var(--text-muted); margin-bottom: 15px; font-weight: bold;"> 
                   Usa la barra espaciadora para hacer TAP.
                 </p>
@@ -252,13 +252,13 @@
                     </p>
                     <div class="studio-controls" style="display: flex; gap: 8px; flex-wrap: wrap;">
                       <button id="tapPartP1Btn" type="button" data-testid="tap-part-p1" style="flex:1; min-width:90px; background:var(--accent); color:var(--btn-on-accent); padding:8px 12px; border-radius:6px; border:none; cursor:pointer; font-weight:bold;">
-                        🟦 Cantante 1 (Micrófono 1)
+                        <span class="tap-chip tap-chip-p1" aria-hidden="true"></span>Cantante 1 (Micrófono 1)
                       </button>
                       <button id="tapPartP2Btn" type="button" data-testid="tap-part-p2" style="flex:1; min-width:90px; background:#374151; color:white; padding:8px 12px; border-radius:6px; border:none; cursor:pointer; font-weight:bold;">
-                        🟧 Cantante 2 (Micrófono 2)
+                        <span class="tap-chip tap-chip-p2" aria-hidden="true"></span>Cantante 2 (Micrófono 2)
                       </button>
                       <button id="tapPartDuoBtn" type="button" data-testid="tap-part-duo" style="flex:1; min-width:90px; background:#374151; color:white; padding:8px 12px; border-radius:6px; border:none; cursor:pointer; font-weight:bold;">
-                        🟪 Dúo (Ambos)
+                        <span class="tap-chip tap-chip-duo" aria-hidden="true"></span>Dúo (Ambos)
                       </button>
                     </div>
                     <p style="font-size: 15px; color: var(--text-muted); margin: 8px 0 0 0;">
@@ -280,8 +280,8 @@
                   <p style="color: #22c55e; font-weight: bold; margin: 0 0 10px 0;">Los TAPS han sido guardados!</p>
                   <div class="studio-controls">
                     <button id="applyTapSyncBtn" type="button" style="background: #22c55e;">Aplicar TAPS para terminar la sincronización</button>
-                    <button id="redoTapSyncBtn" type="button" style="background: #f59e0b;">🔁 Reintentar con los taps guardados</button>
-                    <button id="resetTapSyncBtn" type="button" style="background: #64748b; color: white; margin-left: 8px;">🗑️ Empezar de cero</button>
+                    <button id="redoTapSyncBtn" type="button" style="background: #f59e0b;">Reintentar con los taps guardados</button>
+                    <button id="resetTapSyncBtn" type="button" style="background: #64748b; color: white; margin-left: 8px;">Empezar de cero</button>
                   </div>
                 </div>
               </div>
@@ -316,15 +316,15 @@
           <!-- Tarjeta de mantenimiento R2 al inicio de la pestaña (plegable, no estorba). -->
           <div class="card" id="r2MaintenanceCard">
             <details id="r2MaintenanceDetails">
-              <summary style="cursor: pointer; font-weight: bold;">🧹 Mantenimiento de almacenamiento (R2)</summary>
+              <summary style="cursor: pointer; font-weight: bold;">Mantenimiento de almacenamiento (R2)</summary>
               <p style="color: var(--text-muted); font-size: 13px; margin: 10px 0;">
                 Compara los archivos guardados en Cloudflare R2 con los registros de la biblioteca para detectar
                 objetos huérfanos (sin registro que los use) y duplicados. Los objetos recién subidos (menos de 10 min)
                 se excluyen del borrado.
               </p>
               <div class="studio-controls">
-                <button id="r2AuditBtn" type="button" class="btn-neon">🔍 Auditar R2</button>
-                <button id="r2DeleteOrphansBtn" type="button" class="btn-danger" disabled>🧹 Borrar huérfanos</button>
+                <button id="r2AuditBtn" type="button" class="btn-neon">Auditar R2</button>
+                <button id="r2DeleteOrphansBtn" type="button" class="btn-danger" disabled>Borrar huérfanos</button>
               </div>
               <p id="r2MaintenanceStatus" class="upload-status" style="display: none;"></p>
               <div id="r2MaintenanceResults"></div>
@@ -344,7 +344,7 @@
             <label for="librarySearchInput">Buscar en biblioteca</label>
             <div class="file-input-row">
               <input type="text" id="librarySearchInput" placeholder="Escribe título o artista..." autocomplete="off">
-              <button type="button" id="clearLibrarySearchBtn" class="btn-neon btn-secondary" style="display: none;">✖</button>
+              <button type="button" id="clearLibrarySearchBtn" class="btn-neon btn-secondary" style="display: none;">Limpiar</button>
             </div>
           </div>
 
@@ -393,7 +393,7 @@
         
         <!-- KARAOKE -->
         <section id="karaoke" class="tab">
-          <h1>👩🎤🧔 KARAOKE: ERES UNA SÚPER ESTRELLA</h1>
+          <h1>KARAOKE: ERES UNA SÚPER ESTRELLA</h1>
           
           <div class="card" style="background: #1a1a1a; padding: 0; border: 2px solid var(--border); overflow: hidden;">
             <div style="padding: 10px 12px; background: #0f172a; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -401,7 +401,7 @@
                 <option value="">Selecciona un karaoke...</option>
               </select>
               <button id="karaokeDuoSplitToggleBtn" type="button" data-testid="karaoke-duo-split-toggle" style="background: var(--accent); color: var(--btn-on-accent); padding: 8px 14px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold;">
-                👩🎤🧔 Modo Dúo Split: Inactivo. Haz click aquí­ para activarlo.
+                Modo Dúo Split: Inactivo. Haz click aquí para activarlo.
               </button>
               <span id="karaokeDuoSplitHint" style="color: var(--text-muted); font-size: 12px;">
                 Monitor dividido.
@@ -456,7 +456,7 @@
             <h3>Mezcla Final</h3>
             <p style="color: var(--text-muted); margin-bottom: 15px;">Tu voz y la pista en un solo archivo.</p>
             <div class="studio-controls">
-              <button id="karaokeMixBtn" type="button" style="background: #a855f7; color: white;">Mezclar</button>
+              <button id="karaokeMixBtn" type="button" style="background: var(--accent-secondary); color: white;">Mezclar</button>
             </div>
             <div id="karaokeMixResult" style="margin-top: 15px;"></div>
           </div>
@@ -473,11 +473,11 @@
             <h2>🚀 Primeros pasos</h2>
             <p class="section-desc">Tu ruta para crear y cantar un karaoke:</p>
             <div class="studio-controls" style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button type="button" data-go="biblioteca">1️⃣ Sube archivos en Biblioteca</button>
-              <button type="button" data-go="estudio">2️⃣ Arma y sincroniza en Estudio</button>
-              <button type="button" data-go="afinador">3️⃣ Practica en Afinador</button>
-              <button type="button" data-go="karaoke">4️⃣ Canta en Karaoke</button>
-              <button type="button" id="verBienvenidaBtn">👋 Ver bienvenida</button>
+              <button type="button" data-go="biblioteca">1. Sube archivos en Biblioteca</button>
+              <button type="button" data-go="estudio">2. Arma y sincroniza en Estudio</button>
+              <button type="button" data-go="afinador">3. Practica en Afinador</button>
+              <button type="button" data-go="karaoke">4. Canta en Karaoke</button>
+              <button type="button" id="verBienvenidaBtn">Ver bienvenida</button>
             </div>
           </div>
 
@@ -488,12 +488,12 @@
 
             <div class="avatar-user-tabs">
               <div class="avatar-user-tab active" data-avatar-user="P1" role="tab" aria-selected="true">
-                <span class="avatar-user-emoji">🟦</span>
+                <span class="avatar-user-emoji" aria-hidden="true"></span>
                 <input type="text" class="avatar-user-input" data-user="P1" placeholder="Nombre aquí" title="Escribe aquí el nombre" />
               </div>
               <div class="avatar-user-tab" data-avatar-user="P2" role="tab" aria-selected="false">
-                <span class="avatar-user-emoji">🟧</span>
-                <input type="text" class="avatar-user-input" data-user="P2" placeholder="Nombre aquí­" title="Escribe aquí­ el nombre" />
+                <span class="avatar-user-emoji" aria-hidden="true"></span>
+                <input type="text" class="avatar-user-input" data-user="P2" placeholder="Nombre aquí" title="Escribe aquí el nombre" />
               </div>
             </div>
 
@@ -633,7 +633,6 @@
             <div class="studio-controls">
               <button id="pitchPlayBtn" type="button" style="margin-top: 15px">Reproducir</button>
               <button id="pitchStopBtn" type="button" style="margin-top: 15px">Detener</button>
-              <button id="pitchCancelBtn" type="button" style="margin-top: 15px">Cancelar</button>
             </div>
             <p id="pitchPlayStatus" style="color: var(--text-muted); font-weight: bold;">Estado: detenido.</p>
           </div>
@@ -645,6 +644,7 @@
             <div class="studio-controls">
               <button id="pitchSaveBtn" type="button" style="margin-top: 15px">Guardar en mi biblioteca</button>
               <button id="pitchSendToKaraokeBtn" type="button" style="margin-top: 15px" disabled>Enviar al monitor karaoke</button>
+              <button id="pitchCancelBtn" type="button" style="margin-top: 15px">Cancelar</button>
             </div>
             <p id="pitchSaveStatus" style="color: var(--text-muted); font-weight: bold; margin-top: 15px;">Estado: sin guardar.</p>
           </div>

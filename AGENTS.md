@@ -5,8 +5,11 @@
 - **Limpieza al salir (`cleanupTab`):** Cada pestaña debe implementar una función de limpieza/destrucción (`destroyX`) para liberar audios, flujos de micrófono (`MediaStream`), animaciones y listeners al cambiar de pestaña, evitando fugas de memoria y uso de hardware en segundo plano.
 - **Gestión centralizada del estado de tap-sync:** Todas las variables relacionadas con el tap-sync (modo, líneas, timestamps, índice, partes, modo tipo, fuente, texto y token de sesión) se gestionan exclusivamente a través de la clase `TapSyncManager`. Esto evita la duplicación de variables globales que podían generar estados inconsistentes, fugas de memoria y errores difíciles de reproducir al restaurar sesiones guardadas en `localStorage`.
 - **Idempotencia de Eventos (`safeAdd`):** Usar siempre `safeAdd(id, event, handler)` de `modules/utils.js`. `safeAdd` registra listeners de forma idempotente usando un `WeakMap` de `Set` de handlers por evento (comparando la referencia de la función), evitando duplicación de eventos al reingresar a las pestañas o al hacer recargas en caliente.
-- **Codificación de archivos:** Todos los archivos `.js`, `.css` y `.html` deben guardarse en **UTF-8 válido**, sin caracteres de reemplazo (�) ni mojibake. Escribir acentos y eñes directamente (á, é, í, ó, ú, ü, ñ) sin escapes ni entidades innecesarias.
-- **Sin emojis ni símbolos decorativos en JS:** No incrustar emojis (🦸, 🎭, …) ni símbolos decorativos (✓, ♪, …) en strings de JavaScript que se rendericen en la UI. Usar texto plano o iconos mediante `<span>`/CSS según la convención de la sidebar.
+- **Codificación de archivos:** Todos los archivos `.js`, `.css` y `.html` deben guardarse en **UTF-8 válido**, sin caracteres de reemplazo (`U+FFFD`) ni mojibake. Escribir acentos y eñes directamente (á, é, í, ó, ú, ü, ñ) sin escapes ni entidades innecesarias.
+- **Sin emojis ni símbolos decorativos en JS:** No incrustar emojis (🦸, 🎭, ❌, 🔊, ✅, ⬆️, ⬇️, …) ni símbolos decorativos (✓, ♪, …) en strings de JavaScript que se rendericen en la UI. Usar texto plano o iconos mediante `<span>`/CSS según la convención de la sidebar. Los iconos de la sidebar (`.nav-icon`) y los chips de color de tap-sync (`.tap-chip`) se resuelven exclusivamente con `<span>` vacío + CSS (`::before` o `background`), sin emojis ni caracteres Unicode dentro del HTML/JS.
+- **Excepción de iconos de tipo de ítem en Biblioteca:** En `modules/biblioteca.js`, los iconos de tipo de archivo de `iconoVisual` (🎵 audio, 📝 letra, 🎸 pista, 🎤 voz, 🎙️ grabación, 🎧 karaoke) se conservan porque identifican el tipo de ítem. Los botones de acción, estados, progreso, toasts y errores de la Biblioteca usan texto plano sin emojis.
+- **Excepción de estrellas de puntaje en Karaoke:** En `modules/karaoke.js`, `starStr()` conserva los símbolos `★`/`☆` porque representan la calificación de afinación de 0 a 5 estrellas (0 por debajo de 20%, 1 desde 20%, 2 desde 40%, 3 desde 60%, 4 desde 75% y 5 desde 90%). Son parte funcional del puntaje, no decoración.
+- **Avatares de Karaoke sin emoji:** En `drawAvatarBlock()` de `modules/karaoke.js`, si no hay imagen de avatar o falla su carga, se dibuja una silueta de persona en el canvas (cabeza y hombros con `ctx.arc`/`ctx.fill`) usando `#38bdf8` para P1 y `#fb923c` para P2. No usar emojis de respaldo.
 - **Excepción `safeAdd` para listeners globales:** `safeAdd` requiere un elemento DOM con `id`. Los listeners sobre `window`/`document` (p. ej. evento `storage`, `pagehide`) son una excepción justificada; deben usar una bandera de guardia para ser idempotentes y documentarse como tal.
 - **Diálogos y Notificaciones No Bloqueantes:** Prohibido usar `alert()` o `confirm()` nativos que congelen el hilo principal. Usar `toast(msg, type)` y `confirmDialog(msg, options)`.
 
@@ -14,6 +17,16 @@
 - **AudioWorklets:** Los procesadores DSP personalizados (cambio de tono `pitch-shifter-processor.js`, puerta de voz `vocal-gate-processor.js`) corren en hilos de trabajo dedicados (AudioWorkletGlobalScope) registrados a través de `modules/worklets.js`.
 - **Manejo de Buffers y Tasa de Muestreo:** Las operaciones de Web Audio API deben respetar la frecuencia de muestreo del contexto de audio (`audioCtx.sampleRate`) y evitar asignaciones de memoria pesadas dentro de los callbacks de renderizado en tiempo real (`process()` / `onaudioprocess`).
 - **Monitoreo y Acople:** Eliminado el monitoreo en vivo de micrófono en Karaoke (checkbox "Escucharme mientras canto"). La mayoría de los usuarios no cantan con audífonos, por lo que el monitoreo en vivo se retiró para prevenir realimentación acústica (acople) por altavoces.
+
+### Correciones aplicadas — Auditoría de archivos raíz (31/12/2026)
+
+| Archivo | Corrección |
+|---------|------------|
+| `index.html` | Removidos emojis de la sidebar (`.nav-icon` vacío con clases `nav-icon-*`), bienvenida, afinador, estudio, biblioteca, karaoke y config. Los 3 cuadrados de parte de tap-sync (`tapPartP1Btn/P2/Duo`) usan `<span class="tap-chip tap-chip-p1|p2|duo">` con color vía CSS. Removidos emojis de botones y títulos. |
+| `script.js` | Mojibake de consola (`ðŸ“Œ`, `âš ï¸`, etc.) reemplazado por texto plano entre corchetes. `btn.textContent` del Auto-scroll y mensajes de `toast()` con `âŒ` corregidos a texto plano. |
+| `style.css` | Colores hardcodeados de la paleta vieja reemplazados por variables CSS (`#22c55e` → `var(--accent-secondary)`, `#3b82f6` → `var(--accent-secondary)`, `#60a5fa` → `var(--accent-secondary)`, `#2563eb` → `var(--accent-secondary)`). Añadidos estilos `.tap-chip` y `.nav-icon-*::before`. |
+| `cloudflare-storage.js` | Emojis de consola (`⚠️`, `❌`, `☁️`, `📊`, `📡`, `⏱️`, `📦`, `🗑️`, `✅`) reemplazados por texto plano entre corchetes. |
+| `supabase-config.js` | Emoji `❌` de consola reemplazado por `[Error]`. |
 
 ## 3. Mapa de Versiones de Caché (`?v=`) en Imports Dinámicos e Inclusiones
 Todas las referencias locales a módulos (imports estáticos/dinámicos, `new URL(..., import.meta.url)`, `new Worker(...)` y `src`/`href` en `index.html`) deben llevar `?v=N` y usar la **misma versión** para el mismo archivo. `node scripts/check-versions.cjs` (incluido en `npm test`) verifica código y este mapa; `scripts/bump-version.ps1` actualiza imports versionados, pelados y ambos documentos.
@@ -31,10 +44,10 @@ Todas las referencias locales a módulos (imports estáticos/dinámicos, `new UR
 - `modules/vocal-gate-processor.js?v=6`
 - `modules/config.js?v=18`
 - `modules/biblioteca.js?v=12`
-- `modules/estudio.js?v=21`
+- `modules/estudio.js?v=22`
 - `modules/afinador.js?v=3`
 - `modules/cambiar-tono.js?v=13`
-- `modules/karaoke.js?v=41`
+- `modules/karaoke.js?v=42`
 - `modules/karaoke-timings.js?v=6`
 - `modules/karaoke-scoring.js?v=1`
 - `modules/mantenimiento-r2.js?v=4`

@@ -120,7 +120,7 @@ Orden seguro (crítico → simple), probar uno por uno. Tras completar, actualiz
 ---
 
 **Verificaciones ejecutadas al finalizar la auditoría:**
-- `node scripts/check-versions.cjs`: ✅ 96 referencias locales, 20 módulos versionados, mapas de AGENTS.md/ARQUITECTURA.md coherentes.
+- `node scripts/check-versions.cjs`: ✅ 97 referencias locales, 20 módulos versionados, mapas de AGENTS.md/ARQUITECTURA.md coherentes.
 - `node scripts/check-syntax.cjs`: ✅ 19 archivos JS revisados, sin errores de sintaxis.
 - `node scripts/pitch-harness.cjs`: ✅ pitch-shifter sano (subida y bajada de tono, sin NaN) y vocal-gate sano.
 - `npm test`: ✅ suite completa pasa.
@@ -144,3 +144,275 @@ Orden seguro (crítico → simple), probar uno por uno. Tras completar, actualiz
 **Impacto:** Ninguno en la API exportada ni en el comportamiento de la app. Solo limpieza de codificación y removido de adornos innecesarios en strings de JS.
 
 **Verificación:** `grep` de caracteres corruptos (`�`, `opciín`, `canciín`, `🦸`, `🎭`, `✓`) en `modules/config.js` → sin coincidencias.
+
+---
+
+## 5. Correcciones Aplicadas — Auditoría de `modules/afinador.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/afinador.js` (versión `?v=3`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se restauraron las tildes y eñes perdidas o corruptas en comentarios y textos de UI: `sesión`, `módulo`, `eléctrico`, `explosión`, `posición`, `partículas`, `pestaña`, `tamaño`, `micrófono`, `detección`, `guía`, `indicación`, `más`, `también`, `después`, `próximo`, `así`, `únicamente`, `vacíos`, `huérfano`, `animación`, `núcleo`, `LÓGICA`, `Líneas`, `Decoración`, `GRABACIÓN`, `válida`, `seguía`, `esperábamos`, `habrá`, `automáticamente`, entre otras. |
+| Comentarios corruptos | Se corrigieron caracteres corruptos y erratas en comentarios: `0�0` → `0×0` (dos veces en `resize()`), `punto nen` → `punto neón`, `dem` → `ídem`, `fall(poltica` → `falla (política`, `sin l` → `sin él`, `aqu:` → `aquí:`, `LGICA` → `LÓGICA`. |
+| Emojis removidos | Se retiraron 5 emojis de strings de UI: `❌` en el toast de error de micrófono, `🔊` en el display de cents, `✅` en el indicador `Afinado`, y `⬆️`/`⬇️` en `Sube la voz`/`Baja la voz`. |
+| Textos de UI | Los indicadores de estado quedan en texto plano: `Afinado`, `Sube la voz`, `Baja la voz` (sin emojis ni símbolos decorativos). |
+
+**Impacto:** Ninguno en la API exportada, en la lógica de audio ni en el comportamiento de la app. Solo limpieza de codificación, comentarios y textos de UI. No se modificó la versión de caché (`?v=3`).
+
+**Verificación:** `node --check modules/afinador.js` → sintaxis OK; `npm test` (`check-syntax`, `check-versions`, `pitch-harness`) → suite completa pasa; `grep` de caracteres corruptos (`�`) y emojis en `modules/afinador.js` → sin coincidencias.
+
+---
+
+## 6. Correcciones Aplicadas — Auditoría de `modules/biblioteca.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/biblioteca.js` (versión `?v=12`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se restauraron tildes y eñes corruptas en comentarios y strings: `Proyección`, `también`, `después`, `mutación`, `reproducción`, `reproduciéndose`, `huérfanos`, `huérfano`, `acción`, `petición`, `comprobación`, `caído`, `Aquí`, `extensión`, `aquí`, `delegación`, `número`, `neón`, `COMPROBACIÓN`, `exportación`, `eliminación`, `Delegación`, `añade`, `Cronómetro`, `recién`, `función`, `conexión`, `validación`, `eliminó`. |
+| Signos corruptos en comentarios | Se corrigieron `”`, `€”`, `’`, `†’` y `////` por puntuación ASCII (`:`, `;`, `->`) y se limpió el comentario de `"Cantar"`. |
+| Emojis y símbolos retirados | Se quitaron 25 líneas con emojis/símbolos de UI y consola: `❌`, `✅`, `⚠️`, `⏳`, `🧼` en errores, toasts, estados, progreso y `console.log`; `▶`, `⏸`, `⏹`, `⬇`, `🗑` en botones de acción. |
+| Botones de acción en texto plano | `Reproducir`, `Pausar`, `Detener`, `Descargar` y `Eliminar` reemplazan a los símbolos, conservando clases, `data-id` y `title`. |
+| Iconos de tipo de ítem conservados | Por decisión funcional se mantienen los 6 iconos de `iconoVisual` en `renderLibrary()`: `🎵` audio, `📝` letra, `🎸` pista, `🎤` voz, `🎙️` grabación y `🎧` karaoke. |
+| Documentación | `AGENTS.md` registra la excepción de los iconos de tipo de ítem; `ARQUITECTURA.md` actualiza el conteo de líneas (1525), describe los textos en plano y corrige mojibake preexistente en su propio contenido. |
+
+**Impacto:** Ninguno en la API exportada, en Supabase/R2 ni en la lógica de reproducción o subida. Solo cambian comentarios, textos visibles y etiquetas de botones; la versión de caché (`?v=12`) no se modifica.
+
+**Verificación:** `node --check modules/biblioteca.js` → sintaxis OK; `npm test` → suite completa pasa (`check-syntax` 19 archivos, `check-versions` 97 referencias y 20 módulos, `pitch-harness` OK); sin caracteres corruptos ni mojibake en `modules/biblioteca.js`; los únicos emojis restantes son los 6 iconos de tipo de ítem en `iconoVisual` (líneas 837, 839, 841, 843, 845 y 847).
+
+---
+
+## 7. Correcciones Aplicadas — Auditoría de `modules/estudio.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/estudio.js` (versión `?v=21` → `?v=22`)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 237 caracteres de reemplazo (`U+FFFD`) repartidos en 185 líneas y el mojibake extendido (379 líneas modificadas en total). Se restauraron tildes y eñes en comentarios y textos: `sesión`, `módulo`, `análisis`, `número`, `tamaño`, `duración`, `corrección`, `validación`, `edición`, `función`, `también`, `después`, `recién`, `así`, `aquí`, `línea`, `renglón`, `índice`, `única`, `automáticamente`, `MÓDULO`, `GESTIÓN`, `EDICIÓN`, `VALIDACIÓN`, `MONOTÓNICO`, `DESPUÉS`, entre otras. |
+| Mojibake y signos corruptos | `M“DULO` → `MÓDULO`, `GESTI“N` → `GESTIÓN`, `EDICI“N` → `EDICIÓN`, `VALIDACI“N` → `VALIDACIÓN`, `MONOT“NICO` → `MONOTÓNICO`, `šnica`/`šNICAMENTE` → `única`/`ÚNICAMENTE`, `DESPU‰S` → `DESPUÉS`; `†’` → `→` en comentarios, `€”` → `—`, `‰ˆ` → `≈`; `ñAnalizar`/`ñAplicar` → `¿Analizar`/`¿Aplicar`; `end <= start tras correcciín` → `end <= start tras corrección`; `Se reanalizarón… recortarón… (no hay que repetir los taps)..` → tiempos verbales y puntuación corregidos; `Se restaurarón` → `Se restaurarán`, `omitierón` → `omitieron`, `asignñ` → `asignó`, `quú` → `qué`, `cuúntos` → `cuántos`, `desalignación` → `desalineación`, `tardúo(s)` → `tardío(s)`, `destruúa` → `destruía`, `aán` → `aún`, `leéa`/`leédo` → `leía`/`leído`, `caáa` → `caía`, `seguúa` → `seguía`, `unña` → `unía`, `tamaáo` → `tamaño`, `seéal` → `señal`, etc. |
+| Textos visibles | `Estado: ❌ error al cargar la pista/voz` → `Estado: error al cargar la pista/voz`; `Error desconocido de reproducciín` → `Error desconocido de reproducción`; `duraciín inv�lida` → `duración inválida`; `En modo L�nea` → `En modo Línea`; botones `S�, descargar backup` → `Sí, descargar backup`, `Sí, intentar tambiín` → `Sí, intentar también`, `No, omitir correcciín de tiempos` → `No, omitir corrección de tiempos`; placeholder de voz vacío `"”"` → `"sin voz"` en `console.table`. |
+| Emojis y símbolos retirados | Se quitaron 65 emojis en 64 líneas de strings de UI/consola: `❌` ×38, `⏳` ×17, `✅` ×5, `⚠️` ×3, `🔒` ×1, `⏹️` ×1; también se limpiaron restos de emojis corruptos (`Ÿ—‚`, `ŸŽ`, `Ÿ”`, `�Ÿ��`, `Ÿ”�`, `�Ÿ”`, `Ž`) y símbolos decorativos: `❌…` en el diálogo de conversión, `•` en el resumen de auditoría y `tap→tap` en `forzarDesc`. |
+| Estados en texto plano | `refreshStudioChecklist()`: `✅`/`⏳` → `Listo`/`Pendiente` (`Listo: Pista cargada` / `Pendiente: Pista cargada`); botón Auto-scroll: `🔒 Auto-scroll: ON` → `Auto-scroll: ON`; `tap→tap` → `tap a tap`; `forzarDesc` sin guion decorativo inicial. |
+| Versión de caché y referencias | `modules/estudio.js` sube de `?v=21` a `?v=22`; referencias actualizadas con `scripts/bump-version.ps1` en `script.js`, `modules/biblioteca.js`, `AGENTS.md` y `ARQUITECTURA.md`; también se actualizó la tabla de versiones de `TABLA-FLUJOS.md`. |
+| Documentación | `ARQUITECTURA.md` actualiza el conteo de líneas de `modules/estudio.js` (4749), describe los textos en plano y el estado de verificación (97 referencias, 20 módulos); `AGENTS.md` mantiene el mapa de versiones con `?v=22`. |
+
+**Impacto:** Ninguno en la API exportada, en el audio, en el DSP ni en la lógica de tap-sync/conversión. Solo cambian comentarios, textos visibles/consola, estados en texto plano y la versión de caché para invalidar copias antiguas.
+
+**Verificación:** `node --check modules/estudio.js` → sintaxis OK; `npm test` → suite completa pasa (`check-syntax` 19 archivos, `check-versions` 97 referencias y 20 módulos, `pitch-harness` OK); sin caracteres de reemplazo (`U+FFFD`), mojibake ni emojis en `modules/estudio.js`; `grep` de `❌|✅|⏳|🔒|⚠|⏹` en `modules/estudio.js` → sin coincidencias.
+
+---
+
+## 8. Correcciones Aplicadas — Auditoría de `modules/karaoke.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/karaoke.js` (versión `?v=41` → `?v=42`)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 277 caracteres de reemplazo (`U+FFFD`) repartidos en 238 líneas y el mojibake extendido (426 palabras corregidas en total). Se restauraron tildes y eñes en comentarios y textos: `más`, `así`, `botón`, `línea`, `llegó`, `máquina`, `podía`, `último`, `única`, `aquí`, `cálculo`, `Dúo`, `evalúa`, `mínimo`, `vacío`, `verá`, `índice`, `arrancó`, `atrás`, `búsqueda`, `caché`, `falló`, `había`, `parecía`, `patrón`, `próximo`, `quedaría`, `renglón`, `salía`, `según`, `vaivén`, `válida`, `único`, `área`, `éxito`, `sesión`, `canción`, `configuración`, `normalización`, entre otras. |
+| Mojibake y textos corruptos | `sesiín` → `sesión`, `canciín` → `canción`, `configuraciín` → `configuración`, `normalizaciín` → `normalización`, `continña` → `continúa`, `abrií` → `abrió`, `AÁn` → `Aún`, `aquú` → `aquí`, `tamaáo` → `tamaño`, `anñlisis` → `análisis`, `atenña` → `atenúa`, `raáz` → `razón`, `veéa` → `veía`, `seéal` → `señal`, `huúrfano` → `huérfano`, `tardúo` → `tardío`, `reciín` → `recién`; textos visibles como `Haz click aquú`, `L[U+FFFD]nea`, `Mic 2 abrií`, `se continña`, `AÁn se están combinando`, `C[U+FFFD]digo`, `Normalizaciín`, `Fall[U+FFFD]`, `Canciín` quedaron corregidos. |
+| Emojis y símbolos retirados | Se retiraron todos los emojis y símbolos decorativos de strings de UI y consola (78 líneas del original, 128 puntos de código de emoji incluidos selectores de variación y modificadores de tono: `⚠️`, `❌`, `✅`, `🎤`, `👩‍🎤🧔`, `🤖`, `🦸🏽`, `🎧`, `⏱️`, `👋`, `🏆`, `✓`, `📼`, `📝`, `💾`, `📁`, `⏳`). Los mensajes, toasts, estados, botones y logs quedan en texto plano; se conservan `→` y `≠` como signos funcionales. |
+| Puntaje con estrellas | `starStr()` conserva `★`/`☆` (excepción documentada en `AGENTS.md`) y ajusta el mínimo: 0 estrellas por debajo de 20%, 1 desde 20%, 2 desde 40%, 3 desde 60%, 4 desde 75% y 5 desde 90%. Antes siempre mostraba al menos 1 estrella, incluso con 0%. |
+| Avatar de respaldo sin emojis | `drawAvatarBlock()` reemplaza `🤖` (P1) y `🦸🏽` (P2) por una silueta de persona dibujada en el canvas con `ctx.arc`/`ctx.fill` (círculo de cabeza y hombros en medio círculo) usando `#38bdf8` para P1 y `#fb923c` para P2, los mismos colores del rastro. Se usa cuando el usuario no elige avatar o cuando la imagen falla. |
+| Colores hardcodeados en UI | Se sustituyeron colores de la paleta vieja en controles y resultado de mezcla: `#22c55e` → `var(--accent-secondary)` en el botón de modo dúo activo y `var(--accent)` en el encabezado de mezcla completada; botones de descarga y guardar en Biblioteca pasan al estilo por defecto; botón de error de mezcla `#ef4444` → `var(--danger)`. En el canvas se mantienen los colores funcionales de afinación (`#22c55e` verde, `#f59e0b` naranja, `#2563eb` pendiente y `#ef4444` línea actual) porque `fillStyle`/`strokeStyle` no resuelven variables CSS. |
+| Versión de caché y referencias | `modules/karaoke.js` sube de `?v=41` a `?v=42` con `scripts/bump-version.ps1`; se actualizaron `script.js`, `modules/biblioteca.js`, `modules/cambiar-tono.js`, `modules/estudio.js`, `AGENTS.md` y `ARQUITECTURA.md`. Se corrigió el comentario duplicado `./karaoke.js?v=42?v=32` a `./karaoke.js?v=42`. |
+| Documentación | `AGENTS.md` documenta la excepción de `★`/`☆` y la silueta de avatar sin emoji; `ARQUITECTURA.md` actualiza el conteo de líneas (3684), la tabla de funciones (`drawAvatarBlock`, `summarizeScore`/`renderScoreboard`) y el estado del documento. |
+
+**Impacto:** Ninguno en la API exportada, en la lógica de audio, en el DSP ni en el flujo de grabación/mezcla. Cambian comentarios, textos visibles/consola, el respaldo visual del avatar en el canvas, el mínimo de estrellas del puntaje y la versión de caché para invalidar copias antiguas.
+
+**Verificación:** `node --check modules/karaoke.js` → sintaxis OK; sin caracteres de reemplazo (`U+FFFD`) ni mojibake en `modules/karaoke.js`; los únicos símbolos decorativos restantes son `★`/`☆` en `starStr()` (línea 1176); `npm test` → suite completa pasa (`check-syntax` 19 archivos, `check-versions` 97 referencias y 20 módulos, `pitch-harness` OK).
+
+---
+
+## 9. Correcciones Aplicadas — Auditoría de `modules/utils.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/utils.js` (versión `?v=2`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 4 caracteres de reemplazo (`U+FFFD`) en 3 líneas (L7, L84, L111) y se restauraron tildes perdidas: `función`, `así`, `Confirmación`, `móvil`, `síncronos`, `excepción`, `propagándose`, `deduplicación`, `actúa`, `botón`, `diálogo`, `abrió`. |
+| Emojis en consola | Se retiraron `⚠️` de `console.warn` en L14 y L41; los mensajes quedan en texto plano: `No se encontró el elemento con ID: ...` y `Error en el handler [...] de #...:`. |
+| Textos de comentarios | Se corrigieron erratas: `sincronos` → `síncronos`, `excepcion` → `excepción`, `propagandose` → `propagándose`, `asi` → `así`, `deduplicacion` → `deduplicación`, `mvil` → `móvil`. |
+
+**Impacto:** Ninguno en la API exportada ni en el comportamiento de la app. Solo limpieza de codificación y comentarios. No se modifica la versión de caché (`?v=2`).
+
+**Verificación:** `node --check modules/utils.js` → sintaxis OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` y emojis en `modules/utils.js` → sin coincidencias.
+
+---
+
+## 10. Correcciones Aplicadas — Auditoría de `modules/audio-controller.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/audio-controller.js` (versión `?v=4`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 3 caracteres de reemplazo (`U+FFFD`) en L10, L141, L164 y se restauraron tildes: `crítico`, `próximo`, `inválido`, `explícitamente`, `habría llamado`, `síncronamente`, `módulo`, `grabación`, `automáticamente vía`, `Aquí`, `propósito`, `autocorrelación`, `pública`, `Creación`, `murió`, `CODIFICACIÓN`, `inválida`. |
+| Texto de error visible | `Respuesta invalida del worker en processInChunks.` → `Respuesta inválida del worker en processInChunks.` (L311). |
+
+**Impacto:** Ninguno en la API exportada ni en el procesamiento de audio. Solo limpieza de comentarios y un mensaje de error visible. No se modifica la versión de caché (`?v=4`).
+
+**Verificación:** `node --check modules/audio-controller.js` → sintaxis OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` en `modules/audio-controller.js` → sin coincidencias.
+
+---
+
+## 11. Correcciones Aplicadas — Auditoría de `modules/audio-processor-worker.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/audio-processor-worker.js` (versión `?v=4`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 12 caracteres de reemplazo (`U+FFFD`) en 9 líneas y se restauraron tildes en comentarios DSP: `contaminaría`, `única`, `ponía`, `devolvía`, `correlación`, `MÁS DÉBIL`, `armónicos`, `más`, `además`, `monótonamente`, `múltiplos`, `revés`, `Fórmula`, `vértice`, `parábola`, `recursión`, `estéreo`, `fácilmente`, `sí son`. |
+
+**Impacto:** Ninguno en el procesamiento de audio (el harness de pitch y vocal-gate pasa). Solo limpieza de comentarios. No se modifica la versión de caché (`?v=4`).
+
+**Verificación:** `node --check modules/audio-processor-worker.js` → sintaxis OK; `node scripts/pitch-harness.cjs` → OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` en `modules/audio-processor-worker.js` → sin coincidencias.
+
+---
+
+## 12. Correcciones Aplicadas — Auditoría de `modules/cambiar-tono.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/cambiar-tono.js` (versión `?v=13`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 y mojibake | Se eliminaron 28 caracteres de reemplazo (`U+FFFD`) y se corrigió mojibake severo en comentarios (`M“DULO`, `€”`, `†’`, `Ÿ”Š`, `DESPU‰S`) y tildes perdidas en 27 líneas: `producían`, `continúa`, `hacían`, `sesión`, `cambió`, `seguía`, `huérfano`, `validación`, `duración`, `tiraría`, `éxito`, `veía`, `rápidos`, `pulsó`, `música`, `después`, `también`, `seguían`, `caché`, `canción`, `críptico`, `sincronía`, `análisis`, `ahí`, `colchón`. |
+| Emojis y símbolos en UI/consola | Se retiraron ~25 emojis de toasts, estados y consola: `❎`, `✅`, `⏳`, `❌`, `⚠️`, `🔊`, `⏹️`, `💾`, `📁`. Los mensajes quedan en texto plano: `Selecciona un archivo karaoke de la lista.`, `Estado: cargando y decodificando audio`, `Estado: reproduciendo con tono modificado`, `Estado: detenido.`, etc. |
+
+**Impacto:** Ninguno en la API exportada ni en el procesamiento de tono. Solo limpieza de comentarios, textos de UI/consola y removido de emojis. No se modifica la versión de caché (`?v=13`).
+
+**Verificación:** `node --check modules/cambiar-tono.js` → sintaxis OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` y emojis decorativos en `modules/cambiar-tono.js` → sin coincidencias.
+
+---
+
+## 13. Correcciones Aplicadas — Auditoría de `modules/mantenimiento-r2.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/mantenimiento-r2.js` (versión `?v=4`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminó 1 carácter de reemplazo (`U+FFFD`) en L524 y se restauraron tildes/mojibake en comentarios y textos visibles: `MÓDULO`, `vía Worker`, `huérfano(s)`, `pestaña`, `compensación`, `página`, `sección`, `raíz`, `lógico`, `canción`, `caché`, `recién`, `podría`, `tamaño`, `versión`, `auditoría`, `botón`, `desapareció`, `última`, `marcó`, `qué`, `así`, `cuál`, `Elimínalas`. |
+| Texto de confirmación roto | L535: `aBorrar ${n} objeto(s)...?` → `¿Borrar ${n} objeto(s) huérfano(s) de R2 (...)?`. |
+| Ayuda de referencias rotas | L463: texto confuso con `❌ Registro` → texto claro sin emoji: `Filas de la biblioteca cuyo file_path/file_url apunta a un objeto que ya no existe en R2... Elimínalas con el botón Eliminar registro —no se toca R2...`. |
+| Botón vacío de borrado | L313: `<button ...></button>` → se añade texto `Eliminar` dentro del botón. |
+| Separador decorativo | `•` en duplicados → `|`. |
+| Emojis en UI | Se retiraron `📁` (L357-358), `❌` (L422, L463, L506), `⏳` (L477, L492), `✅` (L498, L605) de tarjetas, estados y ayuda. |
+| Colores hardcodeados de paleta vieja | Se sustituyeron `#22c55e`, `#ef4444`, `#fbbf24`, `#0f172a`, `#334155`, `#f97316`, etc. por variables CSS (`var(--danger)`, `var(--accent-secondary)`, `var(--accent)`, `var(--text-muted)`, `var(--bg-card)`). |
+
+**Impacto:** Ninguno en la lógica de auditoría R2 ni en Supabase/Cloudflare. Solo limpieza de codificación, textos de UI, botón vacío, colores y removido de emojis. No se modifica la versión de caché (`?v=4`).
+
+**Verificación:** `node --check modules/mantenimiento-r2.js` → sintaxis OK; `npm test` → suite completa pasa; `grep` de `U+FFFD`, `#ef4444`, `#22c55e`, `#fbbf24`, emojis decorativos en `modules/mantenimiento-r2.js` → sin coincidencias.
+
+---
+
+## 14. Correcciones Aplicadas — Auditoría de `modules/pitch-shifter-processor.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/pitch-shifter-processor.js` (versión `?v=13`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 7 caracteres de reemplazo (`U+FFFD`) en 5 líneas de comentarios (L181, L182, L272, L273 ×3, L319) y se restauraron tildes: `máximos`, `región`, `corrección`, `síntesis`, `posición`, `compensación`, `acotación`, `período`, `así`, `múltiplo`, `índices`, `más allá`, `metálica`, `región`, `más`, `válido`, `aquí`, `2×HOP`, `estéreo`, `rompía`, `corrección`, `e^{j·Δω·timeCursor}`, `estéreo`, `vía copyWithin`, `periódicamente`. |
+| Llaves corruptas | `v{lido` → `válido`, `m{s` → `más`, `c{lculos` → `cálculos`. |
+
+**Impacto:** Ninguno en el procesamiento DSP (el harness de pitch-shifter pasa). Solo limpieza de comentarios. No se modifica la versión de caché (`?v=13`).
+
+**Verificación:** `node --check modules/pitch-shifter-processor.js` → sintaxis OK; `node scripts/pitch-harness.cjs` → OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` en `modules/pitch-shifter-processor.js` → sin coincidencias.
+
+---
+
+## 15. Correcciones Aplicadas — Auditoría de `modules/vocal-gate-processor.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/vocal-gate-processor.js` (versión `?v=6`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se eliminaron 3 caracteres de reemplazo (`U+FFFD`) en L12 y L33 y se restauraron tildes en comentarios del worklet: `automática`, `Hace todo automático`, `atenúa`, `escalón`, `versión`, `se oía`, `sílaba a sílaba`, `rápido`, `entre sílabas`, `así el gate`, `ESTÁTICA`, `micrófono`, `así el umbral`, `más`, `atenuación máxima`, `caída`, `así que`, `mínimo`, `cálculos`. |
+
+**Impacto:** Ninguno en el procesamiento DSP (el harness de vocal-gate pasa). Solo limpieza de comentarios. No se modifica la versión de caché (`?v=6`).
+
+**Verificación:** `node --check modules/vocal-gate-processor.js` → sintaxis OK; `node scripts/pitch-harness.cjs` → OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` en `modules/vocal-gate-processor.js` → sin coincidencias.
+
+---
+
+## 16. Correcciones Aplicadas — Auditoría de `modules/worklets.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/worklets.js` (versión `?v=7`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se restauraron tildes en comentarios: `fracción`, `están en vuelo`, `resolución`, `así que`, `para él.`, `ubicación`, `quedó registrado`. |
+| Comentario desactualizado | L129: `?v=3` → `?v=6` (coincide con la versión real de `vocal-gate-processor.js?v=6`). |
+| Emojis en consola | Se retiraron `⏳` (L85), `✅` (L98), `ℹ️` (L107), `❌` (L108) de los logs de carga de worklets; los mensajes quedan en texto plano. |
+
+**Impacto:** Ninguno en el cargador de worklets ni en el registro de processors. Solo limpieza de comentarios y logs. No se modifica la versión de caché (`?v=7`).
+
+**Verificación:** `node --check modules/worklets.js` → sintaxis OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` y emojis en `modules/worklets.js` → sin coincidencias.
+
+---
+
+## 17. Correcciones Aplicadas — Auditoría de `modules/karaoke-timings.js`
+
+**Fecha:** 31 de diciembre de 2026  
+**Archivo:** `modules/karaoke-timings.js` (versión `?v=6`, sin cambio de versión de caché)
+
+| Corrección | Detalle |
+|---|---|
+| Codificación UTF-8 | Se restauraron tildes y llaves corruptas en comentarios: `temporización`, `módulo`, `líneas`, `duración`, `renglón`, `válidos`, `válida`, `vacíos`, `caía`, `línea`, `duración`. Se corrigió `duraciín` → `duración`. |
+
+**Impacto:** Ninguno en el cálculo de tiempos (las pruebas de `computeTextLineTimings` pasan). Solo limpieza de comentarios. No se modifica la versión de caché (`?v=6`).
+
+**Verificación:** `node --check modules/karaoke-timings.js` → sintaxis OK; `node scripts/test-audio.mjs` → 24/24 pruebas OK; `npm test` → suite completa pasa; `grep` de `U+FFFD` en `modules/karaoke-timings.js` → sin coincidencias.
+
+---
+
+## 18. Nota sobre `karaoke-scoring.js`
+
+**Archivo:** `modules/karaoke-scoring.js` (versión `?v=1`)  
+**Estado:** Limpio. Solo contiene `→` funcional en un comentario. No requiere correcciones.
+
+---
+
+## 19. Correcciones aplicadas — Auditoría de archivos raíz (31/12/2026)
+
+Se revisaron los archivos de raíz excluidos de la auditoría previa de `modules/`: `index.html`, `script.js`, `style.css`, `cloudflare-storage.js`, `cloudflare-worker.js`, `supabase-config.js`, `env-config.js`.
+
+| Archivo | Problema | Corrección |
+|---------|----------|------------|
+| `index.html` | Emojis innecesarios en la UI (sidebar, bienvenida, afinador, estudio, biblioteca, karaoke, config) y avatares de usuario. | Removidos todos los emojis de strings de UI. Sidebar: `.nav-icon` vacío con clases `nav-icon-*` resueltos por CSS `::before`. Tap-sync Estudio: 3 cuadrados de parte (`tapPartP1Btn/P2/Duo`) usan `<span class="tap-chip tap-chip-p1|p2|duo">` con color vía CSS. Títulos y botones pasan a texto plano. |
+| `script.js` | Mojibake en logs de consola (`ðŸ“Œ`, `âš ï¸`, `ðŸ“`, `ðŸŽ§`, `ðŸŽµ`, `ðŸŽ¼`, `ðŸŽ¤`, `âŒ`, `ðŸ`, `â³`, `ðŸ”`) y en `btn.textContent` del Auto-scroll (`ðŸ”’`, `ðŸ”“`). `toast()` con `âŒ`. | Reemplazados por texto plano entre corchetes (`[Navegación]`, `[Aviso]`, `[Lazy Load]`, `[Error]`, `[karaokeTrain]`, `[Esperando]`, `[Auditoría]`). `textContent` del Auto-scroll y `toast()` corregidos a texto plano. |
+| `style.css` | Colores hardcodeados de la paleta vieja prohibidos en UI (`#22c55e`, `#3b82f6`, `#60a5fa`, `#2563eb`). | Reemplazados por variables CSS (`var(--accent-secondary)`). Añadidos estilos `.tap-chip` (tap-chip-p1/p2/duo) y `.nav-icon-*::before` para iconos sin emoji. |
+| `cloudflare-storage.js` | Emojis en logs de consola (`⚠️`, `❌`, `☁️`, `📊`, `📡`, `⏱️`, `📦`, `🗑️`, `✅`). | Reemplazados por texto plano entre corchetes (`[Aviso]`, `[Error]`, `[Cloudflare]`, `[Tamaño]`, `[Enviando]`, `[Tiempo]`, `[Blob]`, `[Eliminando]`, `[OK]`). |
+| `supabase-config.js` | Emoji `❌` en `console.error`. | Reemplazado por `[Error]`. |
+| `cloudflare-worker.js`, `env-config.js` | Sin problemas detectados. | Sin cambios. |
+
+**Verificación:** `index.html`, `script.js`, `style.css`, `cloudflare-storage.js` y `supabase-config.js` revisados. No se introdujeron caracteres de reemplazo (`U+FFFD`) ni mojibake. Los únicos emojis restantes en la app son las excepciones documentadas en `AGENTS.md` (iconos de tipo de ítem en Biblioteca y estrellas `★`/`☆` en Karaoke).
+
+---
+
+## 20. Refuerzo visual de tipo de ítem en Biblioteca (31/12/2026)
+
+**Problema:** En la carpeta "Todos" de Biblioteca, los archivos `.mp3` de pista y voz se veían idénticos salvo por el emoji pequeño de `.item-icon`, dificultando distinguir cuál borrar.
+
+**Solución (sin tocar `modules/biblioteca.js`):**
+
+| Archivo | Cambio |
+|---------|--------|
+| `script.js` | Se añadió un `MutationObserver` sobre `#libraryList` que lee el emoji de `.item-icon` en cada `.library-item` y le añade una clase `lib-item--pista`, `lib-item--voz`, `lib-item--letra`, `lib-item--karaoke`, `lib-item--grabacion` o `lib-item--audio`. Se ejecuta al renderizar y tras cada re-render de `renderLibrary()`. |
+| `style.css` | Se añadió borde izquierdo de color distinto por tipo (`var(--accent)` para pista, `var(--accent-secondary)` para voz, `var(--text-muted)` para letra/grabación/audio, `var(--danger)` para karaoke) y fondo de color en el `.item-icon` correspondiente. Los estilos respetan las variables CSS de tema y no usan colores hardcodeados de la paleta vieja. |
+
+**Resultado visual:** cada tarjeta en Biblioteca muestra un borde izquierdo de color y un círculo de fondo detrás del emoji, permitiendo distinguir pista de voz a simple vista sin añadir texto como "(Pista)" o "(Voz)".
+
+---
+
+**Cambios en la UI (index.html):** Se movió el botón "Cancelar" (`pitchCancelBtn`) de la segunda tarjeta (Ajustar el tono) a la tercera tarjeta (Guarda el archivo con el tono modificado) de la pestaña Cambiar Tono, alineando la acción de cancelación con el flujo de guardado.

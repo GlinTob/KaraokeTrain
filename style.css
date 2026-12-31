@@ -136,8 +136,8 @@
 }
 
 .current-note.state-on {
-  color: #22c55e;
-  text-shadow: 0 0 60px #22c55e, 0 0 100px #22c55e;
+  color: var(--accent-secondary);
+  text-shadow: 0 0 60px var(--accent-secondary), 0 0 100px var(--accent-secondary);
   animation: note-pop 0.3s ease-out;
 }
 
@@ -172,7 +172,7 @@
   opacity: 1;
 }
 
-.cents-display.cents-on { color: #22c55e; }
+.cents-display.cents-on { color: var(--accent-secondary); }
 .cents-display.cents-flat,
 .cents-display.cents-sharp { color: #f59e0b; }
 
@@ -189,8 +189,8 @@
 }
 
 .guide-text.state-on {
-    color: #22c55e;
-    text-shadow: 0 0 30px rgba(34, 197, 94, 0.5), 0 0 60px rgba(34, 197, 94, 0.3);
+    color: var(--accent-secondary);
+    text-shadow: 0 0 30px rgba(232, 67, 147, 0.5), 0 0 60px rgba(232, 67, 147, 0.3);
 }
 .guide-text.state-flat,
 .guide-text.state-sharp {
@@ -259,8 +259,8 @@
 }
 
 .btn-guide.playing {
-  border-color: #22c55e;
-  color: #22c55e;
+  border-color: var(--accent-secondary);
+  color: var(--accent-secondary);
   animation: guide-pulse 0.9s ease-in-out infinite;
 }
 
@@ -273,7 +273,7 @@
   50% {
     box-shadow:
       0 4px 0 var(--accent-hover),
-      0 10px 34px rgba(34, 197, 94, 0.55);
+      0 10px 34px rgba(232, 67, 147, 0.55);
   }
 }
 
@@ -484,7 +484,30 @@ h3 { font-size: 1.05rem; letter-spacing: 0.03em; margin: 0 0 12px; }
   text-align: center;
   font-size: 1.05em;
   flex-shrink: 0;
+  display: inline-block;
 }
+
+/* Iconos de sidebar sin emoji: se resuelven mediante tipografía/fondo */
+.nav-icon-config::before     { content: "\2699\FE0E"; }      /* engrenaje */
+.nav-icon-biblioteca::before { content: "\1F4C1\FE0E"; }    /* carpeta */
+.nav-icon-estudio::before    { content: "\1F3A4\FE0E"; }    /* estudio */
+.nav-icon-afinador::before   { content: "\1F3B5\FE0E"; }    /* nota musical */
+.nav-icon-cambiar-tono::before { content: "\1F39A\FE0E"; }  /* deslizador */
+.nav-icon-karaoke::before    { content: "\1F3A4\FE0E"; }    /* micrófono (estudio) */
+
+/* Chips de color para los botones de parte de tap-sync (Estudio) */
+.tap-chip {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 8px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.tap-chip-p1 { background: var(--accent-secondary); }
+.tap-chip-p2 { background: #ea580c; }
+.tap-chip-duo { background: #7c3aed; }
 
 /* ==========================================
    CONTENIDO
@@ -802,8 +825,8 @@ audio {
 }
 
 .file-status.status-uploading {
-  color: #60a5fa;
-  background: rgba(59, 130, 246, 0.18);
+  color: var(--accent-secondary);
+  background: var(--accent-secondary-border);
   animation: pulsoSubida 1s ease-in-out infinite;
 }
 
@@ -895,9 +918,9 @@ audio {
 }
 
 .upload-status.info {
-  color: #60a5fa;
-  background: rgba(59, 130, 246, 0.15);
-  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: var(--accent-secondary);
+  background: var(--accent-secondary-border);
+  border: 1px solid var(--accent-secondary-border);
 }
 
 .upload-status.success {
@@ -1015,7 +1038,7 @@ audio {
 .biblioteca-search input:focus {
   outline: none;
   border-color: var(--accent-secondary);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+  box-shadow: 0 0 0 3px var(--accent-secondary-border);
 }
 
 #biblioteca #libraryCount {
@@ -1044,6 +1067,34 @@ audio {
 .library-item:hover {
   border-color: var(--accent-secondary);
   background: rgba(59, 130, 246, 0.06);
+}
+
+/* Refuerzo visual de tipo de ítem en Biblioteca: borde izquierdo por tipo
+   (sin texto tipo "(Pista)" ni "(Voz)"). Se aplica vía JS en script.js. */
+.lib-item--pista { border-left: 4px solid var(--accent); }
+.lib-item--voz { border-left: 4px solid var(--accent-secondary); }
+.lib-item--letra { border-left: 4px solid var(--text-muted); }
+.lib-item--karaoke { border-left: 4px solid var(--danger); }
+.lib-item--grabacion { border-left: 4px solid var(--text-muted); }
+.lib-item--audio { border-left: 4px solid var(--text-muted); }
+
+.lib-item--pista .item-icon { background: var(--accent); color: var(--btn-on-accent); }
+.lib-item--voz .item-icon { background: var(--accent-secondary); color: #ffffff; }
+.lib-item--letra .item-icon { background: var(--text-muted); color: #ffffff; }
+.lib-item--karaoke .item-icon { background: var(--danger); color: #ffffff; }
+.lib-item--grabacion .item-icon { background: var(--text-muted); color: #ffffff; }
+.lib-item--audio .item-icon { background: var(--text-muted); color: #ffffff; }
+
+.item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 1.1em;
+  margin-right: 8px;
+  flex-shrink: 0;
 }
 
 .item-info {
@@ -1077,7 +1128,7 @@ audio {
 }
 
 .send-to-monitor-btn {
-  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  background: linear-gradient(135deg, var(--accent-secondary), var(--accent-secondary-hover));
   color: #fff;
   border: none;
   padding: 5px 12px;
@@ -1091,7 +1142,7 @@ audio {
 
 .send-to-monitor-btn:hover {
   filter: brightness(1.08);
-  box-shadow: 0 0 14px rgba(59, 130, 246, 0.4);
+  box-shadow: 0 0 14px var(--accent-secondary-shadow);
 }
 
 .delete-library-btn {
@@ -1146,9 +1197,9 @@ audio {
 }
 
 .avatar-card.selected {
-  border-color: #3b82f6;
-  box-shadow: 0 0 16px rgba(59, 130, 246, 0.22);
-  background: rgba(59, 130, 246, 0.1);
+  border-color: var(--accent-secondary);
+  box-shadow: 0 0 16px var(--accent-secondary-shadow);
+  background: rgba(232, 67, 147, 0.1);
 }
 
 .avatar-grid {
@@ -1433,8 +1484,8 @@ audio {
 }
 
 #estudio #tapPartP1Btn.active {
-  background: #2563eb !important;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3) !important;
+  background: var(--accent-secondary) !important;
+  box-shadow: 0 4px 12px rgba(232, 67, 147, 0.3) !important;
 }
 
 #estudio #tapPartP2Btn.active {

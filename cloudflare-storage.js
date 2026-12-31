@@ -7,7 +7,7 @@ function getCloudflareConfig() {
       : undefined);
 
   if (!baseUrl) {
-    console.warn("⚠️ Cloudflare R2 no configurado. Define window.CLOUDFLARE_R2_BASE_URL antes de usar CloudflareStorage.");
+    console.warn("[Aviso] Cloudflare R2 no configurado. Define window.CLOUDFLARE_R2_BASE_URL antes de usar CloudflareStorage.");
     return null;
   }
 
@@ -22,13 +22,13 @@ function getCloudflareConfig() {
     // storage a un dominio propio rompía toda la biblioteca.
     if (parsed.protocol !== "https:" && !isLocalhost) {
       console.error(
-        `❌ Cloudflare R2 debe usar HTTPS: "${normalized}". ` +
+        `[Error] Cloudflare R2 debe usar HTTPS: "${normalized}". ` +
         `Solo se permite HTTP para localhost.`
       );
       return null;
     }
   } catch (e) {
-    console.error("❌ Cloudflare R2 URL malformada:", normalized, e);
+    console.error("[Error] Cloudflare R2 URL malformada:", normalized, e);
     return null;
   }
 
@@ -98,10 +98,10 @@ async function uploadFileToCloudflare(
   const size = typeof fileOrBlob?.size === "number" ? fileOrBlob.size : NaN;
   const uploadUrl = `${config.baseUrl}/api/upload?fileName=${encodeURIComponent(fullFileName)}&mimeType=${encodeURIComponent(mimeType)}`;
 
-  console.log(`☁️ Subiendo a Cloudflare R2: ${fullFileName}`);
-  console.log(`📊 Tamaño del archivo: ${formatBytes(size)}`);
-  console.log(`📊 Tipo MIME: ${mimeType}`);
-  console.log(`📡 Enviando a: ${uploadUrl}`);
+  console.log(`[Cloudflare] Subiendo a Cloudflare R2: ${fullFileName}`);
+  console.log(`[Tamaño] Tamaño del archivo: ${formatBytes(size)}`);
+  console.log(`[Tamaño] Tipo MIME: ${mimeType}`);
+  console.log(`[Enviando] Enviando a: ${uploadUrl}`);
 
   const controller = new AbortController();
   const timeoutMs = 180000;
@@ -121,7 +121,7 @@ async function uploadFileToCloudflare(
     clearTimeout(timeoutId);
 
     const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
-    console.log(`⏱️ Respuesta recibida en ${elapsed}s con status ${response.status}`);
+    console.log(`[Tiempo] Respuesta recibida en ${elapsed}s con status ${response.status}`);
 
     const { rawText, json } = await readResponseSafely(response);
 
@@ -165,7 +165,7 @@ async function uploadFileToCloudflare(
       );
     }
 
-    console.error(`❌ Error subiendo a Cloudflare tras ${elapsed}s:`, error);
+    console.error(`[Error] Error subiendo a Cloudflare tras ${elapsed}s:`, error);
     throw error;
   }
 }
@@ -207,7 +207,7 @@ async function saveLibraryItemToCloudflare({
       ? getSupabaseClient()
       : window.supabaseClient;
 
-  if (!db) throw new Error("❌ Supabase no inicializado");
+  if (!db) throw new Error("[Error] Supabase no inicializado");
 
   if (isTextType) {
     const lyrics =
@@ -234,11 +234,11 @@ async function saveLibraryItemToCloudflare({
     const { data, error } = await db.from("library").insert([insertData]).select();
 
     if (error) {
-      console.error("❌ Error guardando texto en Supabase:", error);
+      console.error("[Error] Error guardando texto en Supabase:", error);
       throw error;
     }
 
-    console.log("✅ Archivo de texto guardado en Supabase (sin R2)");
+    console.log("[OK] Archivo de texto guardado en Supabase (sin R2)");
     return { filePath: null, fileUrl: null, id: data?.[0]?.id };
   }
 
@@ -280,9 +280,9 @@ async function saveLibraryItemToCloudflare({
 
   const fileName = `${safeBaseName}.${extension}`;
 
-  console.log(`☁️ Nombre original: "${name}" -> Archivo Seguro: "${fileName}"`);
-  console.log(`📊 Tipo MIME: ${mimeType} -> Extensión: ${extension}`);
-  console.log(`📦 Blob listo para subir: ${formatBytes(blob.size)}`);
+  console.log(`[Cloudflare] Nombre original: "${name}" -> Archivo Seguro: "${fileName}"`);
+  console.log(`[Tamaño] Tipo MIME: ${mimeType} -> Extensión: ${extension}`);
+  console.log(`[Blob] Blob listo para subir: ${formatBytes(blob.size)}`);
 
   const { filePath, fileUrl } = await uploadFileToCloudflare(blob, fileName, mimeType, type);
 
@@ -303,14 +303,14 @@ async function saveLibraryItemToCloudflare({
   const { data, error } = await db.from("library").insert([insertData]).select();
 
   if (error) {
-    console.error("❌ Error guardando en Supabase:", error);
+    console.error("[Error] Error guardando en Supabase:", error);
     try {
       await deleteFileFromCloudflare(filePath);
     } catch (_) {}
     throw error;
   }
 
-  console.log("✅ Item guardado en Supabase con URL de Cloudflare");
+  console.log("[OK] Item guardado en Supabase con URL de Cloudflare");
 
   return { filePath, fileUrl, id: data?.[0]?.id };
 }
@@ -345,7 +345,7 @@ async function deleteFileFromCloudflareDetailed(filePath) {
 
   const uploadToken = getCloudflareUploadToken();
   if (!uploadToken) {
-    console.warn("⚠️ Cloudflare R2: falta configurar el token de subida; no se puede eliminar el archivo.");
+    console.warn("[Aviso] Cloudflare R2: falta configurar el token de subida; no se puede eliminar el archivo.");
     return { ok: false, status: 0, error: "Falta el token de subida (CLOUDFLARE_UPLOAD_TOKEN)." };
   }
 
@@ -353,7 +353,7 @@ async function deleteFileFromCloudflareDetailed(filePath) {
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
     const deleteUrl = `${config.baseUrl}/api/delete/${encodeURIComponent(filePath)}`;
-    console.log(`🗑️ Eliminando: ${deleteUrl}`);
+    console.log(`[Eliminando] Eliminando: ${deleteUrl}`);
 
     const response = await fetch(deleteUrl, {
       method: "DELETE",
@@ -366,7 +366,7 @@ async function deleteFileFromCloudflareDetailed(filePath) {
     const { rawText, json } = await readResponseSafely(response);
 
     if (response.status === 404) {
-      console.warn(`⚠️ El Worker respondió 404 al eliminar (ruta no encontrada): ${filePath}`);
+      console.warn(`[Aviso] El Worker respondió 404 al eliminar (ruta no encontrada): ${filePath}`);
       return {
         ok: false,
         status: 404,
@@ -376,11 +376,11 @@ async function deleteFileFromCloudflareDetailed(filePath) {
 
     if (!response.ok) {
       const errorText = json?.error || json?.message || rawText || `Error HTTP ${response.status}`;
-      console.warn(`⚠️ Error al eliminar de R2 (${response.status}): ${errorText}`);
+      console.warn(`[Aviso] Error al eliminar de R2 (${response.status}): ${errorText}`);
       return { ok: false, status: response.status, error: String(errorText).slice(0, 200) };
     }
 
-    console.log(`🗑️ Eliminado de R2: ${filePath}`);
+    console.log(`[Eliminando] Eliminado de R2: ${filePath}`);
     return { ok: true, status: response.status, error: "" };
   } catch (error) {
     const msg = error?.name === "AbortError" ? "timeout de 15 s" : (error?.message || String(error));

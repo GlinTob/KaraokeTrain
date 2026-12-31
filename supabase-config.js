@@ -29,7 +29,7 @@ function getSupabaseConfig() {
   const url = getEnv('VITE_SUPABASE_URL') || "";
   const key = getEnv('VITE_SUPABASE_ANON_KEY') || "";
   if (!url || !key) {
-    console.error("❌ Supabase config missing. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY");
+    console.error("[Error] Supabase config missing. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY");
     throw new Error("Supabase configuration missing");
   }
 
