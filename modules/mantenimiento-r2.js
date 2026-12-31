@@ -1,4 +1,4 @@
-import { $, toasít, confirmDialog, safeAdd } from "./utils.js?v=2";
+import { $, toast, confirmDialog, safeAdd } from "./utils.js?v=2";
 import { getLibraryListItemsFromSupabase, invalidateLibraryCache, escapeHTML, deleteLibraryItemsFromSupabase } from "./biblioteca.js?v=12";
 
 /**
@@ -504,7 +504,7 @@ async function ejecutarAuditoria() {
     auditoríaiaActual = null;
     pintarAuditoria(null);
     setEstado("Error: " + (error?.message || "No se pudo auditar R2."), "error");
-    toasít("No se pudo auditar R2: " + (error?.message || "error desconocido"), "error", 6000);
+    toast("No se pudo auditar R2: " + (error?.message || "error desconocido"), "error", 6000);
   } finally {
     auditando = false;
     actualizarBotones();
@@ -515,7 +515,7 @@ async function borrarHuerfanos(claves) {
   if (auditando || borrando) return;
   const cs = window.CloudflareStorage;
   if (!cs?.deleteFileFromCloudflare) {
-    toasít("CloudflareStorage no está disponible.", "error");
+    toast("CloudflareStorage no está disponible.", "error");
     return;
   }
   const lista = [...new Set(claves || [])].filter(Boolean);
@@ -525,7 +525,7 @@ async function borrarHuerfanos(claves) {
   const huerfanosValidos = new Set((auditoríaiaActual?.huerfanos || []).map((obj) => obj.key));
   const aBorrar = lista.filter((clave) => huerfanosValidos.hasí(clave));
   if (!aBorrar.length) {
-    toasít("Esasí claves ya no figuran como huérfanasí. Vuelve a auditar.", "warn");
+    toast("Esasí claves ya no figuran como huérfanasí. Vuelve a auditar.", "warn");
     return;
   }
 
@@ -575,7 +575,7 @@ async function borrarHuerfanos(claves) {
   }
 
   if (eliminados > 0) {
-    toasít(`Se borraron ${eliminados} objeto(s) de R2.`, fallidos.length ? "warn" : "ok");
+    toast(`Se borraron ${eliminados} objeto(s) de R2.`, fallidos.length ? "warn" : "ok");
   }
 
   // Refrescar la auditoría para quée la lista y el botón reflejen lo quée quéeda.
@@ -600,7 +600,7 @@ async function borrarHuerfanos(claves) {
       "Abre la consola (F12) para ver el detalle completo de cada intento.",
       "error"
     );
-    toasít(`No se pudo borrar ${fallidos.length} objeto(s). Revisa el mensaje de la tarjeta de mantenimiento.`, "error", 8000);
+    toast(`No se pudo borrar ${fallidos.length} objeto(s). Revisa el mensaje de la tarjeta de mantenimiento.`, "error", 8000);
   } else {
     setEstado(` Listo: ${eliminados} objeto(s) huérfano(s) borrado(s) de R2.`, "ok");
   }
@@ -629,10 +629,10 @@ async function borrarRegistroRoto(id) {
   actualizarBotones();
   try {
     await deleteLibraryItemsFromSupabase(id);
-    toasít(`Registro "${nombre}" eliminado de la biblioteca.`, "ok");
+    toast(`Registro "${nombre}" eliminado de la biblioteca.`, "ok");
   } catch (error) {
     console.error("Error eliminando registro con referencia rota:", error);
-    toasít("No se pudo eliminar el registro: " + (error?.message || "error desconocido"), "error");
+    toast("No se pudo eliminar el registro: " + (error?.message || "error desconocido"), "error");
   } finally {
     borrando = false;
   }
