@@ -1,38 +1,38 @@
 // ==========================================
-// VOCAL GATE PROCESSOR — Limpieza automica de voz
+// VOCAL GATE PROCESSOR — Limpieza automática de voz
 // ==========================================
 //
-// Se inserta en la cadena de la voz ANTES del compresor del mix. Hace, todo
-// automtico (sin botones ni controles para el usuario):
+// Se inserta en la cadena de la voz ANTES del compresor del mix. Hace todo
+// automático (sin botones ni controles para el usuario):
 //
-//   1. Expansor descendente CONTINUO por RMS: por debajo del umbral atenña el
+//   1. Expansor descendente CONTINUO por RMS: por debajo del umbral atenúa el
 //      ambiente de forma progresiva (1.5 dB por dB) hasta un piso de -18 dB.
-//      NO hay escaln en la ley de ganancia. La versin anterior saltaba de
-//      -5 dB a -55 dB al cruzar el umbral de cierre (-42 dB) y eso se oa como
-//      bombeo: el volumen suba y bajaba s�laba a slaba, sobre todo en voces
+//      NO hay escalón en la ley de ganancia. La versión anterior saltaba de
+//      -5 dB a -55 dB al cruzar el umbral de cierre (-42 dB) y eso se oía como
+//      bombeo: el volumen suba y bajaba sílaba a sílaba, sobre todo en voces
 //      flojas o grabadas con poca ganancia de entrada.
 //
-//   2. Envolvente con attack rpido, release lento y HOLD: entre slabas la
-//      env no cae durante 120 ms, as el gate no "respira" al ritmo del canto.
+//   2. Envolvente con attack rápido, release lento y HOLD: entre sílabas la
+//      env no cae durante 120 ms, así el gate no "respira" al ritmo del canto.
 //
 //   3. Suavizado de ganancia POR MUESTRA: sin clicks ni escalones.
 //
 // El paso-alto de retumbos se hace con un BiquadFilterNode en el grafo
 // principal (karaoke.js); este processor NO hace filtrado espectral.
 //
-// La cadena de karaoke.js normaliza la voz con una ganancia ESTTICA antes de
-// este nodo: as el umbral significa lo mismo con cualquier micrfono y el AGC
+// La cadena de karaoke.js normaliza la voz con una ganancia ESTÁTICA antes de
+// este nodo: así el umbral significa lo mismo con cualquier micrófono y el AGC
 // del navegador puede quedar apagado (el AGC era otra fuente de bombeo).
 
 const UMBRAL_DB = -38;   // encima: ganancia 1 (la voz cantada no se toca). Bajado
-                        // de -32 dB para atenuar ms el ruido ambiente de fondo.
-const PISO_DB = -30;     // atenuaciín mxima del ambiente (antes -18: residuo audible
+                        // de -32 dB para atenuar más el ruido ambiente de fondo.
+const PISO_DB = -30;     // atenuación máxima del ambiente (antes -18: residuo audible
                         // en silencio; -30 dB deja casi sin ruido de fondo).
 const RATIO = 2.5;       // expansor 2.5:1 => 1.5 dB de atenuaciín por dB bajo el umbral
 
-const ATTACK_S = 0.01;    // env sube r�pido: abre en la primera s�laba
+const ATTACK_S = 0.01;    // env sube rápido: abre en la primera sílaba
 const RELEASE_S = 0.25;   // env cae tras el hold
-const HOLD_S = 0.12;      // congela la caáda entre slabas (evita el "bombeo")
+const HOLD_S = 0.12;      // congela la caáda entre sílabas (evita el "bombeo")
 const G_ATTACK_S = 0.02;  // suavizado de ganancia al abrir
 const G_RELEASE_S = 0.25; // suavizado de ganancia al atenuar
 
@@ -45,7 +45,7 @@ class VocalGateProcessor extends AudioWorkletProcessor {
     this._envDb = -70;
     this._holdLeft = 0;
     this._gain = PISO_LIN; // coherente con _envDb inicial (gate cerrado)
-    // La ganancia se suaviza POR MUESTRA, as que su coeficiente tiene que ser
+    // La ganancia se suaviza POR MUESTRA, así que su coeficiente tiene que ser
     // por muestra (antes se usaba el coeficiente por bloque y el "release de
     // 180 ms" se completaba en ~1.4 ms: el gate cerraba de golpe).
     this._gAttackCoef = 1 - Math.exp(-1 / (this._sr * G_ATTACK_S));
@@ -117,16 +117,16 @@ class VocalGateProcessor extends AudioWorkletProcessor {
     const targetG = Math.pow(10, targetDb / 20);
 
     // 4. Aplico la ganancia con suavizado por muestra (sin clicks). Se itera
-    // sobre el mnimo de longitudes y se rellena con 0: longitudes dispares
+    // sobre el mínimo de longitudes y se rellena con 0: longitudes dispares
     // daban undefined*gain = NaN en la salida.
     // B/DSP: antes se reseteaba a 1 (puerta COMPLETAMENTE abierta): cualquier
     // NaN en la ganancia abría el gate de golpe en ~20 ms (G_ATTACK_S) y
     // dejaba pasar un destello de ruido ambiente. Se resincroniza con el
-    // objetivo actual (ya calculado arriba y garantizado finito), as que no
+    // objetivo actual (ya calculado arriba y garantizado finito), así que no
     // hay salto ni destello.
     if (!Number.isFinite(this._gain)) this._gain = targetG;
     // Idem para la envolvente: un valor no finito se lleva al umbral (estado
-    // coherente) en vez de dejarlo envenenando los c{lculos siguientes.
+    // coherente) en vez de dejarlo envenenando los cálculos siguientes.
     if (!Number.isFinite(this._envDb)) this._envDb = UMBRAL_DB;
     const gCoef = targetG > this._gain ? this._gAttackCoef : this._gReleaseCoef;
     const outCount = output.length;

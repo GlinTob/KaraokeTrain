@@ -39,7 +39,7 @@ class AudioProcessor {
         gains && gains[index] !== undefined
           ? gains[index]
           : 1;
-      // Un gain NaN/Infinito contaminar�a todo el mix sin que ningún max lo
+      // Un gain NaN/Infinito contaminaría todo el mix sin que ningún max lo
       // detecte (NaN > max siempre es falso).
       if (!Number.isFinite(gain)) gain = 1;
 
@@ -80,8 +80,8 @@ class AudioProcessor {
     let sum = 0;
     let maxVal = 0;
 
-    // Pasada nica: RMS + Max Value (ignora no-finitos como el vocal-gate;
-    // un solo NaN pona rms=NaN y devolv�a -1 todo el frame).
+    // Pasada única: RMS + Max Value (ignora no-finitos como el vocal-gate;
+    // un solo NaN ponía rms=NaN y devolvía -1 todo el frame).
     for (let i = 0; i < len; i++) {
       const v = buffer[i];
       if (!Number.isFinite(v)) continue;
@@ -141,10 +141,10 @@ class AudioProcessor {
 
     if (bestOffset === -1 || bestCorrelation <= 0) return -1;
 
-    // FIX sub-octava: el pico del fundamental suele ser M�S D�BIL que el de
-    // sus arm�nicos, as� que el offset ganador tiende a 2x/3x el periodo real
-    // (el punto cae una octava o m�s "hacia el suelo"). Preferimos el offset
-    // ms temprano cuya correlacin sea >= 90% de la m�xima, si adems forma
+    // FIX sub-octava: el pico del fundamental suele ser MÁS DÉBIL que el de
+    // sus armónicos, así que el offset ganador tiende a 2x/3x el período real
+    // (el punto cae una octava o más "hacia el suelo"). Preferimos el offset
+    // más temprano cuya correlacin sea >= 90% de la máxima, si adems forma
     // un pico local. Si no hay candidato temprano fuerte, se conserva el mejor.
     let chosenOffset = bestOffset;
     for (let offset = minOffset; offset < bestOffset; offset++) {
@@ -160,10 +160,10 @@ class AudioProcessor {
     const chosenCorr = corrArr[chosenOffset];
 
     // FIX #17: OCTAVA ALTA EXIGENTE. El piso de ruido de un mic USB (espectro
-    // 1/f "rosa") produce una autocorrelacin que decae monñtonamente; su
+    // 1/f "rosa") produce una autocorrelación que decae monótonamente; su
     // pico cae casi siempre en el PRIMER lag (f ~ 1000 Hz, "B5") de forma
     // CONSTANTE de frame a frame — insostenible de filtrar solo en la app.
-    // Un tono/voz real (>630 Hz) vuelve a correlar fuerte en sus mltiplos
+    // Un tono/voz real (>630 Hz) vuelve a correlar fuerte en sus múltiples
     // (2x, 3x); el ruido rosa no (mide ~0.75/0.60 vs 0.90+ del tono real).
     // Se exige esa evidencia SOLO en esta octava alta; el resto del rango
     // (donde el ruido no correlaciona y la voz de karaoke vive) no se toca.
@@ -187,9 +187,9 @@ class AudioProcessor {
       }
 
       // FIX: el denominador era 2*(2*corr - cMinus - cPlus), que es el
-      // NEGATIVO del correcto: el desplazamiento se aplicaba al rev�s
-      // (alejaba el lag del pico real en vez de acercarlo). F�rmula estándar
-      // del v�rtice de la par�bola (−1, cMinus), (0, corr), (+1, cPlus):
+      // NEGATIVO del correcto: el desplazamiento se aplicaba al revés
+      // (alejaba el lag del pico real en vez de acercarlo). Fórmula estándar
+      // del vértice de la parábola (−1, cMinus), (0, corr), (+1, cPlus):
       // delta = (cMinus − cPlus) / (2*(cMinus − 2*corr + cPlus)).
       const denom = 2 * (cMinus - 2 * bestCorrelation + cPlus);
         if (denom !== 0 && isFinite(denom)) {

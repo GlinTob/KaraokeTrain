@@ -16,11 +16,11 @@
 // Además, las llamadas concurrentes a `addModule` desde dos módulos distintos
 // (p.ej. `cambiar-tono.js?v=13` y dependencias al navegar entre pestañas)
 // generaban una race condition: ambos esperan su propio `addModule`
-// y durante una fraccií de segundo los registros estén en vuelo.
+// y durante una fracción de segundo los registros están en vuelo.
 //
 // Este archivo:
-//   1. Resuelve la URL del worklet contra `import.meta.url` (misma resoluciín
-//      para todos los módulos, as que el processor solo se registra una vez).
+//   1. Resuelve la URL del worklet contra `import.meta.url` (misma resolución
+//      para todos los módulos, así que el processor solo se registra una vez).
 //      B: se retiró la rama `window.__PITCH_WORKLET_URL__`: ese global estaba
 //      documentado como "definido en index.html", pero la CSP de vercel.json
 //      bloquea los scripts inline y nunca existió (código muerto que confundía).
@@ -44,8 +44,8 @@ const PROCESSOR_NAMES = {
 const _addModuleCache = new WeakMap();
 
 /**
- * Resuelve la URL del worklet contra la ubicaciín de ESTE módulo. Todos los
- * llamadores pasan la misma ruta relativa, as que la URL resuelta es idéntica
+ * Resuelve la URL del worklet contra la ubicación de ESTE módulo. Todos los
+ * llamadores pasan la misma ruta relativa, así que la URL resuelta es idéntica
  * y `addModule` solo registra el processor una vez (si resolviéramos contra
  * `document.baseURI` en un sitio y contra `import.meta.url` en otro, el
  * navegador lanzaría "This name has already been used").
@@ -82,7 +82,7 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
     return perContextCache.get(url);
   }
 
-  console.log(`⏳ [worklets] Cargando ${processorName} desde ${url}`);
+  console.log(`[worklets] Cargando ${processorName} desde ${url}`);
 
   // Timeout: en Safari con MIME/CORS malo addModule puede no resolverse nunca
   // y bloquear karaoke/cambiar-tono sin mensaje.
@@ -95,17 +95,17 @@ async function addModuleOnce(audioContext, url, processorName, timeoutMs = 15000
   ])
     .then(() => {
       if (timeoutId) clearTimeout(timeoutId);
-      console.log(`✅ [worklets] ${processorName} registrado.`);
+      console.log(`[worklets] ${processorName} registrado.`);
     })
     .catch((err) => {
       if (timeoutId) clearTimeout(timeoutId);
-      // Si el fallo es por nombre duplicado, el processor YA quedóregistrado
+      // Si el fallo es por nombre duplicado, el processor YA quedó registrado
       // (quizá por un addModule tardío): conservar la entrada en vez de borrar
       // para no relanzar addModule y chocar de nuevo con "name already used".
       const dup = err && /already *(been *)?used|already registered/i.test(err.message || "");
       if (!dup) perContextCache.delete(url);
-      else console.log(`ℹ️ [worklets] ${processorName} ya estaba registrado; se reutiliza.`);
-      console.warn(`❌ [worklets] Error cargando ${processorName}:`, err);
+      else console.log(`[worklets] ${processorName} ya estaba registrado; se reutiliza.`);
+      console.warn(`[worklets] Error cargando ${processorName}:`, err);
       if (dup) return;
       throw err;
     });
@@ -125,8 +125,8 @@ export async function loadPitchShifterProcessor(audioContext) {
 }
 
 /*
- * Carga el vocal-gate-processor (limpieza automáica de voz del mix karaoke).
- * El `?v=3` hace cache-busting del módulo del worklet al cambiarlo.
+ * Carga el vocal-gate-processor (limpieza automática de voz del mix karaoke).
+ * El `?v=6` hace cache-busting del módulo del worklet al cambiarlo.
  * @param {BaseAudioContext} audioContext
  * @returns {Promise<void>}
  */

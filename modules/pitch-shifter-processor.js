@@ -5,12 +5,12 @@
 //   hop small (128 = un bloque de Web Audio) y ventana larga (2048) -> 16
 //   solapes acumulados en OLA (excelente coherencia de fase).
 //   1. STFT del bloque (real -> complejo) con ventana Hann.
-//   2. findPeaks: maximos locales con margen de 2 bins.
-//   3. shiftPeaks: cada pico y su region de influencia (corte a mitad de
+//   2. findPeaks: máximos locales con margen de 2 bins.
+//   3. shiftPeaks: cada pico y su región de influencia (corte a mitad de
 //      camino con el pico vecino) se desplaza a round(peak * pitchRatio),
-//      aplicando correccion de fase e^{j*dOmega*timeCursor} por bin.
-//   4. IFFT + ventana de sintesis + OLA acumulando (1/nbOverlaps).
-// La posicion de cada bin en el tiempo se conserva con timeCursor (suma de
+//      aplicando corrección de fase e^{j*dOmega*timeCursor} por bin.
+//   4. IFFT + ventana de síntesis + OLA acumulando (1/nbOverlaps).
+// La posición de cada bin en el tiempo se conserva con timeCursor (suma de
 // los hops), lo que evita el "temblor"/desafinado del acumulador por bin.
 //
 // Cero allocations en el path de audio real.
@@ -20,8 +20,8 @@ const HOP_SIZE = 128;
 const NB_OVERLAPS = BLOCK_SIZE / HOP_SIZE;
 const RING_IN = BLOCK_SIZE + HOP_SIZE;
 const SOURCE_LEN = BLOCK_SIZE - HOP_SIZE; // copia / relleno del acumulador OLA
-const BOOST = 2.0; // compensacion de nivel del algoritmo region-shift en R!=1
-// P14 (B9): periodo de acotacion de los contadores headIn/frameStart.
+const BOOST = 2.0; // compensación de nivel del algoritmo region-shift en R!=1
+// P14 (B9): período de acotación de los contadores headIn/frameStart.
 // RING_IN = 2176 = 17 * HOP_SIZE, asi que restar a ambos el mismo multiplo de
 // RING_IN conserva los indices del anillo y la distancia headIn-frameStart.
 const COUNTER_WRAP_THRESHOLD = 2 ** 31;
@@ -178,8 +178,8 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
       if (peakIndexShifted >= magLen) break;
 
       let startIndex = 0;
-      // Tope en Nyquist (magLen): ms all� solo hay espejo conjugado; sin
-      // tope ese contenido se pliega al rango audible como aspereza met�lica.
+      // Tope en Nyquist (magLen): más allá solo hay espejo conjugado; sin
+      // tope ese contenido se pliega al rango audible como aspereza metálica.
       let endIndex = magLen;
       if (i > 0) {
         const peakIndexBefore = this.peakIndexes[i - 1];
@@ -197,10 +197,10 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
         const binIndexShifted = peakIndexShifted + j;
 
         // B/DSP: con pitchFactor < 1 (bajar de tono) peakIndexShifted < peakIndex
-        // y, para j negativos (mitad izquierda de la primera regiín), el destino
+        // y, para j negativos (mitad izquierda de la primera región), el destino
         // cae POR DEBAJO de 0. Escribir en un índice negativo de un TypedArray
         // se descarta en silencio: esos bins se perdían y el contenido grave
-        // desplazado se atenuaba. Se saltan (j asciende, m{s adelante es v{lido).
+        // desplazado se atenuaba. Se saltan (j asciende, más adelante es válido).
         if (binIndexShifted < 0) continue;
         if (binIndexShifted >= magLen) break;
 
@@ -269,8 +269,8 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
     }
 
     // NOTA: timeCursor NO avanza aqu. Todos los canales comparten el mismo
-    // cursor temporal; avanzarlo por canal (2�HOP por bloque en estáreo)
-    // romp�a la correcciín de fase e^{j�Δω�timeCursor} y el esteo sonaba
+    // cursor temporal; avanzarlo por canal (2×HOP por bloque en estéreo)
+    // rompía la corrección de fase e^{j·Δω·timeCursor} y el estéreo sonaba
     // entrecortado/vibrante. Avanza una vez por frame en process().
   }
 
@@ -316,7 +316,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
     }
 
     // 1. Append de entrada al anillo. Se filtra Infinity (truthy y envenena
-    // la FFT y el acumulador OLA para siempre v�a copyWithin); NaN ya lo
+    // la FFT y el acumulador OLA para siempre vía copyWithin); NaN ya lo
     // tragaba el || 0.
     for (let c = 0; c < numCh; c++) {
       const src = input && input[c] ? input[c] : null;
@@ -331,7 +331,7 @@ class PitchShifterProcessor extends AudioWorkletProcessor {
 
     // 2. Procesar frames completos (hop = block de Web Audio).
     // timeCursor avanza UNA vez por frame (no por canal): todos los canales
-    // comparten la misma referencia temporal para la correccin de fase.
+    // comparten la misma referencia temporal para la corrección de fase.
     while (this.frameStart + this.N <= headIn) {
       for (let c = 0; c < numCh; c++) this._processFrame(c, ratio);
       this.timeCursor += HOP_SIZE;

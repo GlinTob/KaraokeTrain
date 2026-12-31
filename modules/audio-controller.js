@@ -1,5 +1,5 @@
 // modules/audio-controller.js
-// PROCESADOR ACTICO COMPARTIDO Y ENCODER WAV PCM
+// PROCESADOR ACTIVO COMPARTIDO Y ENCODER WAV PCM
 
 export class AudioProcessorController {
   constructor(workerPath = new URL("./audio-processor-worker.js?v=4", import.meta.url)) {
@@ -7,7 +7,7 @@ export class AudioProcessorController {
     this.requestId = 0;
     this.isTerminated = false;
 
-    // Cambio crtico: Worker cl�sico (sin { type: "module" }) para compatibilidad total
+    // Cambio crítico: Worker clásico (sin { type: "module" }) para compatibilidad total
     // (Firefox, Safari, WebViews, Electron antiguos, etc.)
     this.worker = new Worker(workerPath);
 
@@ -82,18 +82,18 @@ export class AudioProcessorController {
         if (this.pendingRequests.has(id)) {
           this.pendingRequests.delete(id);
           // Dos timeouts seguidos = worker roto: terminarlo para que el
-          // prximo getAudioController() cree uno sano.
+          // próximo getAudioController() cree uno sano.
           this._timeoutStrikes = (this._timeoutStrikes || 0) + 1;
           if (this._timeoutStrikes >= 2 && !this.isTerminated) {
             this._timeoutStrikes = 0;
             try { this.worker.terminate(); } catch (e) {}
             this.isTerminated = true;
             // FIX: al dar por muerto al worker hay que rechazar YA el resto de
-            // peticiones pendientes; si no, cada una esperara su propio
+            // peticiones pendientes; si no, cada una esperará su propio
             // timeout de 60 s con el worker ya inexistente (UI congelada).
             this.rejectAllPending(new Error("El audio worker fue terminado por timeout."));
           }
-          reject(new Error(`El audio worker no respondiíal comando "${command}" (${timeoutMs}ms). Reintenta.`));
+          reject(new Error(`El audio worker no respondería comando "${command}" (${timeoutMs}ms). Reintenta.`));
         }
       }, timeoutMs);
       const wrappedResolve = (v) => { clearTimeout(timer); this._timeoutStrikes = 0; resolve(v); };
@@ -101,8 +101,8 @@ export class AudioProcessorController {
       this.pendingRequests.set(id, { resolve: wrappedResolve, reject: wrappedReject });
 
       // FIX #16: si el worker se destruye mientras la promesa está pendiente,
-      // onmessage ya habrllamado reject con "Audio worker terminado".
-      // Pero si postMessage falla scronamente (p.ej. worker.terminate()
+      // onmessage ya habría llamado reject con "Audio worker terminado".
+      // Pero si postMessage falla síncronamente (p.ej. worker.terminate()
       // justo antes), capturamos ese caso.
       try {
         this.worker.postMessage({ command, data, id }, transferables);
@@ -133,12 +133,12 @@ export class AudioProcessorController {
       try {
         return b instanceof Float32Array ? b : new Float32Array(b);
       } catch {
-        throw new Error(`Buffer invváido en posición ${index} dentro de mixAudio.`);
+        throw new Error(`Buffer inválido en posición ${index} dentro de mixAudio.`);
       }
     });
 
     // P14 (B8): transferir un ArrayBuffer DETACHA el buffer en el hilo
-    // principal. Solo se transfiere si el llamador lo pide expl�citamente;
+    // principal. Solo se transfiere si el llamador lo pide explícitamente;
     // por defecto postMessage clona sin detachar. Se deduplican los
     // ArrayBuffers para evitar DataCloneError si el mismo buffer se repite.
     const transferables = options && options.transfer
@@ -160,9 +160,9 @@ export class AudioProcessorController {
     if (!buffer) throw new Error("detectPitch requiere un buffer válido.");
     if (!sampleRate) throw new Error("detectPitch requiere sampleRate.");
 
-    // FIX #16: si el controller fue terminado por otro mdulo (p.ej. karaoke
-    // al detener grabacin), el singleton se recrea autom�ticamente va
-    // getAudioController(). Aqu solo verificamos que esta instancia siga
+    // FIX #16: si el controller fue terminado por otro módulo (p.ej. karaoke
+    // al detener grabación), el singleton se recrea automáticamente vía
+    // getAudioController(). Aquí solo verificamos que esta instancia siga
     // viva antes de enviar el mensaje.
     if (this.isTerminated) {
       throw new Error("Audio controller terminado. Solicita uno nuevo con getAudioController().");
@@ -170,9 +170,9 @@ export class AudioProcessorController {
 
     const floatBuffer = buffer instanceof Float32Array ? buffer : new Float32Array(buffer);
 
-    // Sin transferencia zero-copy a propsito: transferir DETACHA el buffer y
+    // Sin transferencia zero-copy a propósito: transferir DETACHA el buffer y
     // los llamadores (karaoke) reutilizan el suyo entre frames. Clonar 8 KB
-    // por llamada es despreciable frente al costo de la autocorrelaciín.
+    // por llamada es despreciable frente al costo de la autocorrelación.
     // O3: tope de 5 s. Este comando corre en el bucle de pitch (afinador y
     // karaoke): con el default de 60 s, un worker colgado congelaba el bucle
     // durante un minuto entero antes de que el caller pudiera recuperarse.
@@ -308,7 +308,7 @@ export class AudioProcessorController {
     }, transferables);
 
     if (!Array.isArray(chunks)) {
-      throw new Error("Respuesta invalida del worker en processInChunks.");
+      throw new Error("Respuesta inválida del worker en processInChunks.");
     }
 
     // El worker ya devuelve Float32Array independientes (los clona), no hace falta copiar.
@@ -346,7 +346,7 @@ class AudioControllerRouter {
       throw new Error("El audio controller fue terminado y no puede procesar más comandos.");
     }
     let channel = name === "realtime" ? this._realtime : this._offline;
-    // Si un worker murií(onerror o timeout), se recrea solo el canal afectado.
+    // Si un worker murió(onerror o timeout), se recrea solo el canal afectado.
     if (!channel || channel.isTerminated) {
       channel = new AudioProcessorController();
       if (name === "realtime") this._realtime = channel;
@@ -424,7 +424,7 @@ export function destroyAudioController() {
 }
 
 // ====================================================================
-// SUBRUTINAS DE CODIFICACIÍN WAV
+// SUBRUTINAS DE CODIFICACIÓN WAV
 // ====================================================================
 
 export function interleave(inputL, inputR) {
