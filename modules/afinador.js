@@ -395,15 +395,15 @@ export class AfinadorVisual {
       bg: '#081226',
       axis: '#facc15',
       axisGlow: 'rgba(250, 204, 21, 0.28)',
-      marker: '#22c55e',
+      marker: '#10b981',
       markerGlow: 'rgba(34, 197, 94, 0.95)',
-      flat: '#3b82f6',
+      flat: '#6b7280',
       sharp: '#f97316',
       text: '#f8fafc',
       textMuted: '#94a3b8',
       decoBlue: 'rgba(59, 130, 246, 0.18)',
       decoOrange: 'rgba(249, 115, 22, 0.18)',
-      ripple: '#22c55e',
+      ripple: '#10b981',
       grid: 'rgba(148, 163, 184, 0.07)'
     };
 

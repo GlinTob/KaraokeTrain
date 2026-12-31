@@ -625,7 +625,7 @@ export async function loadSelectedTrackFromLibraryStudio() {
       throw new Error("Formato de archivo no válido");
     }
 
-    status.innerHTML = `<strong>Estado:</strong> pista cargada desde Biblioteca (<span style="color:#22c55e;">${escapeHTML(item.name)}</span>)`;
+    status.innerHTML = `<strong>Estado:</strong> pista cargada desde Biblioteca (<span style="color:var(--accent-secondary);">${escapeHTML(item.name)}</span>)`;
     // Checklist solo con blob verificado (antes marcaba con solo el id).
     refreshStudioChecklist();
 
@@ -4564,7 +4564,8 @@ async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) 
   btnTodos.textContent = "Seleccionar todos";
   btnTodos.style.padding = "6px 12px";
   btnTodos.style.fontSize = "12px";
-  btnTodos.style.background = "#3b82f6";
+  btnTodos.style.background = "#e84393";
+  btnTodos.style.color = "#ffffff";
   btnTodos.style.color = "white";
   btnTodos.style.border = "none";
   btnTodos.style.borderRadius = "6px";
@@ -4600,7 +4601,7 @@ async function seleccionarKaraokesParaConvertir(karaokes, repetirTodos = false) 
   const checks = [];
   karaokes.forEach((k) => {
     const modo = String(k.tapModeStyle || "").toLowerCase() === "linea" || !k.tapModeStyle ? "Línea" : "Palabra";
-    const colorModo = modo === "Línea" ? "#f59e0b" : "#22c55e";
+    const colorModo = modo === "Línea" ? "#f59e0b" : "#e84393";
 
     const item = document.createElement("label");
     item.style.display = "flex";

@@ -600,7 +600,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
           }
           activeWordTargetMidi = targetMidi;
           if (evaluation && typeof evaluation === 'object' && evaluation.ok === true) {
-            barColor = '#22c55e';
+            barColor = '#10b981';
             strokeColor = 'white';
             activeWordCorrect = true;
           } else if (evaluation && typeof evaluation === 'object' && evaluation.ok === false) {
@@ -609,7 +609,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
             activeWordCorrect = false;
           } else {
             // Activa con nota objetivo pero sin voz válida: pendiente (no verde).
-            barColor = '#2563eb';
+            barColor = '#6b7280';
             strokeColor = '#bfdbfe';
             activeWordCorrect = null;
           }
@@ -721,7 +721,7 @@ function drawRegion(pTop, pBottom, pVal, pHist, filtro, etiqueta, paleta, curren
     // verde = afinado, naranja = desafinado, color del trail = sin palabra activa de referencia
     let dotColor = TRAIL;
     if (activeWordCorrect !== null) {
-      dotColor = activeWordCorrect ? "#22c55e" : "#f59e0b";
+      dotColor = activeWordCorrect ? "#10b981" : "#f59e0b";
     }
 
     ctx.beginPath();

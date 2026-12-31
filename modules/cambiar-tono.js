@@ -365,7 +365,7 @@ export async function loadSelectedPitchKaraoke() {
 }
 
 // ====================================================================
-// Ÿ”Š REPRODUCCI“N EN TIEMPO REAL UTILIZANDO AUDIO-WORKLET
+// REPRODUCCIÓN EN TIEMPO REAL UTILIZANDO AUDIO-WORKLET
 // ====================================================================
 // FIX #28: AudioWorklet es obligatorio para este módulo (preview y render).
 // Sin este chequeo el usuario solo veía "No se pudo cargar el procesador" sin
@@ -452,7 +452,7 @@ export async function playPitchShifted() {
         if (pitchIsPlaying) stopPitchShifted();
       };
 
-      // Reanudar el contexto DESPU‰S de stopPitchShifted() (que lo suspende)
+      // Reanudar el contexto DESPUÉS de stopPitchShifted() (que lo suspende)
       // y de armar el grafo, justo antes de reproducir, para que suene.
       if (pitchAudioContext.state === "suspended") {
         await pitchAudioContext.resume();
